@@ -11,6 +11,7 @@ Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavan
 | [docs/pinout.md](docs/pinout.md) | Mapa de pinos, **a fonte única** para firmware e PCB |
 | [docs/wiring.md](docs/wiring.md) | Como ligar os botões e o layout físico |
 | [docs/bom.md](docs/bom.md) | Lista de peças, opções de botão e de case |
+| [docs/pesquisa-case.md](docs/pesquisa-case.md) | Pesquisa de medidas para o case impresso em 3D (botão americano, layout, materiais) |
 
 ## Recursos do firmware
 
