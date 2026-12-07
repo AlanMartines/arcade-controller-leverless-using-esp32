@@ -6,13 +6,13 @@ Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavan
 
 | Pasta | Conteúdo |
 |-------|----------|
-| [firmware/](firmware/) | Firmware PlatformIO (Arduino), com testes da lógica no PC; sketch para a Arduino IDE em [firmware/arduino/leverless/](firmware/arduino/leverless/) |
+| [firmware/](firmware/) | Firmware PlatformIO (Arduino), com testes da lógica no PC; sketches para a Arduino IDE em [firmware/arduino/](firmware/arduino/) (com abas ou num `.ino` único) |
 | [hardware/](hardware/) | PCB *carrier* no KiCad 9 e pacote de fabricação. **Opcional**: o padrão agora é a placa de expansão de bornes pronta (ver [docs/wiring.md](docs/wiring.md)) |
 | [case/](case/) | Case impresso em 3D (tampo, base e peça de teste), gerado em CadQuery |
 | [docs/pinout.md](docs/pinout.md) | Mapa de pinos, **a fonte única** para firmware e PCB |
-| [docs/wiring.md](docs/wiring.md) | Como ligar os botões e o layout físico |
+| [docs/wiring.md](docs/wiring.md) | Como ligar os botões: esquema, tabela botão → borne, GND em cadeia |
 | [docs/bom.md](docs/bom.md) | Lista de peças, opções de botão e de case |
-| [docs/pesquisa-case.md](docs/pesquisa-case.md) | Pesquisa de medidas para o case impresso em 3D (botão americano, layout, materiais) |
+| [docs/pesquisa-case.md](docs/pesquisa-case.md) | Pesquisa de medidas: botões japoneses (Sanwa, Seimitsu, Qanba), placa de expansão, DevKit, lojas no Brasil |
 
 ## Recursos do firmware
 
@@ -25,6 +25,24 @@ Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavan
 - **Debounce sem atraso**: o toque vale na hora; só as trepidações dos 3 ms seguintes são ignoradas.
 - Leitura de todos os botões com **uma única leitura de registrador**, e o relatório USB só é enviado quando algo muda.
 - **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritor HID próprio, `nvs_*`, `gpio_config`, `esp_timer`). O log sai pela classe `Serial` na porta `UART`, a 115200.
+
+## Ligação
+
+Os botões vão parafusados numa **placa de expansão de bornes** pronta, com a DevKit ESP32-S3 (clone YD-ESP32-S3) encaixada nela. Não é preciso soldar nem fabricar PCB.
+
+![Esquema de ligação](docs/esquema_ligacao.svg)
+
+- **Cada botão tem 2 terminais:** um vai ao borne do seu GPIO, o outro ao fio de **GND em cadeia**, que passa por todos os botões e termina num borne `GND`.
+- O firmware liga os pull-ups internos, então não há resistor nem alimentação nos botões.
+- 15 botões usam a fileira de bornes **IO** (`IO4` a `IO18`); `L3` e `R3` usam `IO1` e `IO2`, na fileira **TX/RX**.
+
+| Botão | UP | DOWN | LEFT | RIGHT | B1 | B2 | B3 | B4 | R1 | R2 | L1 | L2 | S1 | S2 | A1 | L3 | R3 |
+|-------|----|------|------|-------|----|----|----|----|----|----|----|----|----|----|----|----|----|
+| Borne | IO4 | IO5 | IO6 | IO7 | IO15 | IO16 | IO17 | IO18 | IO8 | IO9 | IO10 | IO11 | IO12 | IO13 | IO14 | IO1 | IO2 |
+
+Os detalhes estão em [docs/wiring.md](docs/wiring.md): posição de cada borne, ordem do GND, bornes que devem ficar vazios e como encaixar a DevKit. O mapa completo de pinos fica em [docs/pinout.md](docs/pinout.md).
+
+> A ordem da fileira TX/RX foi deduzida da pinagem da DevKit. Confira os nomes impressos na sua placa antes de ligar `L3` e `R3`.
 
 ## Configuração (segure ao conectar o cabo)
 
@@ -83,7 +101,7 @@ pio test -e native
 ## Próximos passos possíveis
 
 - Modo XInput.
-- Display OLED no conector `EXP` (GPIO41/42) mostrando o modo SOCD.
+- Display OLED I²C nos bornes `IO41`/`IO42` mostrando o modo SOCD.
 - Página de configuração por Wi-Fi para remapear botões sem regravar.
 - PCB completa com *hot-swap* para switches de teclado (dispensa a fiação).
 
