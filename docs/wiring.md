@@ -3,7 +3,7 @@
 ## Princípio
 
 ```
-            ESP32-S3-DevKitC-1
+            DevKit ESP32-S3
           ┌────────────────────┐
  botão ───┤ GPIO (pull-up int.)│   pressionado  -> GPIO = 0 V  -> "1" no firmware
    │      │                    │   solto        -> GPIO = 3,3 V
@@ -32,13 +32,50 @@
 
 ## Com a placa de expansão de bornes (padrão)
 
-A DevKit (clone YD-ESP32-S3, fileiras a 25,4 mm) encaixa no par **interno** de barramentos fêmea da placa de expansão. O par externo repete os mesmos sinais ("GPIO 1 into 2") e fica livre. Cada GPIO tem um borne de parafuso com o nome impresso (`IO4`, `IO5`…).
+![Esquema de ligação com a placa de expansão](esquema_ligacao.svg)
 
-- **Sinal:** o fio de cada botão vai ao borne do GPIO da tabela em [pinout.md](pinout.md). Os botões usam `IO1`, `IO2` e `IO4`…`IO18`; os bornes de `IO1` e `IO2` ficam na fileira do lado do `TX/RX`.
-- **GND:** um fio só, em cadeia, passando pelo segundo terminal de todos os botões e chegando a um borne `GND`. Se preferir dividir, use dois fios até dois bornes `GND`.
-- Fio AWG 22–24 desencapado 5 mm, de preferência com ponteira (ilhós) ou ponta estanhada. Aperte sem forçar: o borne de 3,5 mm é pequeno.
-- Não ligue nada em `5V`, `3.3V` ou `RST`.
-- Encaixe a DevKit com as portas USB-C viradas para o lado dos bornes `GND/5V`.
+O desenho está em escala, com as posições reais dos botões e da placa dentro do case. É gerado por [case/gerar_case.py](../case/gerar_case.py) a partir de [pinout.md](pinout.md) (`../.venv-cad/bin/python gerar_case.py --so-esquema`, dentro de `case/`).
+
+### Montagem da DevKit
+
+- A DevKit (clone YD-ESP32-S3, fileiras a 25,4 mm) encaixa no par **interno** de barramentos fêmea. O par externo repete os mesmos sinais ("GPIO 1 into 2") e fica livre.
+- As portas USB-C ficam viradas para o lado dos bornes `GND` / `5V`, que é o lado da abertura USB do case.
+- Visto de cima, com as portas à esquerda, a fileira de bornes **IO** (`GND`, `5V`, `IO14` … `IO4`, `RST`, `3.3V`) fica atrás, virada para os botões. A fileira **TX/RX** fica na frente.
+
+### Tabela de ligação
+
+Posição = número do borne contando a partir do lado das portas USB-C.
+
+| Botão | GPIO | Borne | Fileira | Posição |
+|-------|------|-------|---------|---------|
+| UP    | 4  | `IO4`  | IO    | 19 |
+| DOWN  | 5  | `IO5`  | IO    | 18 |
+| LEFT  | 6  | `IO6`  | IO    | 17 |
+| RIGHT | 7  | `IO7`  | IO    | 16 |
+| B1    | 15 | `IO15` | IO    | 15 |
+| B2    | 16 | `IO16` | IO    | 14 |
+| B3    | 17 | `IO17` | IO    | 13 |
+| B4    | 18 | `IO18` | IO    | 12 |
+| R1    | 8  | `IO8`  | IO    | 11 |
+| R2    | 9  | `IO9`  | IO    | 8  |
+| L1    | 10 | `IO10` | IO    | 7  |
+| L2    | 11 | `IO11` | IO    | 6  |
+| S1    | 12 | `IO12` | IO    | 5  |
+| S2    | 13 | `IO13` | IO    | 4  |
+| A1    | 14 | `IO14` | IO    | 3  |
+| L3    | 1  | `IO1`  | TX/RX | 19 |
+| R3    | 2  | `IO2`  | TX/RX | 18 |
+| GND (cadeia) | — | `GND` | IO | 1 |
+
+Os bornes `IO3` e `IO46`, que ficam no meio da fileira IO, **ficam vazios**: são pinos de *strapping*, e um botão ligado neles pode travar o boot. Os nomes da fileira TX/RX foram deduzidos da pinagem da DevKit, porque não aparecem na foto do anúncio. **Confira os nomes impressos na sua placa** antes de ligar `L3` e `R3`.
+
+### Passo a passo
+
+1. **Fio de GND em cadeia:** um fio só, que sai do borne `GND` da fileira IO (posição 1) e passa pelo segundo terminal de todos os botões. Ordem sugerida no desenho, em zigue-zague: `LEFT → DOWN → RIGHT → UP → B1 → B3 → B2 → B4 → R2 → R1 → L2 → L1 → R3 → L3 → A1 → S2 → S1`. Kits de fiação arcade já vêm com essa cadeia pronta. Se quiser dividir em dois fios, use também um `GND` da fileira TX/RX.
+2. **Sinal:** um fio do primeiro terminal de cada botão até o borne da tabela. Os terminais do botão são intercambiáveis: tanto faz qual é o sinal e qual é o GND.
+3. **Fio:** AWG 22–24, desencapado 5 mm, de preferência com ponteira (ilhós) ou ponta estanhada. Aperte o parafuso sem forçar: o borne de 3,5 mm é pequeno.
+4. **Não ligue nada** em `5V`, `3.3V`, `RST`, `IO0`, `IO3`, `IO45`, `IO46`, `IO19`, `IO20`, `RX` e `TX`.
+5. Deixe ~15 mm de folga na frente de cada fileira de bornes para os fios dobrarem. O case já reserva esse espaço.
 
 ## Com a PCB carrier (opcional, pasta `hardware/`)
 
@@ -51,9 +88,9 @@ O conector `EXP` (3V3, GND, GPIO41/SDA, GPIO42/SCL) fica reservado para um displ
 
 ## Sem PCB (protótipo)
 
-Dá para soldar fios direto nos pinos da DevKitC-1 ou usar uma protoboard com jumpers Dupont fêmea. Funciona, mas os jumpers soltam com a vibração: para uso definitivo, solde ou use a PCB.
+Dá para soldar fios direto nos pinos da DevKit ou usar uma protoboard com jumpers Dupont fêmea. Funciona, mas os jumpers soltam com a vibração: para uso definitivo, solde ou use a PCB.
 
-## Portas USB da DevKitC-1
+## Portas USB da DevKit
 
 A placa tem **duas** portas USB-C:
 

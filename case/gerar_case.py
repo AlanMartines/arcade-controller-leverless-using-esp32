@@ -483,8 +483,188 @@ def renderizar(nome, partes, elev, azim, tamanho=(1100, 800), ss=2):
     im.resize(tamanho, Image.LANCZOS).save(SAIDA / f"{nome}.png")
 
 
+
+# =============================================================================
+# 7. Esquema de ligação (SVG), visto de cima com o tampo transparente
+# =============================================================================
+
+# Bornes da placa de expansão, da borda das portas USB-C para a da antena.
+# Fileira "IO": lida na foto do anúncio. Fileira "TX/RX": DEDUZIDA da pinagem
+# da DevKit (J3), não aparece na foto — conferir na placa.
+BORNES_IO = ["GND", "5V", "IO14", "IO13", "IO12", "IO11", "IO10", "IO9", "IO46", "IO3", "IO8",
+             "IO18", "IO17", "IO16", "IO15", "IO7", "IO6", "IO5", "IO4", "RST", "3.3V", "3.3V"]
+BORNES_TXRX = ["GND", "GND", "IO19", "IO20", "IO21", "IO47", "IO48", "IO45", "IO0", "IO35", "IO36",
+               "IO37", "IO38", "IO39", "IO40", "IO41", "IO42", "IO2", "IO1", "RX", "TX", "GND"]
+PASSO_BORNE = 3.5
+COR_GRUPO = {"direcionais": "#2b6cb0", "ataque": "#c53030", "auxiliares": "#b7791f"}
+
+
+def ler_pinout() -> dict[str, int]:
+    """Botão -> GPIO, lido da tabela de docs/pinout.md (fonte da verdade)."""
+    import re
+    texto = (AQUI.parent / "docs" / "pinout.md").read_text()
+    gpio = {}
+    for linha in texto.splitlines():
+        cel = [c.strip() for c in linha.strip().strip("|").split("|")]
+        if len(cel) >= 4 and cel[0] in BOTOES and re.fullmatch(r"\d+", cel[3]):
+            gpio[cel[0]] = int(cel[3])
+    faltam = set(BOTOES) - set(gpio)
+    if faltam:
+        raise SystemExit(f"pinout.md sem GPIO para: {sorted(faltam)}")
+    return gpio
+
+
+FILEIRAS_BORNES = (("IO", BORNES_IO, sum(ADAPT_BORNES_Y[1]) / 2),
+                   ("TX/RX", BORNES_TXRX, sum(ADAPT_BORNES_Y[0]) / 2))
+
+
+def xy_borne(fileira: str, i: int) -> tuple[float, float]:
+    """Centro do i-ésimo borne (0 = lado das portas USB-C) da fileira, no case."""
+    lista, yl = {f: (l, y) for f, l, y in FILEIRAS_BORNES}[fileira]
+    xl = ADAPT_W / 2 + (i - (len(lista) - 1) / 2) * PASSO_BORNE
+    return adapt_para_caso(xl, yl)
+
+
+def posicao_borne(rotulo: str) -> tuple[str, int, float, float]:
+    """(fileira, número a partir do lado USB, x, y no case) da 1ª ocorrência."""
+    for fileira, lista, _ in FILEIRAS_BORNES:
+        if rotulo in lista:
+            i = lista.index(rotulo)
+            return (fileira, i + 1, *xy_borne(fileira, i))
+    raise KeyError(rotulo)
+
+
+def tabela_ligacao() -> list[dict]:
+    gpio = ler_pinout()
+    grupo = {n: g for g, nomes in GRUPOS_BOTOES.items() for n in nomes}
+    linhas = []
+    for nome in BOTOES:
+        fileira, num, _, _ = posicao_borne(f"IO{gpio[nome]}")
+        linhas.append(dict(botao=nome, gpio=gpio[nome], borne=f"IO{gpio[nome]}",
+                           fileira=fileira, posicao=num, grupo=grupo[nome]))
+    return linhas
+
+
+# Fio de GND em cadeia: sai do GND da fileira IO e passa pelos botões em
+# zigue-zague, fileira por fileira (uma ordem possível, fios curtos).
+CADEIA_GND = ["LEFT", "DOWN", "RIGHT", "UP", "B1", "B3", "B2", "B4", "R2", "R1", "L2", "L1",
+              "R3", "L3", "A1", "S2", "S1"]
+
+
+def cadeia_gnd() -> list[str]:
+    assert sorted(CADEIA_GND) == sorted(BOTOES), "CADEIA_GND precisa ter todos os botões"
+    return CADEIA_GND
+
+
+def gerar_esquema_svg(destino: pathlib.Path):
+    esc, mg, mg_esq = 3.2, 30.0, 60.0
+    W = (X1 - X0) * esc + mg + mg_esq
+    H = (Y1 - Y0) * esc + 2 * mg + 120
+
+    def P(x, y):
+        return (x - X0) * esc + mg_esq, (Y1 - y) * esc + mg
+
+    def rect(x0, y0, x1, y1, **kw):
+        (a, b), (c, d) = P(x0, y1), P(x1, y0)
+        attrs = " ".join(f'{k.replace("_", "-")}="{v}"' for k, v in kw.items())
+        return f'<rect x="{a:.1f}" y="{b:.1f}" width="{c - a:.1f}" height="{d - b:.1f}" {attrs}/>'
+
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}" '
+           f'font-family="Helvetica, Arial, sans-serif">',
+           f'<rect width="{W:.0f}" height="{H:.0f}" fill="#ffffff"/>']
+    # case
+    out.append(rect(X0, Y0, X1, Y1, rx=RAIO_CANTO * esc, fill="#f4f5f7", stroke="#4a5568", stroke_width=2))
+    a, b = P(X0, Y0 + 3)
+    out.append(f'<text x="{a + 8:.0f}" y="{b - 6:.0f}" font-size="13" fill="#4a5568">'
+               f'Vista de cima, tampo transparente — frente do controle embaixo</text>')
+    # placa de expansão, DevKit e portas USB
+    (ax0, ay0), (ax1, ay1) = adapt_para_caso(0, 0), adapt_para_caso(ADAPT_W, ADAPT_H)
+    out.append(rect(ax0, ay0, ax1, ay1, rx=4, fill="#1f2328", stroke="#000"))
+    (dx0, dy0) = adapt_para_caso(DEVKIT_X0_LOCAL, DEVKIT_Y0_LOCAL)
+    (dx1, dy1) = adapt_para_caso(DEVKIT_X0_LOCAL + DEVKIT_L, DEVKIT_Y0_LOCAL + DEVKIT_W)
+    out.append(rect(dx0, dy0, dx1, dy1, rx=3, fill="#2d3748", stroke="#718096"))
+    (mx, my) = adapt_para_caso(DEVKIT_X0_LOCAL + DEVKIT_L - 25.5, DEVKIT_Y0_LOCAL + (DEVKIT_W - 18) / 2)
+    out.append(rect(mx, my, dx1 + DEVKIT_COMPR_ANTENA - DEVKIT_L, my + 18, fill="#a0aec0", stroke="#4a5568"))
+    cx, cy = P((dx0 + dx1) / 2 + 4, (dy0 + dy1) / 2)
+    out.append(f'<text x="{cx:.0f}" y="{cy + 4:.0f}" font-size="12" fill="#e2e8f0" text-anchor="middle">'
+               f'DevKit ESP32-S3</text>')
+    for u in USB_Y_DEVKIT:
+        ux, uy = adapt_para_caso(DEVKIT_X0_LOCAL, DEVKIT_Y0_LOCAL + u)
+        out.append(rect(ux - USB_ALEM_BORDA, uy - 4.5, ux + 7.3, uy + 4.5, fill="#cbd5e0", stroke="#2d3748"))
+    # abertura das portas na parede esquerda
+    ys = [adapt_para_caso(0, DEVKIT_Y0_LOCAL + u)[1] for u in USB_Y_DEVKIT]
+    larg = ABERTURA_USB[0]
+    out.append(rect(X0 - 1, min(ys) - larg / 2, XI0, max(ys) + larg / 2, fill="#dd6b20"))
+    px, py = P(X0, (min(ys) + max(ys)) / 2)
+    out.append(f'<text transform="translate({px - 10:.0f},{py:.0f}) rotate(-90)" font-size="12" '
+               f'text-anchor="middle" fill="#c05621">abertura USB-C</text>')
+    # fio de GND em cadeia (por baixo dos fios de sinal)
+    _, _, gx, gy = posicao_borne("GND")
+    pts = [(gx, gy)] + [BOTOES[n][:2] for n in cadeia_gnd()]
+    caminho = " ".join(f"{P(x, y)[0]:.1f},{P(x, y)[1]:.1f}" for x, y in pts)
+    out.append(f'<polyline points="{caminho}" fill="none" stroke="#1a202c" stroke-width="2.2" '
+               f'stroke-dasharray="7 4" opacity="0.75"/>')
+    # fios de sinal
+    usados = {"GND"}
+    linhas = tabela_ligacao()
+    for l in linhas:
+        _, _, tx, ty = posicao_borne(l["borne"])
+        bx, by, _ = BOTOES[l["botao"]]
+        (x1_, y1_), (x2_, y2_) = P(tx, ty), P(bx, by)
+        out.append(f'<line x1="{x1_:.1f}" y1="{y1_:.1f}" x2="{x2_:.1f}" y2="{y2_:.1f}" '
+                   f'stroke="{COR_GRUPO[l["grupo"]]}" stroke-width="2" opacity="0.85"/>')
+        usados.add(l["borne"])
+    # bornes com rótulo
+    for fileira, lista, _ in FILEIRAS_BORNES:
+        for i, rot in enumerate(lista):
+            x_, y_ = P(*xy_borne(fileira, i))
+            ativo = rot in usados and (rot != "GND" or (fileira == "IO" and i == 0))
+            cor = "#38a169" if ativo else "#2f855a"
+            out.append(f'<rect x="{x_ - 5:.1f}" y="{y_ - 5:.1f}" width="10" height="10" rx="2" fill="{cor}" '
+                       f'stroke="{"#fff" if ativo else "#22543d"}" stroke-width="{1.5 if ativo else 0.6}"/>')
+            dy = -9 if fileira == "IO" else 9
+            out.append(f'<text transform="translate({x_ + 3:.1f},{y_ + dy:.1f}) rotate(-90)" '
+                       f'font-size="8.5" text-anchor="{"start" if dy < 0 else "end"}" '
+                       f'fill="{"#e2e8f0" if not ativo else "#ffffff"}" '
+                       f'font-weight="{"bold" if ativo else "normal"}">{rot}</text>')
+    # botões
+    for l in linhas:
+        bx, by, t = BOTOES[l["botao"]]
+        x_, y_ = P(bx, by)
+        r = BOTAO[t]["aba"] / 2 * esc
+        out.append(f'<circle cx="{x_:.1f}" cy="{y_:.1f}" r="{r:.1f}" fill="#ffffff" '
+                   f'stroke="{COR_GRUPO[l["grupo"]]}" stroke-width="3"/>')
+        out.append(f'<text x="{x_:.1f}" y="{y_ - 2:.1f}" font-size="14" font-weight="bold" '
+                   f'text-anchor="middle" fill="#1a202c">{l["botao"]}</text>')
+        out.append(f'<text x="{x_:.1f}" y="{y_ + 13:.1f}" font-size="11" text-anchor="middle" '
+                   f'fill="{COR_GRUPO[l["grupo"]]}">IO{l["gpio"]}</text>')
+    # legenda
+    ly = (Y1 - Y0) * esc + 2 * mg + 12
+    itens = [("#2b6cb0", "direcionais", False), ("#c53030", "ataque", False),
+             ("#b7791f", "auxiliares", False), ("#1a202c", "GND em cadeia (uma ordem possível)", True)]
+    x_ = mg_esq
+    for cor, txt, trac in itens:
+        dash = ' stroke-dasharray="7 4"' if trac else ""
+        out.append(f'<line x1="{x_:.0f}" y1="{ly:.0f}" x2="{x_ + 34:.0f}" y2="{ly:.0f}" stroke="{cor}" '
+                   f'stroke-width="3"{dash}/>')
+        out.append(f'<text x="{x_ + 42:.0f}" y="{ly + 4:.0f}" font-size="13" fill="#1a202c">{txt}</text>')
+        x_ += 42 + 8 * len(txt) + 30
+    notas = ["Cada botão: um terminal no borne do GPIO, o outro no fio de GND em cadeia.",
+             "Bornes com contorno branco = usados. A fileira de baixo (TX/RX) foi deduzida da",
+             "pinagem da DevKit: confira os nomes impressos na sua placa antes de ligar.",
+             "Em escala (gerado por case/gerar_case.py); medidas da placa de expansão estimadas pela foto."]
+    for k, txt in enumerate(notas):
+        out.append(f'<text x="{mg_esq:.0f}" y="{ly + 28 + 18 * k:.0f}" font-size="12.5" fill="#4a5568">{txt}</text>')
+    out.append("</svg>")
+    destino.write_text("\n".join(out) + "\n")
+
+
 def main():
     SAIDA.mkdir(exist_ok=True)
+    gerar_esquema_svg(AQUI.parent / "docs" / "esquema_ligacao.svg")
+    if "--so-esquema" in sys.argv:
+        print("esquema gerado em docs/esquema_ligacao.svg")
+        return
     print("gerando peças...")
     base, tampo, teste = gerar_base(), gerar_tampo(), gerar_teste_encaixe()
     botoes, eletronica = gerar_visualizacao()
