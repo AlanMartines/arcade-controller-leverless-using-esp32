@@ -24,6 +24,7 @@ Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavan
 - **Direções como** D-pad (padrão), analógico esquerdo ou analógico direito.
 - **Debounce sem atraso**: o toque vale na hora; só as trepidações dos 3 ms seguintes são ignoradas.
 - Leitura de todos os botões com **uma única leitura de registrador**, e o relatório USB só é enviado quando algo muda.
+- **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritor HID próprio, `nvs_*`, `gpio_config`, `esp_timer`). O log sai pela classe `Serial` na porta `UART`, a 115200.
 
 ## Configuração (segure ao conectar o cabo)
 
@@ -53,10 +54,10 @@ A escolha fica salva na flash.
 
 ### Pela Arduino IDE
 
-O sketch pronto fica em [firmware/arduino/leverless/](firmware/arduino/leverless/). Ele é gerado a partir das mesmas fontes do PlatformIO por `python3 firmware/arduino/gerar_sketch.py`, então não edite esses arquivos à mão.
+Há dois sketches prontos: [firmware/arduino/leverless/](firmware/arduino/leverless/), com um arquivo por módulo (abas na IDE), e [firmware/arduino/leverless_unico/leverless_unico.ino](firmware/arduino/leverless_unico/leverless_unico.ino), com **tudo num arquivo só**. Os dois são gerados a partir das mesmas fontes do PlatformIO por `python3 firmware/arduino/gerar_sketch.py`, então não edite esses arquivos à mão.
 
 1. Na Arduino IDE 2.x, instale o pacote de placas **esp32** da Espressif (versão 3.x ou mais nova) pelo Gerenciador de Placas. Nenhuma biblioteca extra é necessária.
-2. Abra `firmware/arduino/leverless/leverless.ino`. Os outros arquivos aparecem como abas.
+2. Abra `firmware/arduino/leverless/leverless.ino` (os outros arquivos aparecem como abas) ou o `leverless_unico.ino`.
 3. Em *Ferramentas*, escolha:
    - Placa: **ESP32S3 Dev Module**
    - USB Mode: **USB-OTG (TinyUSB)**. Sem isso, o controle não aparece no PC.

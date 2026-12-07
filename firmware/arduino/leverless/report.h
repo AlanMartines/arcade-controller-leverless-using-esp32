@@ -9,7 +9,7 @@ enum class DpadMode : uint8_t {
   RightStick = 2,  // direções no analógico direito (eixos Z/Rz)
 };
 
-// Mesmos valores das constantes HAT_* do USBHIDGamepad do arduino-esp32.
+// Mesmos valores de hid_gamepad_hat_t da TinyUSB (GAMEPAD_HAT_*).
 namespace hat {
 constexpr uint8_t CENTER = 0, UP = 1, UP_RIGHT = 2, RIGHT = 3, DOWN_RIGHT = 4,
                   DOWN = 5, DOWN_LEFT = 6, LEFT = 7, UP_LEFT = 8;
