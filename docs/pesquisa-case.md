@@ -161,3 +161,82 @@ Ficam como parâmetros nomeados no gerador e são substituídos pelas medidas re
 | Parede | 2 mm (padrão do projeto), 3 mm nos cantos com inserto | Padrão do usuário |
 | Fixação | Insertos M3 (furo 4,0 mm), parafusos M3 com furo de 3,2 mm | SECUNDÁRIO + padrão do usuário (+0,2 mm) |
 | Material | PETG | OFICIAL (TDS) |
+
+---
+
+# Parte 2 — Botões fáceis de achar no Brasil (pesquisa de 06/12/2026)
+
+Segunda rodada, com 4 frentes: botões japoneses de encaixe (*snap-in*), botões com switch de teclado, desenhos oficiais Sanwa/Seimitsu, e mercado brasileiro. O layout descrito (UP um pouco maior, o resto todo igual) é o Hitbox clássico: **1 botão de 30 mm + 16 de 24 mm**. Esse layout é feito para botões japoneses de encaixe ou para switches de teclado, não para o americano.
+
+Mercado Livre, Shopee e Magalu bloquearam o acesso automático. Os preços dessas lojas vieram de trechos da busca e **não foram conferidos**. Os da Amazon.com.br e da KaBuM foram lidos na página. Todos os preços são de 06/12/2026.
+
+## 10. Botões japoneses de encaixe — desenho oficial Seimitsu
+
+Fonte: desenhos de dimensões da [Seimitsu](https://seimitsu.co.jp/button/) ([PS-14-G](https://seimitsu.co.jp/wp-content/uploads/2023/11/寸法図用_PS-14-G.pdf), [PS-14-D](https://seimitsu.co.jp/wp-content/uploads/2023/11/寸法図用_PS-14-D.pdf)). Cotas identificadas lendo o desenho. **OFICIAL.**
+
+| Medida (mm) | PS-14-G (30 mm) | PS-14-D (24 mm) |
+|-------------|-----------------|-----------------|
+| Furo de montagem | 30 | 24 |
+| Espessura de tampo aceita pela trava | **1,2 – 3,0** | **1,2 – 3,0** |
+| Diâmetro da aba | 34,5 | 26,7 |
+| Diâmetro do botão (êmbolo) | 26,2 | 20,0 |
+| Altura total acima do tampo | 5,2 (êmbolo 2,7 acima da aba) | 4,5 (êmbolo 2,5) |
+| Diâmetro do corpo abaixo do tampo | 29,8 | 23,6 |
+| Profundidade abaixo do tampo, até a ponta dos terminais | 33,2 | 32,5 |
+| Zona das travas abaixo do tampo | 1,3 – 3,2 | 1,3 – 3,2 |
+
+**Sanwa OBSF-30/24:** o site oficial (sanwadenshi.co.jp) não resolve a partir deste servidor. Valores de lojas (SECUNDÁRIO): furo de 30/24 mm, tampo de 2 a 3,9 mm ([Arcade Renovations](https://www.arcaderenovations.com/sanwa-snap-in-button-black-obsf-24-k.html), [Arcade Express](https://www.arcadexpress.com/en/buttons/104-boton-arcade-sanwa-obsf-30.html)), terminal de 2,8 mm. A Focus Attack fala em máximo de 1/8" (3,175 mm). **Faixa comum às duas marcas: 2,0 a 3,0 mm. Alvo: 2,5 mm na zona da trava.**
+
+**Tampo impresso mais grosso (rebaixo):** nenhuma fonte publica medidas. O tampo pode ter 4 a 5 mm para ficar rígido, com um rebaixo por baixo em volta de cada furo, deixando 2,5 mm na zona da trava. O rebaixo precisa passar livre das travas abertas, que ficam perto do diâmetro da aba: cerca de 36 mm para os de 30 mm e 28 mm para os de 24 mm (ESTIMATIVA). Validar com peça de teste.
+
+**Espaçamento mínimo pela aba (OFICIAL + folga de 1 mm):** 30–30: 35,5 mm; 24–24: 27,7 mm; 30–24: 31,6 mm. O painel F500 (comunidade) usa 28,5–29 mm entre os de 24 mm, coerente com a aba de 26,7 mm.
+
+**Altura interna do case:** 33,2 mm até a ponta dos terminais, mais o conector de 2,8 mm e a curva do fio (≈ 10 mm, ESTIMATIVA) dá **≈ 45 mm**. Bem menos que os 55–60 mm estimados para o botão americano.
+
+## 11. Onde comprar no Brasil
+
+| Produto | Loja | Preço | Status |
+|---------|------|-------|--------|
+| Sanwa OBSF-30, 6 un. ("original") | [Amazon.com.br](https://www.amazon.com.br/s?k=botao+sanwa+arcade) | R$ 149,48 | Lido na página |
+| Sanwa OBSF-24, 6 un. | Amazon.com.br | R$ 195,78 | Lido na página |
+| Sanwa OBSF-30, 12 un. (OEM) | Amazon.com.br | R$ 261,87 | Lido na página |
+| Clone 24 mm, 10 un. ("para Sanwa OBSF-24", Avisiri) | Amazon.com.br | R$ 96,51 | Lido na página |
+| Clone 30 mm, 12 un. ("cópia Sanwa", EG Starts) | Amazon.com.br | R$ 120,58 | Lido na página |
+| Qanba D-lite (24/30 mm, encaixe), 24 un. | [Magalu](https://www.magazineluiza.com.br/marcas/qanba) | R$ 350–600 | Trecho, não conferido |
+| Kits Sanwa e caixas Hitbox | [Mercado Livre: 3rd Round](https://www.mercadolivre.com.br/pagina/3rdround), [Arcade Instinct](https://www.mercadolivre.com.br/pagina/arcadeinstinct) | — | Não carregou |
+| Caixa Hitbox furada (11 × 24 + 1 × 30 mm), sem botões | Shopee (agregadores) | R$ 120–229 | Trecho, não conferido |
+| Seimitsu PS-14-G / PS-14-D | [Loja oficial no Japão](https://seimitsu.co.jp/button/) | ¥299 / ¥295 cada | Frete para o Brasil não verificado |
+
+**Avisos da pesquisa:**
+- "OEM", "cópia", "similar" e "para Sanwa" no título indicam clone. Para original, procure o código OBSF e um vendedor com avaliações.
+- As travas do Sanwa são frágeis, e um vendedor avisa que não repõe trava quebrada.
+- **Importação:** a taxa federal de 20% em compras até US$ 50 nas plataformas do Remessa Conforme foi zerada pela MP 1.357/2026, de maio/2026 até o fim de 2026 ([Forbes](https://forbes.com.br/forbes-money/2026/09/taxa-das-blusinhas-veja-como-ficam-as-compras-internacionais/), [Metrópoles](https://www.metropoles.com/brasil/taxa-das-blusinhas-em-2027-compra-internacional-tera-novo-imposto)). O ICMS de 17–20% continua, e acima de US$ 50 vale a alíquota de 60%.
+- Não foi encontrada loja brasileira especializada em peças de arcade, distribuidor Sanwa, nem relato de montagem de leverless feito no Brasil.
+
+## 12. Switches de teclado
+
+| Item | Valor | Fonte | Status |
+|------|-------|-------|--------|
+| Switch Outemu MX Red, 20 un. (hot-swap) | R$ 49,90 | [KaBuM](https://www.kabum.com.br/busca/socket-hot-swap) | Lido na página |
+| Tampas redondas 24/30 mm "Gamerfinger", 10 un. | R$ 35,88–143,49 | [Amazon.com.br](https://www.amazon.com.br/s?k=keycap+30mm+arcade) | Lido; encaixe (MX ou Choc) não confirmado |
+| Kit Varmilo 24/30 mm, 6 botões com capa | R$ 185,06 | Amazon.com.br | Lido na página |
+| Haute42 (botões e módulos) | ~US$ 66 o módulo | AliExpress | Importação |
+| Recorte MX na placa | 14,0 × 14,0 mm, placa de 1,5 ± 0,1 mm | [ai03](https://wiki.ai03.com/books/case-and-plate-design/page/switch-dimensions-and-physical-specifications/revisions/97), [Deskthority](https://deskthority.net/viewtopic.php?p=429001) | SECUNDÁRIO (PDF da Cherry não obtido) |
+| Recorte Choc v1 / placa | 13,8 mm / 1,2 mm | — | Não confirmado pela Kailh |
+| Furo da tampa no tampo, espaçamento | — | — | **LACUNA**: depende da tampa comprada |
+
+Atenção: a haste do Choc v1 não aceita tampa com haste em cruz (MX). Com switch de teclado a montagem tem duas camadas: o switch fica preso numa placa (ou PCB hot-swap) por baixo, e o tampo impresso só tem furos redondos por onde a tampa passa.
+
+## 13. Comparação
+
+| | Americano (Happ) | Japonês de encaixe (Sanwa/Seimitsu) | Switch de teclado |
+|---|---|---|---|
+| Combina com "UP maior, o resto igual" | Não (todos de 28,6 mm) | **Sim (30 + 24 mm)** | Sim (tampas de 30 + 24 mm) |
+| Desenho oficial obtido | Só o furo | **Sim (Seimitsu, completo)** | Não (recorte só de fonte secundária) |
+| À venda no Brasil (verificado) | Não encontrado | **Sim (Amazon.com.br, original e clone)** | Switches sim; tampas sem encaixe confirmado |
+| Custo estimado (17 botões) | Importação | ~R$ 210–350 (clones) a ~R$ 600 (Sanwa original) | ~R$ 100–250 (sem contar a placa) |
+| Tampo impresso | Grosso (rosca aceita até 19 mm) | 4–5 mm com rebaixo de 2,5 mm nas travas | Tampo fino + placa ou PCB para os switches |
+| Altura interna | 55–60 mm (estimativa) | **≈ 45 mm** | ≈ 15–20 mm (mais fino) |
+| Layout Hitbox padrão | Precisa abrir para 36–38 mm | **Usa o espaçamento padrão** | Usa o espaçamento padrão |
+
+**Recomendação:** botões **japoneses de encaixe** (1 × 30 mm + 16 × 24 mm). É a única opção com desenho oficial completo, com compra verificada no Brasil e com o tamanho que você descreveu. O switch de teclado deixa o controle mais fino, mas exige uma placa extra, e o furo depende da tampa comprada, que não tem medida publicada.
