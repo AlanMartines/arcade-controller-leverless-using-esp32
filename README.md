@@ -8,6 +8,7 @@ Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavan
 |-------|----------|
 | [firmware/](firmware/) | Firmware PlatformIO (Arduino), com testes da lógica no PC |
 | [hardware/](hardware/) | PCB *carrier* no KiCad 9 (a DevKitC-1 encaixa nela) e pacote de fabricação |
+| [case/](case/) | Case impresso em 3D (tampo, base e peça de teste), gerado em CadQuery |
 | [docs/pinout.md](docs/pinout.md) | Mapa de pinos, **a fonte única** para firmware e PCB |
 | [docs/wiring.md](docs/wiring.md) | Como ligar os botões e o layout físico |
 | [docs/bom.md](docs/bom.md) | Lista de peças, opções de botão e de case |
