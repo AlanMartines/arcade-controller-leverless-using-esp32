@@ -6,6 +6,8 @@ Tampo e base para os 17 botões **japoneses de encaixe** (1 × 30 mm no UP, 16 �
 
 ![Montagem vista de frente](saida/previa_montagem_frente.png)
 
+**[Ver em 3D no navegador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** (gira, dá zoom e abre o tampo).
+
 Cores só de exemplo: direcionais brancos, ataque vermelhos, auxiliares amarelos. O tampo tem chanfro de 2 mm na borda de cima, e a base de 1,2 mm na de baixo. Os dois imprimem sem suporte.
 
 ## Peças
@@ -15,7 +17,7 @@ Cores só de exemplo: direcionais brancos, ataque vermelhos, auxiliares amarelos
 | Tampo | [tampo.stl](saida/tampo.stl), `.3mf`, `.step` | 248 × 200 × 9 mm | Face de cima **virada para a mesa** (nervuras para cima), sem suporte |
 | Base | [base.stl](saida/base.stl), `.3mf`, `.step` | 248 × 200 × 52,4 mm | Fundo na mesa, sem suporte (a abertura USB é uma ponte de 27 mm) |
 | Peça de teste | [teste_encaixe.stl](saida/teste_encaixe.stl), `.3mf`, `.step` | 112 × 94 × 12 mm | Face lisa na mesa. **Imprima esta primeiro** |
-| Montagem (só para ver) | [montagem_visualizacao.stl](saida/montagem_visualizacao.stl), `montagem.glb`, `montagem.step` | — | Não imprimir: botões e eletrônica simplificados |
+| Montagem (só para ver) | [montagem_visualizacao.stl](saida/montagem_visualizacao.stl), [montagem_web.glb](saida/montagem_web.glb) (colorido, para a web), `montagem.glb`, `montagem.step` | — | Não imprimir: botões e eletrônica simplificados |
 
 No GitHub, clique num `.stl` para girar o modelo no navegador.
 

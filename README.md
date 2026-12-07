@@ -2,6 +2,24 @@
 
 Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavanca. Usa uma **ESP32-S3**, que tem USB nativo: o PC enxerga o controle como um gamepad USB comum, com polling de 1000 Hz.
 
+## Modelo 3D
+
+[![Modelo 3D interativo do controle](docs/visualizador/capturas/visualizador_1280.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)
+
+**[Abrir o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)**: gire, dê zoom, esconda o tampo ou use "Abrir" para ver a eletrônica por dentro. Funciona no celular. Para abrir já com o tampo levantado: [`?aberto=1`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1).
+
+Arquivos do modelo:
+
+| Arquivo | Para quê |
+|---------|----------|
+| [montagem_web.glb](case/saida/montagem_web.glb) | Montagem colorida (case, botões, placa de expansão, DevKit), para visualizadores 3D |
+| [leverless.glb.gz](docs/visualizador/leverless.glb.gz) | A mesma montagem comprimida, usada pela página |
+| [tampo.stl](case/saida/tampo.stl), [base.stl](case/saida/base.stl), [teste_encaixe.stl](case/saida/teste_encaixe.stl) | Peças para imprimir. Clique no arquivo para girá-lo no visualizador 3D do próprio GitHub |
+| [montagem_visualizacao.stl](case/saida/montagem_visualizacao.stl) | Montagem inteira em um STL só, para ver no GitHub |
+| [case/saida/](case/saida/) | Todos os formatos: STL, 3MF, STEP e GLB |
+
+Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` reconstrói as peças, as prévias, o GLB e a cópia `.glb.gz` do visualizador. Com `--so-web`, regera só o GLB e a cópia comprimida. O visualizador ([docs/visualizador/](docs/visualizador/)) usa o Three.js copiado na própria pasta, um leitor de GLB próprio e uma câmera orbital própria, sem CDN.
+
 ## O que tem aqui
 
 | Pasta | Conteúdo |
@@ -9,6 +27,7 @@ Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavan
 | [firmware/](firmware/) | Firmware PlatformIO (Arduino), com testes da lógica no PC; sketches para a Arduino IDE em [firmware/arduino/](firmware/arduino/) (com abas ou num `.ino` único) |
 | [hardware/](hardware/) | PCB *carrier* no KiCad 9 e pacote de fabricação. **Opcional**: o padrão agora é a placa de expansão de bornes pronta (ver [docs/wiring.md](docs/wiring.md)) |
 | [case/](case/) | Case impresso em 3D (tampo, base e peça de teste), gerado em CadQuery |
+| [docs/visualizador/](docs/visualizador/) | Visualizador 3D web (publicado pelo GitHub Pages a partir de `docs/`) |
 | [docs/pinout.md](docs/pinout.md) | Mapa de pinos, **a fonte única** para firmware e PCB |
 | [docs/wiring.md](docs/wiring.md) | Como ligar os botões: esquema, tabela botão → borne, GND em cadeia |
 | [docs/bom.md](docs/bom.md) | Lista de peças, opções de botão e de case |

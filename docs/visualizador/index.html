@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>Leverless ESP32-S3 — modelo 3D</title>
+  <meta name="description" content="Modelo 3D interativo do controle leverless com ESP32-S3: case impresso, 17 botões japoneses e placa de expansão.">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <canvas id="tela" tabindex="0" aria-label="Modelo 3D do controle leverless. Arraste para girar."></canvas>
+
+  <header class="topo">
+    <h1>Leverless ESP32-S3</h1>
+    <p class="sub">Case impresso em 3D · 17 botões japoneses · placa de expansão de bornes</p>
+  </header>
+
+  <div id="status" class="status" role="status" aria-live="polite">Carregando o modelo…</div>
+
+  <aside class="painel" aria-label="Controles do modelo">
+    <fieldset class="camadas">
+      <legend>Mostrar</legend>
+      <label><input type="checkbox" data-camada="tampo" checked> Tampo</label>
+      <label><input type="checkbox" data-camada="botoes" checked> Botões</label>
+      <label><input type="checkbox" data-camada="eletronica" checked> Eletrônica</label>
+      <label><input type="checkbox" data-camada="base" checked> Base</label>
+    </fieldset>
+    <div class="acoes">
+      <button type="button" id="abrir" aria-pressed="false">Abrir</button>
+      <button type="button" id="inicial">Vista inicial</button>
+    </div>
+    <details class="arquivos">
+      <summary>Arquivos do modelo</summary>
+      <ul>
+        <li><a id="link-glb" href="leverless.glb.gz" download>Montagem (.glb.gz)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/montagem_web.glb">Montagem (.glb)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/tampo.stl">Tampo (.stl)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/base.stl">Base (.stl)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/teste_encaixe.stl">Peça de teste (.stl)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/tree/main/case/saida">Todos (STL, 3MF, STEP)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">Repositório</a></li>
+      </ul>
+    </details>
+  </aside>
+
+  <p class="ajuda">Arraste para girar · Shift ou botão direito para mover · roda ou pinça para zoom</p>
+</body>
+</html>

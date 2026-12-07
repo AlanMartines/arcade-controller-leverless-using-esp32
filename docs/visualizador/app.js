@@ -1,0 +1,179 @@
+// Visualizador do controle leverless: Three.js local + leitor de GLB próprio.
+
+import {
+  Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial,
+  PCFShadowMap, PerspectiveCamera, CircleGeometry, Scene, Sphere, Vector3, WebGLRenderer,
+} from './vendor/three.module.js';
+import { baixarModelo, lerGLB } from './leitor_glb.js';
+import { Orbita } from './orbita.js';
+
+const MODELO = 'leverless.glb.gz';
+// Quanto cada camada sobe no modo "Abrir" (metros).
+const ABERTURA = { tampo: 0.06, botoes: 0.085 };
+
+const tela = document.getElementById('tela');
+const status = document.getElementById('status');
+
+function camadaDe(nome) {
+  if (nome === 'base') return 'base';
+  if (nome === 'tampo') return 'tampo';
+  if (nome.startsWith('botoes')) return 'botoes';
+  return 'eletronica';
+}
+
+function mostrarErro(msg) {
+  status.textContent = msg;
+  status.classList.add('erro');
+  status.classList.remove('oculto');
+}
+
+let renderer;
+try {
+  renderer = new WebGLRenderer({ canvas: tela, antialias: true, alpha: true });
+} catch (e) {
+  mostrarErro('Não foi possível iniciar o WebGL neste navegador.');
+  throw e;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = PCFShadowMap;
+
+const cena = new Scene();
+const camera = new PerspectiveCamera(35, 1, 0.005, 20);
+
+cena.add(new HemisphereLight(0xffffff, 0x8a8f98, 1.6));
+const sol = new DirectionalLight(0xffffff, 2.4);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+sol.shadow.bias = -0.0004;
+cena.add(sol, sol.target);
+const preenchimento = new DirectionalLight(0xdde6ff, 0.8);
+cena.add(preenchimento);
+
+let pedido = false;
+function desenhar() {
+  if (pedido) return;
+  pedido = true;
+  requestAnimationFrame(quadro);
+}
+
+const orbita = new Orbita(camera, tela, desenhar);
+const camadas = { tampo: [], botoes: [], eletronica: [], base: [] };
+const alturaBase = new Map();     // posição y original de cada grupo
+let abertura = 0;                 // 0 = fechado, 1 = aberto (animado)
+let aberturaAlvo = 0;
+let vistaInicial = null;
+let modeloCarregado = null;
+
+function ajustarTamanho() {
+  const w = tela.clientWidth;
+  const h = tela.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  // Enquanto a pessoa não mexeu na câmera, reenquadra ao mudar o tamanho
+  // (girar o celular, redimensionar a janela).
+  if (modeloCarregado && !orbita.interagiu) enquadrar(modeloCarregado);
+  desenhar();
+}
+window.addEventListener('resize', ajustarTamanho);
+
+function quadro() {
+  pedido = false;
+  // Anima o "Abrir" suavemente.
+  const delta = aberturaAlvo - abertura;
+  if (Math.abs(delta) > 0.001) {
+    abertura += delta * 0.18;
+    desenhar();
+  } else {
+    abertura = aberturaAlvo;
+  }
+  for (const [nome, sobe] of Object.entries(ABERTURA)) {
+    for (const g of camadas[nome]) g.position.y = alturaBase.get(g) + sobe * abertura;
+  }
+  renderer.render(cena, camera);
+}
+
+function enquadrar(modelo) {
+  const caixa = new Box3().setFromObject(modelo);
+  const esfera = caixa.getBoundingSphere(new Sphere());
+  const fovV = (camera.fov * Math.PI) / 180;
+  const fovH = 2 * Math.atan(Math.tan(fovV / 2) * camera.aspect);
+  const dist = (esfera.radius / Math.sin(Math.min(fovV, fovH) / 2)) * 1.08;
+  orbita.distMin = esfera.radius * 0.4;
+  orbita.distMax = dist * 4;
+  // Frente do controle (UP, perto do polegar) voltada para +z.
+  vistaInicial = { alvo: esfera.center.clone(), direcao: new Vector3(0.45, 0.95, 1.0), dist };
+  orbita.definir(vistaInicial.alvo, vistaInicial.direcao, vistaInicial.dist);
+  orbita.interagiu = false;
+  return { caixa, esfera };
+}
+
+async function iniciar() {
+  ajustarTamanho();
+  const buffer = await baixarModelo(MODELO, (rec, total) => {
+    status.textContent = total
+      ? `Carregando o modelo… ${Math.round((100 * rec) / total)} %`
+      : `Carregando o modelo… ${(rec / 1e6).toFixed(1)} MB`;
+  });
+  const modelo = lerGLB(buffer);
+  for (const g of modelo.children) {
+    const c = camadaDe(g.name);
+    camadas[c].push(g);
+    alturaBase.set(g, g.position.y);
+    g.traverse((o) => {
+      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+    });
+  }
+  cena.add(modelo);
+  modeloCarregado = modelo;
+
+  const { caixa, esfera } = enquadrar(modelo);
+  // Chão discreto que recebe a sombra.
+  const chao = new Mesh(
+    new CircleGeometry(esfera.radius * 12, 96),
+    new MeshStandardMaterial({ color: new Color(0xc9d0da), roughness: 1, metalness: 0 }),
+  );
+  chao.rotation.x = -Math.PI / 2;
+  chao.position.set(esfera.center.x, caixa.min.y - 0.0005, esfera.center.z);
+  chao.receiveShadow = true;
+  cena.add(chao);
+
+  // Luz principal acima, à direita e à frente; sombra cobrindo o modelo.
+  const r = esfera.radius;
+  sol.position.copy(esfera.center).add(new Vector3(r * 0.8, r * 2.2, r * 1.2));
+  sol.target.position.copy(esfera.center);
+  Object.assign(sol.shadow.camera, { left: -r * 1.5, right: r * 1.5, top: r * 1.5, bottom: -r * 1.5, near: 0.01, far: r * 6 });
+  sol.shadow.camera.updateProjectionMatrix();
+  preenchimento.position.copy(esfera.center).add(new Vector3(-r * 1.5, r, -r));
+
+  status.classList.add('oculto');
+  // ?aberto=1 abre o modelo já com o tampo levantado.
+  if (new URLSearchParams(location.search).get('aberto') === '1') alternarAbertura(true);
+  desenhar();
+}
+
+// Controles da página
+document.querySelectorAll('[data-camada]').forEach((caixa) => {
+  caixa.addEventListener('change', () => {
+    for (const g of camadas[caixa.dataset.camada]) g.visible = caixa.checked;
+    desenhar();
+  });
+});
+const botaoAbrir = document.getElementById('abrir');
+function alternarAbertura(instantaneo = false) {
+  aberturaAlvo = aberturaAlvo ? 0 : 1;
+  if (instantaneo) abertura = aberturaAlvo;
+  botaoAbrir.setAttribute('aria-pressed', String(Boolean(aberturaAlvo)));
+  botaoAbrir.textContent = aberturaAlvo ? 'Fechar' : 'Abrir';
+  desenhar();
+}
+botaoAbrir.addEventListener('click', () => alternarAbertura());
+document.getElementById('inicial').addEventListener('click', () => {
+  if (modeloCarregado) enquadrar(modeloCarregado);
+});
+
+iniciar().catch((e) => {
+  console.error(e);
+  mostrarErro(`Não foi possível carregar o modelo: ${e.message}`);
+});

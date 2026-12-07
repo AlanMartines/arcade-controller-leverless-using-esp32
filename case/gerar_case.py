@@ -324,24 +324,42 @@ def gerar_botoes(nomes=None):
     return botoes
 
 
+def partes_eletronica() -> dict:
+    """Placa de expansão e DevKit em peças separadas (para as cores do GLB)."""
+    zp = Z_PCB + ADAPT_T
+    x0, y0 = DEVKIT_X0_LOCAL, DEVKIT_Y0_LOCAL
+    zt = Z_DEVKIT + DEVKIT_T
+    p = {}
+    p["placa_expansao"] = caixa_local(0, ADAPT_W, 0, ADAPT_H, Z_PCB, zp)
+    bornes = None
+    for b0, b1 in ADAPT_BORNES_Y:
+        c = caixa_local(*ADAPT_BORNES_X, b0, b1, zp, Z_PCB + ADAPT_ALTURA)
+        bornes = c if bornes is None else bornes.union(c)
+    p["bornes"] = bornes
+    barr = None
+    for yr in (y0 + (DEVKIT_W - 25.4) / 2, y0 + (DEVKIT_W + 25.4) / 2):
+        c = caixa_local(x0 + 0.6, x0 + 0.6 + 55.9, yr - 1.27, yr + 1.27, zp, Z_DEVKIT)
+        barr = c if barr is None else barr.union(c)
+    p["barramentos"] = barr
+    p["devkit"] = caixa_local(x0, x0 + DEVKIT_L, y0, y0 + DEVKIT_W, Z_DEVKIT, zt)
+    p["modulo_wroom"] = caixa_local(x0 + DEVKIT_L - 25.5, x0 + DEVKIT_COMPR_ANTENA,
+                                    y0 + (DEVKIT_W - 18) / 2, y0 + (DEVKIT_W + 18) / 2, zt, zt + 3.1)
+    usb = None
+    for u in USB_Y_DEVKIT:
+        c = caixa_local(x0 - USB_ALEM_BORDA, x0 + 7.3, y0 + u - 4.5, y0 + u + 4.5,
+                        zt, zt + 2 * ALTURA_CENTRO_USB)
+        usb = c if usb is None else usb.union(c)
+    p["portas_usb"] = usb
+    return p
+
+
 def gerar_visualizacao():
     """Botões e eletrônica, só para ver o conjunto."""
     botoes = gerar_botoes()
-    zp = Z_PCB + ADAPT_T
-    placa = caixa_local(0, ADAPT_W, 0, ADAPT_H, Z_PCB, zp)
-    for y0, y1 in ADAPT_BORNES_Y:                         # bornes
-        placa = placa.union(caixa_local(*ADAPT_BORNES_X, y0, y1, zp, Z_PCB + ADAPT_ALTURA))
-    x0, y0 = DEVKIT_X0_LOCAL, DEVKIT_Y0_LOCAL
-    for yr in (y0 + (DEVKIT_W - 25.4) / 2, y0 + (DEVKIT_W + 25.4) / 2):   # barramentos
-        placa = placa.union(caixa_local(x0 + 0.6, x0 + 0.6 + 55.9, yr - 1.27, yr + 1.27, zp, Z_DEVKIT))
-    zt = Z_DEVKIT + DEVKIT_T
-    devkit = caixa_local(x0, x0 + DEVKIT_L, y0, y0 + DEVKIT_W, Z_DEVKIT, zt)
-    devkit = devkit.union(caixa_local(x0 + DEVKIT_L - 25.5, x0 + DEVKIT_COMPR_ANTENA,   # módulo
-                                      y0 + (DEVKIT_W - 18) / 2, y0 + (DEVKIT_W + 18) / 2, zt, zt + 3.1))
-    for u in USB_Y_DEVKIT:
-        devkit = devkit.union(caixa_local(x0 - USB_ALEM_BORDA, x0 + 7.3, y0 + u - 4.5, y0 + u + 4.5,
-                                          zt, zt + 2 * ALTURA_CENTRO_USB))
-    return botoes, placa.union(devkit)
+    eletronica = None
+    for peca in partes_eletronica().values():
+        eletronica = peca if eletronica is None else eletronica.union(peca)
+    return botoes, eletronica
 
 
 # =============================================================================
@@ -659,8 +677,41 @@ def gerar_esquema_svg(destino: pathlib.Path):
     destino.write_text("\n".join(out) + "\n")
 
 
+# =============================================================================
+# 8. Modelo para a web (GLB colorido + cópia .glb.gz para o visualizador)
+# =============================================================================
+VISUALIZADOR = AQUI.parent / "docs" / "visualizador"
+
+
+def exportar_web(base, tampo):
+    from glb_web import exportar_glb
+
+    grafite, cinza = (0.16, 0.17, 0.19), (0.30, 0.32, 0.36)
+    cores_grupo = {"direcionais": (0.93, 0.93, 0.92), "ataque": (0.80, 0.12, 0.12),
+                   "auxiliares": (0.95, 0.70, 0.10)}
+    partes = [("base", base, grafite, 0.0, 0.7), ("tampo", tampo, cinza, 0.0, 0.55)]
+    for grupo, nomes in GRUPOS_BOTOES.items():
+        partes.append((f"botoes_{grupo}", gerar_botoes(nomes), cores_grupo[grupo], 0.0, 0.35))
+    cores_el = {"placa_expansao": ((0.08, 0.08, 0.09), 0.0, 0.6),
+                "bornes": ((0.10, 0.55, 0.25), 0.0, 0.5),
+                "barramentos": ((0.05, 0.05, 0.05), 0.0, 0.6),
+                "devkit": ((0.10, 0.13, 0.22), 0.0, 0.5),
+                "modulo_wroom": ((0.75, 0.76, 0.78), 0.8, 0.35),
+                "portas_usb": ((0.80, 0.80, 0.82), 0.9, 0.3)}
+    for nome, peca in partes_eletronica().items():
+        cor, metal, rug = cores_el[nome]
+        partes.append((nome, peca, cor, metal, rug))
+    resumo = exportar_glb(partes, SAIDA / "montagem_web.glb", VISUALIZADOR / "leverless.glb.gz")
+    print("GLB web:", sum(resumo.values()), "triângulos,",
+          round((SAIDA / "montagem_web.glb").stat().st_size / 1e6, 2), "MB,",
+          round((VISUALIZADOR / "leverless.glb.gz").stat().st_size / 1e6, 2), "MB comprimido")
+
+
 def main():
     SAIDA.mkdir(exist_ok=True)
+    if "--so-web" in sys.argv:
+        exportar_web(gerar_base(), gerar_tampo())
+        return
     gerar_esquema_svg(AQUI.parent / "docs" / "esquema_ligacao.svg")
     if "--so-esquema" in sys.argv:
         print("esquema gerado em docs/esquema_ligacao.svg")
@@ -684,6 +735,7 @@ def main():
     vis = base.union(tampo).union(botoes).union(eletronica)
     cq.exporters.export(vis, str(SAIDA / "montagem_visualizacao.stl"), tolerance=0.1, angularTolerance=0.2)
 
+    exportar_web(base, tampo)
     print("renderizando prévias...")
     cinza, claro, verm, verde = (0.30, 0.32, 0.36), (0.88, 0.89, 0.91), (0.85, 0.18, 0.18), (0.15, 0.55, 0.30)
     grafite, branco, amarelo = (0.17, 0.18, 0.20), (0.93, 0.93, 0.92), (0.95, 0.72, 0.12)
