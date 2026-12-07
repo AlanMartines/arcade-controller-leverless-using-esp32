@@ -1,5 +1,7 @@
 # Leverless Arcade Controller — ESP32-S3
 
+**[🎮 Ver o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** · [Modelo aberto, com a eletrônica](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1)
+
 Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavanca. Usa uma **ESP32-S3**, que tem USB nativo: o PC enxerga o controle como um gamepad USB comum, com polling de 1000 Hz.
 
 ## Modelo 3D
