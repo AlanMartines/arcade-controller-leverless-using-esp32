@@ -5,7 +5,7 @@ Peças geradas (pasta saida/):
   - tampo        : placa com os 17 furos de botão (encaixe japonês 30/24 mm),
                    rebaixo das travas, nervuras e aba de encaixe na base.
   - base         : caixa com ressaltos para insertos M3, suportes da PCB
-                   carrier e abertura das portas USB-C da DevKitC-1.
+                   placa de expansão e abertura das portas USB-C da DevKit.
   - teste_encaixe: peça pequena para calibrar furo e rebaixo antes do tampo.
   - montagem     : só visualização (botões e eletrônica simplificados).
 
@@ -30,34 +30,78 @@ SAIDA = AQUI / "saida"
 # 1. Medidas de componentes — cada uma com a fonte (ver docs/pesquisa-case.md)
 # =============================================================================
 
-# Botões japoneses de encaixe. OFICIAL: desenhos Seimitsu PS-14-G / PS-14-D
-# (https://seimitsu.co.jp/button/). Sanwa OBSF usa o mesmo furo (SECUNDÁRIO).
-BOTAO = {
-    30: dict(furo=30.0, aba=34.5, embolo=26.2, acima=5.2, corpo=29.8, profundidade=33.2),
-    24: dict(furo=24.0, aba=26.7, embolo=20.0, acima=4.5, corpo=23.6, profundidade=32.5),
+# Botões japoneses de encaixe (snap-in). Medidas em mm; "profundidade" é da
+# face de cima do tampo até a ponta dos terminais. Fontes (docs/pesquisa-case.md,
+# Parte 3): catálogo Sanwa (OFICIAL), desenhos Seimitsu (OFICIAL), desenho
+# Qanba (OFICIAL). O case é dimensionado pelo maior valor de cada medida entre
+# os modelos, para aceitar qualquer um deles sem retrabalho.
+MODELOS_BOTAO = {
+    30: {
+        "Sanwa OBSF-30":     dict(aba=33.2, embolo=25.0, acima=6.5, corpo=29.5, profundidade=31.7),
+        "Sanwa OBSC-30":     dict(aba=33.6, profundidade=31.6),
+        "Seimitsu PS-14-G":  dict(aba=34.5, embolo=26.2, acima=5.2, corpo=29.8, profundidade=33.2),
+        "Seimitsu PS-14-K":  dict(aba=33.0, profundidade=34.0),
+        "Qanba Gravity KT":  dict(aba=33.6, profundidade=28.25),
+    },
+    24: {
+        "Sanwa OBSF-24":     dict(aba=27.2, embolo=19.5, acima=5.8, corpo=23.5, profundidade=32.0),
+        "Sanwa OBSC-24":     dict(aba=27.5),
+        "Seimitsu PS-14-D":  dict(aba=26.7, embolo=20.0, acima=4.5, corpo=23.6, profundidade=32.5),
+        "Qanba Gravity KT":  dict(aba=27.2, profundidade=26.46),
+    },
 }
-# Faixa de chapa que a trava aceita: Seimitsu 1.2–3.0 (OFICIAL), Sanwa 2–3.9
-# (SECUNDÁRIO). Valor comum às duas marcas: 2.5 mm.
+# Furo nominal: 30 e 24 mm ± 0.1 (Sanwa e Seimitsu, OFICIAL).
+FURO_NOMINAL = {30: 30.0, 24: 24.0}
+
+
+def envelope(tamanho: int) -> dict:
+    """Maior valor de cada medida entre os modelos do tamanho."""
+    env = {"furo": FURO_NOMINAL[tamanho]}
+    for medidas in MODELOS_BOTAO[tamanho].values():
+        for k, v in medidas.items():
+            env[k] = max(env.get(k, 0.0), v)
+    return env
+
+
+BOTAO = {t: envelope(t) for t in MODELOS_BOTAO}
+# Faixa de chapa que a trava aceita: Seimitsu 1.2–3.0, Sanwa até 3.9 (OFICIAL).
+# Comunidade (FDM) usa 2.0–3.0. Valor comum às duas marcas: 2.5 mm.
 ESPESSURA_TRAVA = 2.5
 
-# PCB carrier (hardware/leverless_carrier.kicad_pcb): 100 x 75 mm, furos M3 a
-# 4 mm dos cantos. Coordenadas locais do KiCad (x para a direita, y para baixo).
-CARRIER_W, CARRIER_H, CARRIER_T = 100.0, 75.0, 1.6
-CARRIER_FUROS = [(4.0, 4.0), (96.0, 4.0), (4.0, 71.0), (96.0, 71.0)]
-# DevKitC-1 v1.1 (DXF oficial Espressif): 25.4 x 62.865 mm; borda USB 1 mm
-# além da carrier (y local = 76.0); portas com centro em x = 6.0 ("UART") e
-# 19.4 ("USB") a partir da borda esquerda da DevKit, faces ~0.87 mm além da borda.
-DEVKIT_W, DEVKIT_L, DEVKIT_T = 25.4, 62.865, 1.6
-DEVKIT_X0_LOCAL = 38.57 - 1.27          # J1 (x = 38.57) fica a 1.27 da borda
-DEVKIT_BORDA_USB_LOCAL = 68.04 + 7.96   # pino 22 a 7.96 mm da borda USB
-USB_X_DEVKIT = (6.0, 19.4)
+# Placa de expansão de bornes "MRD076A — ESP32-S3 Terminal Adapter" (comprada
+# pronta, no lugar da PCB própria). Sem desenho do fabricante: contorno e
+# altura vêm das cotas do anúncio (SECUNDÁRIO); furos, barramentos e bornes
+# foram medidos na foto do anúncio (ESTIMATIVA). Coordenadas locais: x ao
+# longo do lado de 84.5 a partir da borda dos bornes "GND/5V" (lado das
+# portas USB-C), y ao longo do lado de 73.7.
+ADAPT_W, ADAPT_H, ADAPT_T = 84.5, 73.7, 1.6
+ADAPT_ALTURA = 12.1                     # com os bornes (anúncio)
+ADAPT_FURO = 1.9                        # do centro do furo às bordas (foto: 1.7–2.0 ± 0.3)
+ADAPT_FUROS = [(ADAPT_FURO, ADAPT_FURO), (ADAPT_W - ADAPT_FURO, ADAPT_FURO),
+               (ADAPT_FURO, ADAPT_H - ADAPT_FURO), (ADAPT_W - ADAPT_FURO, ADAPT_H - ADAPT_FURO)]
+# Bornes de passo 3.5 (22 por lado; foto: 3.57 ± 0.08), corpo de ~6.5 mm de
+# largura recuado ~7 mm da borda; altura 12 mm como o Phoenix MKDS 1/3-3,5
+# (datasheet, SECUNDÁRIO), coerente com os 12.1 do anúncio.
+ADAPT_BORNES_X = (3.1, 82.6)
+ADAPT_BORNES_Y = [(7.0, 13.8), (ADAPT_H - 13.8, ADAPT_H - 7.0)]
+FOLGA_FIOS_BORNES = 15.0                # fios saindo dos bornes para fora da placa
+FURO_GUIA_M2 = 1.7                      # M2 auto-atarraxante em PETG, furo vertical (SECUNDÁRIO: fórum Bambu)
+
+# DevKit ESP32-S3 (clone N8R2 do anúncio; pinout da DevKitC-1): placa 57.15 x
+# 27.94, 63.39 com a antena, fileiras a 25.4 (desenho do anúncio, SECUNDÁRIO).
+# Centrada na placa de expansão (ESTIMATIVA), portas USB-C para x local = 0.
+DEVKIT_W, DEVKIT_L, DEVKIT_T = 27.94, 57.15, 1.6
+DEVKIT_COMPR_ANTENA = 63.39
+DEVKIT_X0_LOCAL = (ADAPT_W - DEVKIT_L) / 2          # borda USB da DevKit
+DEVKIT_Y0_LOCAL = (ADAPT_H - DEVKIT_W) / 2
+# Centro das portas a partir de uma borda lateral da DevKit: 8.0 e 19.9 ± 0.2
+# (medido no desenho do anúncio, simétricas); faces ~0.87 mm além da borda.
+USB_Y_DEVKIT = (8.0, 19.94)
 USB_ALEM_BORDA = 0.87
-# ESTIMATIVA / LACUNA: altura do barramento fêmea (8.5 provisório) e da
-# porta USB-C. Medir com paquímetro e ajustar aqui.
+# ESTIMATIVA / LACUNA: altura do barramento fêmea e da porta USB-C.
 ALTURA_BARRAMENTO = 8.5
 ALTURA_CENTRO_USB = 1.6                 # centro da porta acima da DevKit
-# JST-XH B2B-XH-A: 9.8 mm montado (OFICIAL, datasheet JST); + plugue e fio.
-ALTURA_JST_COM_PLUGUE = 18.0            # ESTIMATIVA
+ALTURA_COMPONENTES_DEVKIT = 3.5         # módulo, botões BOOT/RST (ESTIMATIVA)
 
 # Inserto M3 de latão (SECUNDÁRIO): furo-guia 4.0, comprimento 5.7.
 INSERTO_FURO, INSERTO_COMPR = 4.0, 5.7
@@ -90,10 +134,16 @@ MARGEM_MESA = 3.0
 PAREDE = 2.0                   # padrão do projeto
 FUNDO = 2.4
 RAIO_CANTO = 6.0
-ALTURA_INTERNA = 42.0          # do fundo ao lado de baixo do tampo
+CHANFRO_TAMPO = 2.0            # borda de cima do tampo (45°, imprime sem suporte)
+CHANFRO_BASE = 1.2             # borda de baixo da base
 TAMPO = 4.0
+# Espaço abaixo da ponta dos terminais para o conector e a curva do fio.
+# Receptáculo para aba 2.8 x 0.5 (ex.: TE 170048-2, 17.3 mm): ~20 mm com
+# terminal nu e curva apertada; use 25 se for terminal isolado reto.
+FOLGA_TERMINAIS = 20.0
+ALTURA_INTERNA = max(b["profundidade"] for b in BOTAO.values()) - TAMPO + FOLGA_TERMINAIS
 FOLGA_FURO_BOTAO = 0.3         # no diâmetro; calibrar com a peça de teste
-REBAIXO_DIAM = {30: 36.0, 24: 28.5}  # ESTIMATIVA: livra as travas abertas
+REBAIXO_DIAM = {30: 37.0, 24: 30.0}  # ESTIMATIVA: livra as travas abertas (aba máx. + ~2.5)
 FOLGA_ENCAIXE = 0.3            # entre a aba do tampo e a parede (0.3–0.5)
 ABA_TAMPO_LARG, ABA_TAMPO_ALT = 2.0, 3.0
 NERVURA_ESP, NERVURA_ALT = 2.0, 5.0
@@ -109,21 +159,22 @@ X0, X1 = -37.5, 210.5
 Y0, Y1 = -126.0, 74.0
 XI0, XI1, YI0, YI1 = X0 + PAREDE, X1 - PAREDE, Y0 + PAREDE, Y1 - PAREDE
 
-# Carrier girada para a borda USB ficar virada para a parede esquerda:
-# caso_x = ox - y_local, caso_y = oy - x_local.
-CARRIER_OX = XI0 + DEVKIT_BORDA_USB_LOCAL + USB_ALEM_BORDA + FOLGA_USB
-CARRIER_OY = -14.35
+# Placa de expansão com o lado das portas USB-C junto da parede esquerda.
+FOLGA_ADAPT_PAREDE = 1.0
+ADAPT_OX = XI0 + FOLGA_ADAPT_PAREDE
+ADAPT_OY = -101.2                       # canto inferior da placa; livre dos botões
 
 
-def carrier_para_caso(xl: float, yl: float) -> tuple[float, float]:
-    return CARRIER_OX - yl, CARRIER_OY - xl
+def adapt_para_caso(xl: float, yl: float) -> tuple[float, float]:
+    return ADAPT_OX + xl, ADAPT_OY + yl
 
 
 Z_TAMPO_BAIXO = ALTURA_INTERNA
 Z_TOPO = ALTURA_INTERNA + TAMPO
 Z_PCB = SUPORTE_PCB_ALT
-Z_DEVKIT = Z_PCB + CARRIER_T + ALTURA_BARRAMENTO
+Z_DEVKIT = Z_PCB + ADAPT_T + ALTURA_BARRAMENTO
 Z_USB = Z_DEVKIT + DEVKIT_T + ALTURA_CENTRO_USB
+Z_TOPO_ELETRONICA = max(Z_PCB + ADAPT_ALTURA, Z_DEVKIT + DEVKIT_T + ALTURA_COMPONENTES_DEVKIT)
 
 
 def caixa(x0, x1, y0, y1, z0, z1, raio=0.0):
@@ -131,6 +182,12 @@ def caixa(x0, x1, y0, y1, z0, z1, raio=0.0):
     if raio > 0:
         s = s.edges("|Z").fillet(raio)
     return s
+
+
+def caixa_local(x0, x1, y0, y1, z0, z1):
+    """Caixa em coordenadas locais da placa de expansão."""
+    (a, b), (c, d) = adapt_para_caso(x0, y0), adapt_para_caso(x1, y1)
+    return caixa(min(a, c), max(a, c), min(b, d), max(b, d), z0, z1)
 
 
 def cilindro(x, y, z0, z1, d):
@@ -147,7 +204,7 @@ def posicoes_ressaltos():
         ((XI0 + XI1) / 2, YI1 - m), ((XI0 + XI1) / 2, YI0 + m), (XI1 - m, (YI0 + YI1) / 2),
         (XI0 + m, YI0 + m),
     ]
-    cx = [carrier_para_caso(*p) for p in [(0, 0), (CARRIER_W, CARRIER_H)]]
+    cx = [adapt_para_caso(*p) for p in [(0, -FOLGA_FIOS_BORNES), (ADAPT_W, ADAPT_H + FOLGA_FIOS_BORNES)]]
     cxmin, cxmax = sorted(p[0] for p in cx)
     cymin, cymax = sorted(p[1] for p in cx)
     ok = []
@@ -168,17 +225,17 @@ RESSALTOS = posicoes_ressaltos()
 
 
 def gerar_base():
-    base = caixa(X0, X1, Y0, Y1, -FUNDO, ALTURA_INTERNA, RAIO_CANTO)
+    base = caixa(X0, X1, Y0, Y1, -FUNDO, ALTURA_INTERNA, RAIO_CANTO).faces("<Z").chamfer(CHANFRO_BASE)
     base = base.cut(caixa(XI0, XI1, YI0, YI1, 0, ALTURA_INTERNA + 1, RAIO_CANTO - PAREDE))
     for x, y in RESSALTOS:
         base = base.union(cilindro(x, y, 0, ALTURA_INTERNA, RESSALTO_DIAM))
         base = base.cut(cilindro(x, y, ALTURA_INTERNA - INSERTO_COMPR - 1, ALTURA_INTERNA + 1, INSERTO_FURO))
-    for xl, yl in CARRIER_FUROS:
-        x, y = carrier_para_caso(xl, yl)
+    for xl, yl in ADAPT_FUROS:
+        x, y = adapt_para_caso(xl, yl)
         base = base.union(cilindro(x, y, 0, SUPORTE_PCB_ALT, SUPORTE_PCB_DIAM))
-        base = base.cut(cilindro(x, y, SUPORTE_PCB_ALT - INSERTO_COMPR - 1, SUPORTE_PCB_ALT + 1, INSERTO_FURO))
+        base = base.cut(cilindro(x, y, 1.0, SUPORTE_PCB_ALT + 1, FURO_GUIA_M2))
     # Abertura única para as duas portas USB-C (UART e USB)
-    ys = [carrier_para_caso(DEVKIT_X0_LOCAL + u, 0)[1] for u in USB_X_DEVKIT]
+    ys = [adapt_para_caso(0, DEVKIT_Y0_LOCAL + u)[1] for u in USB_Y_DEVKIT]
     larg, alt = ABERTURA_USB
     base = base.cut(caixa(X0 - 1, XI0 + 1, min(ys) - larg / 2, max(ys) + larg / 2,
                           Z_USB - alt / 2, Z_USB + alt / 2))
@@ -188,7 +245,7 @@ def gerar_base():
 
 
 def gerar_tampo():
-    tampo = caixa(X0, X1, Y0, Y1, Z_TAMPO_BAIXO, Z_TOPO, RAIO_CANTO)
+    tampo = caixa(X0, X1, Y0, Y1, Z_TAMPO_BAIXO, Z_TOPO, RAIO_CANTO).faces(">Z").chamfer(CHANFRO_TAMPO)
     # Aba que encaixa por dentro das paredes
     g = FOLGA_ENCAIXE
     r_aba = RAIO_CANTO - PAREDE - g
@@ -207,7 +264,7 @@ def gerar_tampo():
                                 z0n, Z_TAMPO_BAIXO))
     livre = None
     for bx, by, t in BOTOES.values():
-        c = cilindro(bx, by, z0n - ABA_TAMPO_ALT - 1, Z_TAMPO_BAIXO, REBAIXO_DIAM[t] + 2)
+        c = cilindro(bx, by, z0n - ABA_TAMPO_ALT - 1, Z_TAMPO_BAIXO, REBAIXO_DIAM[t] + 1.0)
         livre = c if livre is None else livre.union(c)
     for x, y in RESSALTOS:
         livre = livre.union(cilindro(x, y, z0n - ABA_TAMPO_ALT - 1, Z_TAMPO_BAIXO, RESSALTO_DIAM + 2 * g + 1))
@@ -223,46 +280,68 @@ def gerar_tampo():
 
 
 def gerar_teste_encaixe():
-    """Um furo de 30 e dois de 24 mm, com chapa de 2.0 / 2.5 / 3.0 mm na trava,
-    mais um furo de inserto M3. Imprima com a face de cima na mesa."""
-    # Tudo o que sai da chapa fica na face de baixo, como no tampo real, para a
-    # face de cima ir lisa na mesa da impressora.
-    pecas = [(30, 0.0, 2.5), (24, 40.0, 2.0), (24, 72.0, 3.0)]
-    p = caixa(-22, 90, -27, 27, 0, TAMPO, 3)
-    for t, x, chapa in pecas:
-        p = p.cut(cilindro(x, 0, -1, TAMPO + 1, BOTAO[t]["furo"] + FOLGA_FURO_BOTAO))
-        p = p.cut(cilindro(x, 0, -1, TAMPO - chapa, REBAIXO_DIAM[t]))
+    """Calibra furo e chapa antes de imprimir o tampo. Fileira de cima: furos
+    de 24 mm com 3 folgas (24.1 / 24.3 / 24.5) e chapa de 2.5. Fileira de
+    baixo: 24.3 com chapa de 2.0 e 3.0, e o furo de 30 (30.3, chapa 2.5).
+    Mais um ressalto com inserto M3. Imprima com a face de cima na mesa."""
+    # (tamanho, x, y, furo, chapa)
+    furos = [(24, 0.0, 22.0, 24.1, 2.5), (24, 32.0, 22.0, 24.3, 2.5), (24, 64.0, 22.0, 24.5, 2.5),
+             (24, 0.0, -22.0, 24.3, 2.0), (24, 32.0, -22.0, 24.3, 3.0), (30, 70.0, -22.0, 30.3, 2.5)]
+    p = caixa(-20, 92, -48, 46, 0, TAMPO, 3)
+    for t, x, y, furo, chapa in furos:
+        p = p.cut(cilindro(x, y, -1, TAMPO + 1, furo))
+        p = p.cut(cilindro(x, y, -1, TAMPO - chapa, REBAIXO_DIAM[t]))
     # Ressalto com inserto M3, pendurado como os da base
-    p = p.union(cilindro(-14, 18, -8, 0, RESSALTO_DIAM))
-    p = p.cut(cilindro(-14, 18, -9, -8 + INSERTO_COMPR + 1, INSERTO_FURO))
-    # Espessura de chapa de cada furo em relevo na face de baixo, espelhada
-    # para ser lida olhando a peça por baixo
-    for t, x, chapa in pecas:
-        plano = cq.Plane(origin=(x, -23.5, 0), xDir=(-1, 0, 0), normal=(0, 0, -1))
-        p = p.union(cq.Workplane(plano).text(f"{chapa:.1f}", 4, 0.6, halign="center", valign="center"))
+    p = p.union(cilindro(84, 38, -8, 0, RESSALTO_DIAM))
+    p = p.cut(cilindro(84, 38, -9, -8 + INSERTO_COMPR + 1, INSERTO_FURO))
+    # Furo / chapa em relevo na face de baixo, espelhado para ler por baixo
+    for t, x, y, furo, chapa in furos:
+        ty = 40.5 if y > 0 else -42.5
+        plano = cq.Plane(origin=(x, ty, 0), xDir=(-1, 0, 0), normal=(0, 0, -1))
+        p = p.union(cq.Workplane(plano).text(f"{furo:.1f}/{chapa:.1f}", 3.2, 0.6,
+                                             halign="center", valign="center"))
     return p
 
 
-def gerar_visualizacao():
-    """Botões (forma do desenho Seimitsu) e eletrônica, só para ver o conjunto."""
+GRUPOS_BOTOES = {
+    "direcionais": ("LEFT", "DOWN", "RIGHT", "UP"),
+    "ataque": ("B1", "B2", "B3", "B4", "R1", "R2", "L1", "L2"),
+    "auxiliares": ("S1", "S2", "A1", "L3", "R3"),
+}
+
+
+def gerar_botoes(nomes=None):
+    """Botões simplificados (aba, êmbolo, corpo) só para visualização."""
     botoes = None
-    for bx, by, t in BOTOES.values():
+    for nome, (bx, by, t) in BOTOES.items():
+        if nomes is not None and nome not in nomes:
+            continue
         d = BOTAO[t]
         b = cilindro(bx, by, Z_TOPO, Z_TOPO + d["acima"] - 2.6, d["aba"])
         b = b.union(cilindro(bx, by, Z_TOPO, Z_TOPO + d["acima"], d["embolo"]))
         b = b.union(cilindro(bx, by, Z_TOPO - d["profundidade"] + 6, Z_TOPO, d["corpo"]))
         botoes = b if botoes is None else botoes.union(b)
-    (ax, ay), (bx_, by_) = carrier_para_caso(0, 0), carrier_para_caso(CARRIER_W, CARRIER_H)
-    pcb = caixa(min(ax, bx_), max(ax, bx_), min(ay, by_), max(ay, by_), Z_PCB, Z_PCB + CARRIER_T)
-    (dx0, dy0) = carrier_para_caso(DEVKIT_X0_LOCAL, DEVKIT_BORDA_USB_LOCAL)
-    (dx1, dy1) = carrier_para_caso(DEVKIT_X0_LOCAL + DEVKIT_W, DEVKIT_BORDA_USB_LOCAL - DEVKIT_L)
-    devkit = caixa(min(dx0, dx1), max(dx0, dx1), min(dy0, dy1), max(dy0, dy1), Z_DEVKIT, Z_DEVKIT + DEVKIT_T)
-    soquetes = None
-    for xl in (38.57, 61.43):
-        (sx0, sy0), (sx1, sy1) = carrier_para_caso(xl - 1.27, 13.43), carrier_para_caso(xl + 1.27, 69.31)
-        s = caixa(min(sx0, sx1), max(sx0, sx1), min(sy0, sy1), max(sy0, sy1), Z_PCB + CARRIER_T, Z_DEVKIT)
-        soquetes = s if soquetes is None else soquetes.union(s)
-    return botoes, pcb.union(soquetes).union(devkit)
+    return botoes
+
+
+def gerar_visualizacao():
+    """Botões e eletrônica, só para ver o conjunto."""
+    botoes = gerar_botoes()
+    zp = Z_PCB + ADAPT_T
+    placa = caixa_local(0, ADAPT_W, 0, ADAPT_H, Z_PCB, zp)
+    for y0, y1 in ADAPT_BORNES_Y:                         # bornes
+        placa = placa.union(caixa_local(*ADAPT_BORNES_X, y0, y1, zp, Z_PCB + ADAPT_ALTURA))
+    x0, y0 = DEVKIT_X0_LOCAL, DEVKIT_Y0_LOCAL
+    for yr in (y0 + (DEVKIT_W - 25.4) / 2, y0 + (DEVKIT_W + 25.4) / 2):   # barramentos
+        placa = placa.union(caixa_local(x0 + 0.6, x0 + 0.6 + 55.9, yr - 1.27, yr + 1.27, zp, Z_DEVKIT))
+    zt = Z_DEVKIT + DEVKIT_T
+    devkit = caixa_local(x0, x0 + DEVKIT_L, y0, y0 + DEVKIT_W, Z_DEVKIT, zt)
+    devkit = devkit.union(caixa_local(x0 + DEVKIT_L - 25.5, x0 + DEVKIT_COMPR_ANTENA,   # módulo
+                                      y0 + (DEVKIT_W - 18) / 2, y0 + (DEVKIT_W + 18) / 2, zt, zt + 3.1))
+    for u in USB_Y_DEVKIT:
+        devkit = devkit.union(caixa_local(x0 - USB_ALEM_BORDA, x0 + 7.3, y0 + u - 4.5, y0 + u + 4.5,
+                                          zt, zt + 2 * ALTURA_CENTRO_USB))
+    return botoes, placa.union(devkit)
 
 
 # =============================================================================
@@ -303,11 +382,10 @@ def verificar(base, tampo, botoes, eletronica):
         except Exception:
             return 0.0
 
-    (ax, ay), (bx_, by_) = carrier_para_caso(0, 0), carrier_para_caso(CARRIER_W, CARRIER_H)
-    zona_carrier = caixa(min(ax, bx_), max(ax, bx_), min(ay, by_), max(ay, by_),
-                         Z_PCB, Z_PCB + CARRIER_T + ALTURA_JST_COM_PLUGUE)
+    zona_placa = caixa_local(0, ADAPT_W, -FOLGA_FIOS_BORNES, ADAPT_H + FOLGA_FIOS_BORNES,
+                             Z_PCB, Z_TOPO_ELETRONICA + FOLGA_COMPONENTES)
     checagens = {
-        "botoes_x_zona_jst_carrier": vol(botoes, zona_carrier),
+        "botoes_x_zona_placa_e_fios": vol(botoes, zona_placa),
         "botoes_x_base": vol(botoes, base),
         "botoes_x_eletronica": vol(botoes, eletronica),
         "eletronica_x_base": vol(eletronica, base),
@@ -316,14 +394,16 @@ def verificar(base, tampo, botoes, eletronica):
     relatorio["interferencias_mm3"] = {k: round(v, 3) for k, v in checagens.items()}
     falhas += [f"interferência {k}: {v:.2f} mm³" for k, v in checagens.items() if v > 0.01]
 
-    # Folga sob os terminais dos botões e acima do plugue JST
+    # Folga sob os terminais dos botões e acima da eletrônica
     fundo_terminais = min(Z_TOPO - BOTAO[t]["profundidade"] for *_, t in BOTOES.values())
     relatorio["folga_terminais_ao_fundo_mm"] = round(fundo_terminais, 1)
-    relatorio["folga_jst_ao_tampo_mm"] = round(Z_TAMPO_BAIXO - NERVURA_ALT - (Z_PCB + CARRIER_T + ALTURA_JST_COM_PLUGUE), 1)
-    if fundo_terminais < 8:
+    relatorio["folga_eletronica_ao_tampo_mm"] = round(Z_TAMPO_BAIXO - NERVURA_ALT - Z_TOPO_ELETRONICA, 1)
+    if fundo_terminais < FOLGA_TERMINAIS - 0.01:
         falhas.append("pouco espaço para os conectores sob os botões")
-    if relatorio["folga_jst_ao_tampo_mm"] < FOLGA_COMPONENTES:
-        falhas.append("plugues JST encostam nas nervuras do tampo")
+    if relatorio["folga_eletronica_ao_tampo_mm"] < FOLGA_COMPONENTES:
+        falhas.append("eletrônica encosta nas nervuras do tampo")
+    usb_face = adapt_para_caso(DEVKIT_X0_LOCAL - USB_ALEM_BORDA, 0)[0]
+    relatorio["portas_usb_ate_face_externa_mm"] = round(usb_face - X0, 1)
 
     relatorio["ressaltos"] = [[round(x, 1), round(y, 1)] for x, y in RESSALTOS]
     relatorio["altura_total_mm"] = round(FUNDO + ALTURA_INTERNA + TAMPO, 1)
@@ -375,7 +455,9 @@ def renderizar(nome, partes, elev, azim, tamanho=(1100, 800), ss=2):
     py = H / 2 - (proj[..., 1] - cen[1]) * esc
     pz = proj[..., 2]
 
-    zbuf = np.full((H, W), -np.inf); img = np.ones((H, W, 3))
+    zbuf = np.full((H, W), -np.inf)
+    fundo = np.linspace(0.97, 0.84, H)[:, None, None] * np.array([1.0, 1.0, 1.02])
+    img = np.broadcast_to(fundo, (H, W, 3)).copy()
     for i in range(len(tri)):
         x, y, z = px[i], py[i], pz[i]
         x0, x1 = max(int(x.min()), 0), min(int(x.max()) + 1, W - 1)
@@ -424,7 +506,12 @@ def main():
 
     print("renderizando prévias...")
     cinza, claro, verm, verde = (0.30, 0.32, 0.36), (0.88, 0.89, 0.91), (0.85, 0.18, 0.18), (0.15, 0.55, 0.30)
-    renderizar("previa_montagem", [(base, cinza), (tampo, claro), (botoes, verm)], 35, -60)
+    grafite, branco, amarelo = (0.17, 0.18, 0.20), (0.93, 0.93, 0.92), (0.95, 0.72, 0.12)
+    grupos = [(gerar_botoes(GRUPOS_BOTOES["direcionais"]), branco),
+              (gerar_botoes(GRUPOS_BOTOES["ataque"]), verm),
+              (gerar_botoes(GRUPOS_BOTOES["auxiliares"]), amarelo)]
+    renderizar("previa_montagem", [(base, grafite), (tampo, cinza)] + grupos, 35, -60)
+    renderizar("previa_montagem_frente", [(base, grafite), (tampo, cinza)] + grupos, 22, -100)
     renderizar("previa_tampo_cima", [(tampo, claro)], 90, -90)
     renderizar("previa_tampo_baixo", [(tampo, claro)], -60, -60)
     renderizar("previa_base", [(base, cinza), (eletronica, verde)], 55, -55)

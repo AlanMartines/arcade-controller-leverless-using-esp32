@@ -191,7 +191,7 @@ Fonte: desenhos de dimensões da [Seimitsu](https://seimitsu.co.jp/button/) ([PS
 
 **Espaçamento mínimo pela aba (OFICIAL + folga de 1 mm):** 30–30: 35,5 mm; 24–24: 27,7 mm; 30–24: 31,6 mm. O painel F500 (comunidade) usa 28,5–29 mm entre os de 24 mm, coerente com a aba de 26,7 mm.
 
-**Altura interna do case:** 33,2 mm até a ponta dos terminais, mais o conector de 2,8 mm e a curva do fio (≈ 10 mm, ESTIMATIVA) dá **≈ 45 mm**. Bem menos que os 55–60 mm estimados para o botão americano.
+**Altura interna do case:** ver a Parte 3, seção 17 (o valor de ≈ 45 mm daqui foi revisto para 50 mm).
 
 ## 11. Onde comprar no Brasil
 
@@ -240,3 +240,117 @@ Atenção: a haste do Choc v1 não aceita tampa com haste em cruz (MX). Com swit
 | Layout Hitbox padrão | Precisa abrir para 36–38 mm | **Usa o espaçamento padrão** | Usa o espaçamento padrão |
 
 **Recomendação:** botões **japoneses de encaixe** (1 × 30 mm + 16 × 24 mm). É a única opção com desenho oficial completo, com compra verificada no Brasil e com o tamanho que você descreveu. O switch de teclado deixa o controle mais fino, mas exige uma placa extra, e o furo depende da tampa comprada, que não tem medida publicada.
+
+---
+
+# Parte 3 — Medidas consolidadas dos botões (pesquisa de 06/12/2026)
+
+Terceira rodada, com 11 frentes: catálogo Sanwa, os 6 desenhos Seimitsu, rosca, Qanba, clones do AliExpress, projetos impressos da comunidade, conectores e lojas brasileiras. Mercado Livre e Shopee bloquearam o acesso automático, e os bloqueios **não** foram contornados: deles só há títulos de anúncio, sem medidas. Legenda: **OFICIAL** = desenho ou catálogo do fabricante; **SECUNDÁRIO** = loja ou comunidade.
+
+## 14. Botões de encaixe (snap-in)
+
+"Profundidade" é medida da face de cima do tampo até a ponta dos terminais.
+
+| Modelo | Furo | Chapa aceita | Aba | Êmbolo | Acima do tampo | Corpo | Profundidade | Fonte |
+|---|---|---|---|---|---|---|---|---|
+| Sanwa OBSF-30 | 30 ± 0,1 | até 3,9 | 33,2 | 25 | 6,5 | 29,5 | 31,7 | Catálogo Sanwa (imagem conferida), OFICIAL |
+| Sanwa OBSC-30 | 30 | até 3,9 | 33,6 | — | — | — | 31,6 | Catálogo Sanwa, OFICIAL |
+| Seimitsu PS-14-G | 30 | 1,2–3,0 | 34,5 | 26,2 | 5,2 | 29,8 | 33,2 | [Desenho](https://seimitsu.co.jp/wp-content/uploads/2023/11/寸法図用_PS-14-G.pdf), OFICIAL |
+| Seimitsu PS-14-K | 30 | 1,2–3,0 | 33,0 | — | — | travas abertas 31,5 | 34,0 | [Desenho](https://seimitsu.co.jp/wp-content/uploads/2023/11/寸法図用_PS-14-K.pdf), OFICIAL |
+| Seimitsu PS-15 (perfil baixo) | 30 | — | — | — | — | — | 22,7 | [Desenho](https://seimitsu.co.jp/wp-content/uploads/2023/11/寸法図用_PS-15.pdf), OFICIAL |
+| Qanba Gravity KT 30 | 30 | — | 33,6 | — | — | — | 28,25 | Desenho Qanba ([Focus Attack](https://focusattack.com/qanba-gravity-kt-adjustable-throw-30mm-translucent-arcade-button-smoke/)) |
+| Clone 30 (Baolian/YingLucky) | 30 | — | 32,8–33 | — | — | — | menor que o original | AliExpress, SECUNDÁRIO |
+| Sanwa OBSF-24 | 24 ± 0,1 | até 3,9 | 27,2 | 19,5 | 5,8 | 23,5 | 32,0 | Catálogo Sanwa, OFICIAL |
+| Sanwa OBSC-24 | 24 | até 3,9 | 27,5 | — | — | — | — | Catálogo Sanwa, OFICIAL |
+| Seimitsu PS-14-D | 24 | 1,2–3,0 | 26,7 | 20,0 | 4,5 | 23,6 | 32,5 | [Desenho](https://seimitsu.co.jp/wp-content/uploads/2023/11/寸法図用_PS-14-D.pdf), OFICIAL |
+| Qanba Gravity KT 24 | 24 | — | 27,2 | — | — | — | 26,46 | Desenho Qanba ([Focus Attack](https://focusattack.com/qanba-gravity-kt-adjustable-throw-24mm-translucent-arcade-button-smoke/)) |
+| Clone 24 (YingLucky) | 24 | — | 27,1 | — | — | — | menor que o original (33,86 é a altura **total**) | AliExpress, SECUNDÁRIO |
+
+**O que o case usa:** o maior valor de cada medida entre os modelos de encaixe (`MODELOS_BOTAO` e `envelope()` em [gerar_case.py](../case/gerar_case.py)): aba de 34,5 / 27,5 mm, corpo de 29,8 / 23,6 mm, profundidade de 34,0 / 32,5 mm. Assim o mesmo tampo aceita Sanwa, Seimitsu, Qanba ou clone.
+
+## 15. Botões de rosca (só para referência)
+
+| Modelo | Chapa | Rosca / corpo | Porca | Profundidade | Fonte |
+|---|---|---|---|---|---|
+| Sanwa OBSN-30 | até 5 | ≈ M30 × 1,5 | Ø36 | 38,1 | Catálogo Sanwa, OFICIAL; passo de fórum, SECUNDÁRIO |
+| Sanwa OBSN-24 | até 5 | passo ≈ 1,0 (estimado) | Ø29,5 | 31,6 | Catálogo Sanwa, OFICIAL |
+| Seimitsu PS-14-GN | — | corpo 28,2 | Ø35 × 6 | 34,3 | [Desenho](https://seimitsu.co.jp/wp-content/uploads/2023/11/寸法図用_PS-14-GN.pdf), OFICIAL |
+| Seimitsu PS-14-DN | — | corpo 22,4 | Ø28,4 × 6 | 31,2 | [Desenho](https://seimitsu.co.jp/wp-content/uploads/2023/11/寸法図用_PS-14-DN.pdf), OFICIAL |
+| Genérico 30 / 24 mm | 15–20 | M28 × 2 / M24 × 2 | — | — | Adafruit ([30 mm](https://cdn-shop.adafruit.com/product-files/3487/30mm+LED+button+diagram.jpeg), [24 mm](https://cdn-shop.adafruit.com/product-files/3430/3430_diagram.jpg)) |
+
+As porcas de japonês e de genérico **não** são intercambiáveis. O case usa encaixe; para rosca, o tampo teria que ser liso de até 5 mm (japonês) e o furo continua 30 / 24.
+
+## 16. Furo e chapa em impressão FDM (comunidade)
+
+- Furo impresso de 24,3 / 30,3 mm ([buildable-stick-system](https://git.incorporeal.org/bss/buildable-stick-system)); 24,4 mm relatado numa Ender 3. O case usa nominal + 0,3.
+- Chapa de 2,0 a 3,0 mm na zona da trava; o case usa 2,5.
+- Rebaixo por baixo: o bss usa Ø34,3 / 40,3 com tampo mais grosso. Aqui: **Ø30 / 37** (aba máxima + ~2,5), ainda ESTIMATIVA, validada pela peça de teste.
+
+## 17. Conectores e altura interna
+
+- Terminal do microswitch: aba #110, **2,8 × 0,5 mm** (OFICIAL). Use receptáculo para aba de 0,51 mm, como o **TE 170048-2** (17,3 mm de comprimento, datasheet TE).
+- Espaço abaixo da ponta dos terminais: ~**20 mm** com terminal nu e curva apertada; ~**25 mm** com terminal isolado reto (ESTIMATIVA a partir do comprimento do terminal). O case usa `FOLGA_TERMINAIS = 20`.
+- JST-XH encaixado: 9,8 mm ([datasheet JST](https://www.jst-mfg.com/product/pdf/eng/eXH.pdf), OFICIAL); com o fio, 20–25 mm acima da placa (o case usa 25).
+- Resultado: altura interna de **50 mm**, case com **56,4 mm** no total (antes 48,4). O valor de 45 mm da Parte 2 contava só ~10 mm para o conector, o que não basta.
+
+## 18. Onde comprar no Brasil (atualizado)
+
+| Produto | Loja | Preço | Status |
+|---|---|---|---|
+| Sanwa OBSF-24 / OBSF-30 originais | [Ultra Arcade (BH)](https://shop.ultraarcadebh.com.br/products/sanwa-obsf-24) | R$ 17 cada | Lido na página |
+| Botão genérico 24/30 | Ultra Arcade | R$ 6 | Lido na página |
+| 10 × Sanwa OBSF | [Arcade Instinct (Curitiba)](https://www.arcadeinstinct.com.br/10-botoes-sanwa-obsf) | R$ 120 | Lido na página |
+| Clones "tipo Sanwa" | [Mc Play](https://www.mcplay.com.br/produtos/botao-tipo-sanwa-mini-24mm-vermelho-1dvwg/), [AutoCore](https://www.autocorerobotica.com.br/botao-arcade-fliperama-obsf-30-verde) | — | Clone |
+| OBSF-30 6 un. / OBSF-24 6 un. / Qanba D-lite 24 un. | Amazon.com.br | R$ 149,48 / 195,78 / 202,54 | Lido na página |
+
+**Recomendação de compra:** 1 × Sanwa OBSF-30 + 16 × OBSF-24 originais na Ultra Arcade (~R$ 290) ou na Arcade Instinct, e 34 terminais fêmea para aba de 2,8 × 0,5 mm. Clones servem no mesmo tampo, porque o case usa a maior aba e a maior profundidade.
+
+**SOCD:** regras de torneio (CPT/SF6) podem exigir Cima + Baixo = neutro (fonte secundária). O firmware já tem o modo Neutral.
+
+---
+
+# Parte 4 — Placa de expansão de bornes no lugar da PCB (pesquisa de 06/12/2026)
+
+Rodada com 11 frentes. O usuário trocou a PCB própria por uma placa de expansão pronta: "MRD076A — FOR ESP32-S3 TERMINAL ADAPTER" ([anúncio no Mercado Livre](https://www.mercadolivre.com.br/-placa-de-expansao-esp32-s3-placa-de-conexao-de-1-a-2-gpio/p/MLB2059963475)), com uma DevKit ESP32-S3 clone. Mercado Livre, Magalu, eBay, Printables, MakerWorld, GrabCAD e Thingiverse bloquearam o acesso automático, e os bloqueios **não** foram contornados.
+
+## 19. Placa de expansão MRD076A
+
+**Não existe desenho do fabricante nem modelo 3D público** desta placa. Nenhum dos modelos encontrados é dela. As medidas abaixo vêm das cotas do anúncio e da foto do anúncio, usando a cota de 84,5 mm como escala (5,2 px/mm).
+
+| Medida | Valor | Status |
+|---|---|---|
+| Contorno, altura com os bornes | 84,5 × 73,7 mm; 12,1 mm | Anúncio, SECUNDÁRIO |
+| Furos de fixação | 4, a ~1,7–2,0 mm das bordas; Ø ~2,3 (provável 2,5–3) | ESTIMATIVA (foto, ± 0,3–0,4) |
+| Barramentos fêmea | 4 fileiras entre x = 13,3 e 71,6 mm (centradas); par interno a **25,6 mm** (≈ 25,4); par externo a 38,6 mm | ESTIMATIVA (foto, ± 0,5) |
+| Bornes | 22 por lado, passo **3,5 mm** (foto: 3,57 ± 0,08; 22 × 5,0 não cabe); corpo de ~6,5 mm de largura recuado ~7 mm da borda; x de 3,1 a 82,6 | ESTIMATIVA (foto) |
+| Altura dos bornes | 12 mm no Phoenix MKDS 1/3-3,5, que bate com os 12,1 do anúncio; fio de 0,14 a 1,5 mm², decapagem de 5 mm, torque de 0,22–0,25 N·m | [Datasheet Phoenix](https://extranet.mandieselturbo.com/electronics/datasheets/Phoenix/MKDS%20Series/1751251_04_en_04.pdf) (espelho), SECUNDÁRIO |
+| Barramento fêmea 2,54 | corpo de 8,5 mm | [LCSC](https://www.lcsc.com/product-detail/C46595973.html), SECUNDÁRIO |
+
+O par externo de barramentos parece ser a duplicação "GPIO 1 into 2", em que cada pino sai em dois lugares, e não uma segunda largura de DevKit (inferência).
+
+**Alternativa no Brasil:** o [expansor da Usinainfo](https://www.usinainfo.com.br/esp32/expansor-com-borne-para-esp32-s3-devkitc-1-44-pinos-9136.html) (cód. 10377, R$ 33,73) é **outra placa**: ~79 × 70 × 10 mm, 4 furos nas pontas e larguras de 25,5 ou 23 mm. Se comprar essa, o case precisa ser ajustado.
+
+## 20. DevKit: clone YD-ESP32-S3 × DevKitC-1 oficial
+
+| | YD-ESP32-S3 (VCC-GND) | DevKitC-1 v1.1 (Espressif) |
+|---|---|---|
+| Largura da placa / entre fileiras | **27,94 / 25,40** ([desenho oficial VCC-GND](https://github.com/vcc-gnd/YD-ESP32-S3)) | 25,40 / **22,86** ([DXF](https://dl.espressif.com/dl/schematics/esp_idf/DXF_ESP32-S3-DevKitC-1_V1.1_20220429.dxf)) |
+| Comprimento | 57,15 mm (63,39 com a antena, anúncio) | 62,7 mm |
+| USB-C | duas: nativa (GPIO19/20) e UART CH343P; centros a **8,0 e 19,9 mm** da borda, simétricas (medido no desenho do anúncio, ± 0,2) | centros a ~6,6 e 18,8 mm |
+| LED RGB | **GPIO48** (WS2812B) | GPIO38 |
+| Pinout | igual ao J1/J3 da DevKitC-1 | — |
+| Módulo WROOM-1 | 18 × 25,5 × 3,1 mm ([datasheet Espressif](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf), OFICIAL) | igual |
+
+**Consequência:** a placa de expansão (par interno a ~25,4 mm) serve para o **clone YD**, não para a DevKitC-1 oficial. O firmware é o mesmo nas duas, porque o pinout é igual e o LED não é usado.
+
+A segunda imagem enviada (placa com display, 28,5 × 59,6 mm) parece ser uma Waveshare ESP32-S3-LCD-1.9 ([docs](https://docs.waveshare.com/ESP32-S3-LCD-1.9)), mas não foi confirmada. Não é usada neste projeto.
+
+## 21. USB-C, fixação e fios
+
+- **Porta recuada:** as portas ficam ~13 mm para dentro da borda da placa de expansão, a 15,8 mm da face externa do case. A abertura na parede deixa passar a capa do plugue. A especificação USB Type-C ([R2.0](https://www.usb.org/sites/default/files/USB%20Type-C%20Spec%20R2.0%20-%20August%202019.pdf), Fig. 3-80) define a folga mínima para a capa, mas só em desenho: o número exato não foi confirmado. **Alternativa:** extensão USB-C de painel, como a [Adafruit 4218](https://www.adafruit.com/product/4218) (furo de 21,5–27 mm, painel até 16 mm), ou a [SparkFun](https://www.sparkfun.com/panel-mount-usb-c-extension-cable-6.html) (2 × M3 a 18 mm).
+- **Parafuso M2 auto-atarraxante em PETG:** furo-guia de 1,7 mm vertical ([fórum Bambu Lab](https://forum.bambulab.com/t/how-to-design-screw-holes-for-3d-printing/217352), SECUNDÁRIO), com 3 a 4 perímetros. **Inserto M2:** furo de 3,2 mm ([CNC Kitchen via Qidi](https://qidi3d.com/blogs/guides/heat-set-inserts-3d-prints)).
+- **GND em cadeia:** é o padrão dos kits de fiação arcade ([Arcade Renovations](https://www.arcaderenovations.com/arcade-wire-electrical-wires-with-110-connectors.html)). Não foi encontrada fonte para a bitola ideal; AWG 22–24 é a prática comum.
+
+## 22. Acabamento (referências)
+
+Snack Box Micro: 254 × 127 × 12,7 mm ([hlplanet](https://www.hlplanet.com/snack-box-micro-controller/)). Hit Box Cross|Up: ≈ 427 × 218 × 61 mm ([The Arcade Stick](https://thearcadestick.com/cross-up/)). Num tampo impresso de cabeça para baixo, o **chanfro de 45°** imprime sem suporte e o filete não ([Prusa](https://help.prusa3d.com/en/article/modeling-with-3d-printing-in-mind_164135/)). O case usa chanfro de 2 mm no tampo e de 1,2 mm na base. Ideias para depois: acrílico de 3 mm com arte por cima e tampo inclinado de 6–8° (sugestões da pesquisa, sem fonte).

@@ -1,5 +1,5 @@
 {
-  "menor_folga_entre_abas_mm": 1.96,
+  "menor_folga_entre_abas_mm": 1.16,
   "par_mais_proximo": [
     "B3",
     "B2"
@@ -7,7 +7,7 @@
   "base_mm": [
     248.0,
     200.0,
-    44.4
+    52.4
   ],
   "tampo_mm": [
     248.0,
@@ -15,14 +15,15 @@
     9.0
   ],
   "interferencias_mm3": {
-    "botoes_x_zona_jst_carrier": 0.0,
+    "botoes_x_zona_placa_e_fios": 0.0,
     "botoes_x_base": 0.0,
     "botoes_x_eletronica": 0.0,
     "eletronica_x_base": 0.0,
     "eletronica_x_tampo": 0.0
   },
-  "folga_terminais_ao_fundo_mm": 12.8,
-  "folga_jst_ao_tampo_mm": 10.4,
+  "folga_terminais_ao_fundo_mm": 20.0,
+  "folga_eletronica_ao_tampo_mm": 22.8,
+  "portas_usb_ate_face_externa_mm": 15.8,
   "ressaltos": [
     [
       -32.5,
@@ -53,6 +54,6 @@
       -121.0
     ]
   ],
-  "altura_total_mm": 48.4,
+  "altura_total_mm": 56.4,
   "centro_usb_acima_do_fundo_mm": 20.3
 }

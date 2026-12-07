@@ -1,5 +1,7 @@
 # PCB carrier — Leverless ESP32-S3 v1.0
 
+> **Opcional.** O projeto agora usa por padrão uma placa de expansão de bornes pronta (ver [../docs/wiring.md](../docs/wiring.md) e o case em [../case/](../case/)). Esta PCB continua disponível como alternativa, para a DevKitC-1 oficial (fileiras a 22,86 mm). O case atual **não** tem suportes para ela.
+
 Placa de 100 × 75 mm, 2 camadas, onde a ESP32-S3-DevKitC-1 encaixa em dois barramentos fêmea 1x22. Cada botão tem um conector JST-XH de 2 pinos (pino 1 = sinal, pino 2 = GND). O mapa de pinos vem de [../docs/pinout.md](../docs/pinout.md): o gerador lê esse arquivo e para com erro se algum pino divergir.
 
 ## Como gerar

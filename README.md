@@ -6,8 +6,8 @@ Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavan
 
 | Pasta | Conteúdo |
 |-------|----------|
-| [firmware/](firmware/) | Firmware PlatformIO (Arduino), com testes da lógica no PC |
-| [hardware/](hardware/) | PCB *carrier* no KiCad 9 (a DevKitC-1 encaixa nela) e pacote de fabricação |
+| [firmware/](firmware/) | Firmware PlatformIO (Arduino), com testes da lógica no PC; sketch para a Arduino IDE em [firmware/arduino/leverless/](firmware/arduino/leverless/) |
+| [hardware/](hardware/) | PCB *carrier* no KiCad 9 e pacote de fabricação. **Opcional**: o padrão agora é a placa de expansão de bornes pronta (ver [docs/wiring.md](docs/wiring.md)) |
 | [case/](case/) | Case impresso em 3D (tampo, base e peça de teste), gerado em CadQuery |
 | [docs/pinout.md](docs/pinout.md) | Mapa de pinos, **a fonte única** para firmware e PCB |
 | [docs/wiring.md](docs/wiring.md) | Como ligar os botões e o layout físico |
@@ -50,6 +50,20 @@ A escolha fica salva na flash.
 
    Se a gravação não começar, segure o botão `BOOT`, aperte e solte `RST`, solte `BOOT` e tente de novo.
 4. Passe o cabo para a porta marcada **`USB`**. O PC deve mostrar o dispositivo **"Leverless ESP32-S3"**.
+
+### Pela Arduino IDE
+
+O sketch pronto fica em [firmware/arduino/leverless/](firmware/arduino/leverless/). Ele é gerado a partir das mesmas fontes do PlatformIO por `python3 firmware/arduino/gerar_sketch.py`, então não edite esses arquivos à mão.
+
+1. Na Arduino IDE 2.x, instale o pacote de placas **esp32** da Espressif (versão 3.x ou mais nova) pelo Gerenciador de Placas. Nenhuma biblioteca extra é necessária.
+2. Abra `firmware/arduino/leverless/leverless.ino`. Os outros arquivos aparecem como abas.
+3. Em *Ferramentas*, escolha:
+   - Placa: **ESP32S3 Dev Module**
+   - USB Mode: **USB-OTG (TinyUSB)**. Sem isso, o controle não aparece no PC.
+   - USB CDC On Boot: **Disabled**
+   - Upload Mode: **UART0 / Hardware CDC**
+   - Porta: a da entrada **`UART`**
+4. Clique em *Carregar* e depois passe o cabo para a porta **`USB`**, como no passo 4 acima.
 
 Para testar: no Windows, `Win+R` → `joy.cpl`; em qualquer sistema, um testador de gamepad no navegador. No Steam, o controle aparece como "gamepad genérico" e pode ser mapeado em *Configurações → Controle*.
 

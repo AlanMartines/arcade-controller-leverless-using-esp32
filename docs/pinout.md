@@ -24,7 +24,7 @@ Cada botão liga **um terminal ao GPIO** e **o outro ao GND**. O firmware ativa 
 | L3    | LS (clique)           | L3               | 1    | J3-4              |
 | R3    | RS (clique)           | R3               | 2    | J3-5              |
 
-Os números `J1-n` / `J3-n` contam a partir do lado da antena (pino 1 = 3V3 no J1, GND no J3) e seguem a pinagem oficial da Espressif (ESP32-S3-DevKitC-1 v1.1). **Confira com a serigrafia da sua placa antes de soldar**: há clones com ordem de pinos diferente.
+Os números `J1-n` / `J3-n` contam a partir do lado da antena (pino 1 = 3V3 no J1, GND no J3) e seguem a pinagem oficial da Espressif (ESP32-S3-DevKitC-1 v1.1). **Confira com a serigrafia da sua placa antes de soldar**: há clones com ordem de pinos diferente. O clone YD-ESP32-S3 (VCC-GND Studio) usa a mesma ordem, com as fileiras a 25,4 mm em vez de 22,86 mm, e o LED RGB no GPIO48.
 
 ## Pinos que NÃO devem ser usados
 

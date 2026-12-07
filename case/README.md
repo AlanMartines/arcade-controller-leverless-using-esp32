@@ -1,16 +1,20 @@
 # Case impresso em 3D
 
-Tampo e base para os 17 botões **japoneses de encaixe** (1 × 30 mm no UP, 16 × 24 mm), a PCB carrier e a ESP32-S3-DevKitC-1. Modelo paramétrico em CadQuery: tudo sai de [gerar_case.py](gerar_case.py).
+Tampo e base para os 17 botões **japoneses de encaixe** (1 × 30 mm no UP, 16 × 24 mm), a placa de expansão de bornes (MRD076A) e a DevKit ESP32-S3 (clone YD-ESP32-S3). Modelo paramétrico em CadQuery: tudo sai de [gerar_case.py](gerar_case.py).
 
 ![Montagem](saida/previa_montagem.png)
+
+![Montagem vista de frente](saida/previa_montagem_frente.png)
+
+Cores só de exemplo: direcionais brancos, ataque vermelhos, auxiliares amarelos. O tampo tem chanfro de 2 mm na borda de cima, e a base de 1,2 mm na de baixo. Os dois imprimem sem suporte.
 
 ## Peças
 
 | Peça | Arquivos | Medidas | Como imprimir |
 |------|----------|---------|---------------|
 | Tampo | [tampo.stl](saida/tampo.stl), `.3mf`, `.step` | 248 × 200 × 9 mm | Face de cima **virada para a mesa** (nervuras para cima), sem suporte |
-| Base | [base.stl](saida/base.stl), `.3mf`, `.step` | 248 × 200 × 44,4 mm | Fundo na mesa, sem suporte (a abertura USB é uma ponte de 27 mm) |
-| Peça de teste | [teste_encaixe.stl](saida/teste_encaixe.stl), `.3mf`, `.step` | 112 × 54 × 12 mm | Face lisa na mesa. **Imprima esta primeiro** |
+| Base | [base.stl](saida/base.stl), `.3mf`, `.step` | 248 × 200 × 52,4 mm | Fundo na mesa, sem suporte (a abertura USB é uma ponte de 27 mm) |
+| Peça de teste | [teste_encaixe.stl](saida/teste_encaixe.stl), `.3mf`, `.step` | 112 × 94 × 12 mm | Face lisa na mesa. **Imprima esta primeiro** |
 | Montagem (só para ver) | [montagem_visualizacao.stl](saida/montagem_visualizacao.stl), `montagem.glb`, `montagem.step` | — | Não imprimir: botões e eletrônica simplificados |
 
 No GitHub, clique num `.stl` para girar o modelo no navegador.
@@ -19,16 +23,16 @@ No GitHub, clique num `.stl` para girar o modelo no navegador.
 |---|---|
 | ![](saida/previa_tampo_cima.png) | ![](saida/previa_tampo_baixo.png) |
 
-| Base com a carrier | Peça de teste (vista de baixo) |
+| Base com a placa de expansão | Peça de teste (vista de baixo) |
 |---|---|
 | ![](saida/previa_base.png) | ![](saida/previa_teste_encaixe.png) |
 
 ## Montagem
 
 1. Encaixe os botões no tampo, de cima para baixo, até as travas estalarem.
-2. Coloque 4 insertos M3 nos suportes da PCB e 7 nos ressaltos da base (ferro de solda a 10–20 °C acima da temperatura de impressão).
-3. Parafuse a carrier (M3 × 6) com a DevKit virada para a parede da abertura USB.
-4. Ligue os fios dos botões (terminal de 2,8 mm do lado do botão, JST-XH do lado da carrier).
+2. Coloque 7 insertos M3 nos ressaltos da base (ferro de solda a 10–20 °C acima da temperatura de impressão).
+3. Encaixe a DevKit na placa de expansão (par interno de barramentos, USB-C para o lado dos bornes `GND/5V`) e parafuse a placa nos 4 suportes com M2 × 6 auto-atarraxante, com as portas USB-C viradas para a abertura.
+4. Ligue os fios dos botões (terminal fêmea para aba de 2,8 × 0,5 mm do lado do botão, por exemplo o TE 170048-2; fio solto apertado no borne do GPIO; GND em cadeia até um borne `GND`). Ver [../docs/wiring.md](../docs/wiring.md).
 5. Encaixe a aba do tampo por dentro das paredes e feche com 7 parafusos M3 × 8 de cabeça abaulada.
 6. Cole 4 pés de borracha de 10–12 mm nos rebaixos do fundo.
 
@@ -40,15 +44,17 @@ Detalhes e links em [../docs/pesquisa-case.md](../docs/pesquisa-case.md).
 
 | Medida | Valor | Origem |
 |--------|-------|--------|
-| Furo dos botões | 30 / 24 mm + 0,3 mm de folga | **Oficial** (desenho Seimitsu PS-14-G/D) |
-| Chapa na trava | 2,5 mm (rebaixo por baixo de um tampo de 4 mm) | **Oficial** Seimitsu 1,2–3,0; Sanwa 2–3,9 (lojas) |
-| Aba, corpo, profundidade dos botões | 34,5 / 26,7; 29,8 / 23,6; 33,2 / 32,5 mm | **Oficial** (Seimitsu) |
-| Placa DevKitC-1, posição das portas USB-C | 25,4 × 62,865 mm; portas em 6,0 e 19,4 mm | **Oficial** (DXF Espressif) |
-| Carrier: furos M3, posição da DevKit | 4 mm dos cantos; J1/J3 | Arquivo da PCB deste projeto |
-| JST-XH | 9,8 mm de altura | **Oficial** (datasheet JST) |
+| Furo dos botões | 30 / 24 mm (± 0,1) + 0,3 mm de folga | **Oficial** (catálogo Sanwa, desenhos Seimitsu); folga confirmada pela comunidade (24,3 / 30,3 em FDM) |
+| Chapa na trava | 2,5 mm (rebaixo por baixo de um tampo de 4 mm) | **Oficial**: Seimitsu 1,2–3,0; Sanwa até 3,9 |
+| Aba, corpo, profundidade dos botões (maior valor entre Sanwa OBSF/OBSC, Seimitsu PS-14 e Qanba Gravity KT) | 34,5 / 27,5; 29,8 / 23,6; 34,0 / 32,5 mm | **Oficial** (catálogo Sanwa, desenhos Seimitsu e Qanba) |
+| Espaço abaixo dos terminais | 20 mm (use 25 com terminal isolado reto) | Datasheet TE 170048-2 (oficial) + curva do fio (estimativa) |
+| DevKit YD-ESP32-S3: placa, fileiras, portas USB-C | 57,15 × 27,94 mm (63,39 com a antena); fileiras a 25,4 mm; portas a 8,0 e 19,9 mm da borda | Largura e fileiras **oficiais** (desenho VCC-GND); comprimento secundário; portas medidas no desenho do anúncio (estimativa ± 0,2) |
+| Placa de expansão MRD076A: contorno e altura | 84,5 × 73,7 mm; 12,1 mm com os bornes | Anúncio (secundário; não há desenho do fabricante) |
+| Placa de expansão: furos, barramentos, bornes | furos ~Ø2,3 a 1,9 mm das bordas; barramentos centrados a 25,6 mm; bornes de passo 3,5 mm em faixas de 6,5 mm recuadas ~7 mm | **Estimativa**: medido na foto do anúncio (± 0,3–0,5 mm) — **medir a placa** |
+| Furo-guia do parafuso M2 nos suportes | 1,7 mm | Comunidade (fórum Bambu Lab, PETG) |
 | Mesa da impressora | 256 × 256 mm | **Oficial** (Bambu A1/P1S/X1) — ajuste `MESA` |
 | Insertos M3 | furo 4,0 mm, 5,7 mm de comprimento | Fornecedores (secundário) |
-| Diâmetro do rebaixo das travas | 36 / 28,5 mm | **Estimativa** — validar com a peça de teste |
+| Diâmetro do rebaixo das travas | 37 / 30 mm | **Estimativa** — validar com a peça de teste |
 | Altura do barramento fêmea, altura da porta USB-C | 8,5 mm; 1,6 mm acima da DevKit | **Estimativa** — medir e ajustar |
 | Layout (posição dos 17 botões) | Formato Hitbox, ~29 mm entre botões de 24 mm | Referências da comunidade (F500, Flatbox) |
 
@@ -56,21 +62,22 @@ Detalhes e links em [../docs/pesquisa-case.md](../docs/pesquisa-case.md).
 
 O gerador para com erro se alguma falhar. O resultado fica em [saida/relatorio.json](saida/relatorio.json):
 
-- menor folga entre as abas de dois botões vizinhos: **1,96 mm** (B3 e B2);
+- menor folga entre as abas de dois botões vizinhos: **1,16 mm** (B3 e B2), já com a maior aba de cada tamanho;
 - cada peça cabe na mesa de 256 × 256 mm;
-- nenhuma interferência entre botões, base, tampo, PCB, DevKit e a zona dos plugues JST (0 mm³);
-- 12,8 mm entre a ponta dos terminais dos botões e o fundo; 10,4 mm entre os plugues JST e as nervuras do tampo;
+- nenhuma interferência entre botões, base, tampo, placa de expansão, DevKit e a faixa de 15 mm para os fios dos bornes (0 mm³);
+- 20 mm entre a ponta dos terminais do botão mais fundo e o fundo; 22,8 mm entre a eletrônica e as nervuras do tampo; portas USB-C a 15,8 mm da face externa da parede;
 - malhas STL estanques (conferidas com o trimesh).
 
 **Nada disso substitui o teste físico.** O modelo ainda não foi impresso nem montado.
 
 ## Antes de imprimir o tampo
 
-1. Imprima a **peça de teste** e encaixe um botão de 30 e um de 24 mm:
-   - o furo ficou justo ou folgado? Ajuste `FOLGA_FURO_BOTAO`;
-   - em qual chapa (2,0 / 2,5 / 3,0 mm) a trava prende firme? Ajuste `ESPESSURA_TRAVA`;
+1. Imprima a **peça de teste** e encaixe um botão de 30 e um de 24 mm. Cada furo tem gravado por baixo "furo/chapa":
+   - fileira de cima, furos de 24,1 / 24,3 / 24,5 mm com chapa de 2,5: qual entra sem forçar e não balança? Ajuste `FOLGA_FURO_BOTAO`;
+   - fileira de baixo, 24,3 com chapa de 2,0 e de 3,0, e o de 30,3: em qual a trava prende firme? Ajuste `ESPESSURA_TRAVA`;
+   - as travas abriram sem raspar no rebaixo? Senão, aumente `REBAIXO_DIAM`;
    - o inserto M3 entrou bem no ressalto?
-2. Meça com paquímetro e ajuste no gerador: altura do barramento fêmea (`ALTURA_BARRAMENTO`) e a altura da porta USB-C (`ALTURA_CENTRO_USB`).
+2. Meça com paquímetro e ajuste no gerador: posição dos furos da placa de expansão (`ADAPT_FURO`), altura do barramento fêmea (`ALTURA_BARRAMENTO`) e a altura da porta USB-C (`ALTURA_CENTRO_USB`). Confira se o seu cabo USB-C alcança a porta, que fica a ~16 mm da face externa. Se não alcançar, use uma extensão USB-C de painel.
 3. Se a sua mesa não tiver 256 mm, ajuste `MESA`. O gerador avisa se a peça não couber (a divisão do tampo ainda não está implementada).
 
 ## Como gerar de novo

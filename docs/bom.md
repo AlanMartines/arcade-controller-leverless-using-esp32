@@ -4,15 +4,18 @@
 
 | Qtd | Peça | Observação |
 |-----|------|------------|
-| 1 | ESP32-S3-DevKitC-1 (N8, N8R8 ou N16R8) | Precisa ser **S3** (USB nativo). Clones servem; confira a pinagem impressa. |
-| 1 | Cabo USB-C com **dados** | Muitos cabos baratos só carregam. |
+| 1 | DevKit ESP32-S3 de 44 pinos, clone **YD-ESP32-S3** (N8R2, N8R8 ou N16R8; placa de 27,94 mm, fileiras a 25,4 mm) | Precisa ser **S3** (USB nativo). É a que encaixa na placa de expansão abaixo. A DevKitC-1 oficial da Espressif tem fileiras a 22,86 mm e **não** encaixa nela. |
+| 1 | Placa de expansão de bornes para ESP32-S3 44 pinos (MRD076A, "GPIO 1 into 2", 84,5 × 73,7 mm) | **Padrão**, no lugar da PCB própria. Bornes de parafuso de passo 3,5 mm. |
+| 4 | Parafuso M2 × 6 auto-atarraxante | Prende a placa de expansão nos suportes da base. |
+| 1 | Cabo USB-C com **dados** | Muitos cabos baratos só carregam. O plugue entra ~16 mm pela parede: use cabo com capa do plugue de até 12 × 8 mm, ou uma extensão USB-C de painel. |
 | 17 | Botões | Ver opções abaixo. |
-| 1 | Kit de fios | JST-XH 2 pinos (com a PCB) ou terminais 2,8/4,8 mm (botão arcade). |
-| 1 | PCB carrier (opcional) | Arquivos em `hardware/fab/` para JLCPCB/PCBWay. |
+| 34 | Terminal fêmea para aba de 2,8 × 0,5 mm (ex.: TE 170048-2) | Lado do botão. |
+| ~5 m | Fio AWG 22–24 | Sinal de cada botão até o borne + um fio de GND em cadeia. |
+| 1 | PCB carrier (opcional) | Alternativa à placa de expansão. Arquivos em `hardware/fab/` para JLCPCB/PCBWay. |
 | 2 | Barra de pinos fêmea 1x22, 2,54 mm | Só com a PCB: a DevKit fica encaixada, removível. |
 | 17 | Conector JST-XH 2 pinos vertical (macho, de placa) | Só com a PCB. |
 | 1 | Barra de pinos 1x4, 2,54 mm | Só com a PCB (conector EXP, opcional). |
-| 4 | Parafuso M3 + espaçador | Fixação da PCB no case. |
+| 4 | Parafuso M3 + espaçador | Só com a PCB carrier. |
 
 ## Opções de botão
 

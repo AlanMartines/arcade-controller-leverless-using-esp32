@@ -30,7 +30,17 @@
 
 `UP` fica embaixo para o polegar. As colunas da mão direita seguem o arco natural dos dedos (cada coluna um pouco mais alta ou mais baixa); use um template de leverless (há vários de licença aberta) para a furação exata.
 
-## Com a PCB carrier (pasta `hardware/`)
+## Com a placa de expansão de bornes (padrão)
+
+A DevKit (clone YD-ESP32-S3, fileiras a 25,4 mm) encaixa no par **interno** de barramentos fêmea da placa de expansão. O par externo repete os mesmos sinais ("GPIO 1 into 2") e fica livre. Cada GPIO tem um borne de parafuso com o nome impresso (`IO4`, `IO5`…).
+
+- **Sinal:** o fio de cada botão vai ao borne do GPIO da tabela em [pinout.md](pinout.md). Os botões usam `IO1`, `IO2` e `IO4`…`IO18`; os bornes de `IO1` e `IO2` ficam na fileira do lado do `TX/RX`.
+- **GND:** um fio só, em cadeia, passando pelo segundo terminal de todos os botões e chegando a um borne `GND`. Se preferir dividir, use dois fios até dois bornes `GND`.
+- Fio AWG 22–24 desencapado 5 mm, de preferência com ponteira (ilhós) ou ponta estanhada. Aperte sem forçar: o borne de 3,5 mm é pequeno.
+- Não ligue nada em `5V`, `3.3V` ou `RST`.
+- Encaixe a DevKit com as portas USB-C viradas para o lado dos bornes `GND/5V`.
+
+## Com a PCB carrier (opcional, pasta `hardware/`)
 
 A DevKitC-1 encaixa nos dois barramentos fêmea da PCB. Cada botão tem um conector JST-XH de 2 pinos com o nome na serigrafia:
 
