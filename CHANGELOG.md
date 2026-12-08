@@ -1,0 +1,40 @@
+# Changelog
+
+Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões seguem [SemVer](https://semver.org/lang/pt-BR/) e valem para o firmware ([firmware/VERSION](firmware/VERSION)).
+
+## [2.0.0] - 2026-12-08
+
+### Adicionado
+- **Modo XInput** (controle de Xbox 360 no PC), com um driver de classe TinyUSB próprio, sem biblioteca externa.
+- **Modo Nintendo Switch**: controle com fio, no formato HORIPAD.
+- **Escolha do modo no boot**: segurar B3 dá HID, B2 dá XInput e B1 dá Switch, a mesma convenção do GP2040-CE.
+- **Modos SOCD** *Primeira vence* e *Bypass*.
+- **4 perfis**, cada um com SOCD, modo das direções e **remapeamento de botões**.
+- **Atalhos com o controle ligado** (Select+Start + botão) para SOCD, perfil, D-pad e trava. Os botões usados no atalho não vazam para o jogo.
+- **Trava de Select/Start/Home** contra pausa acidental.
+- **Configuração pelo navegador** (WebHID) em `docs/configurar/`, com backup e restauração em JSON.
+- **Padrão de fábrica**: segurar S1+S2+A1 no boot, ou pelo navegador.
+- **Gravação do firmware pelo navegador** em `docs/gravar/`, com o ESP Web Tools hospedado no próprio site.
+- **LED de status** da DevKit, que muda de cor conforme o modo.
+- **Fita WS2812 opcional**, com um LED por botão, pelo RMT.
+- **Display OLED SSD1306 opcional**, numa tarefa separada.
+- **Pulso de medição de latência** (`-D MEDIR_LATENCIA`) e o guia `docs/latencia.md`.
+- **CI no GitHub Actions** (testes, build, ERC/DRC, case) e release automática por tag.
+- Novos documentos: `CONTRIBUTING.md`, `docs/montagem.md` e `docs/pesquisa-melhorias.md`.
+
+### Mudado
+- **O SOCD padrão agora é Neutro** (era Cima prioritário). EVO e Combo Breaker proíbem enviar direções opostas juntas, então neutro nos dois eixos é a opção mais segura.
+- Os combos de boot de SOCD mudaram: `S2+←` é Neutro e `S2+↑` é Cima prioritário.
+- A configuração fica salva na NVS num bloco versionado. A configuração do firmware 1.x (SOCD e D-pad) migra sozinha para o perfil 1.
+- O relatório HID agora usa report IDs: o gamepad é o ID 1, e os IDs 2 a 7 são de configuração.
+
+## [1.0.0] - 2026-12-07
+
+### Adicionado
+- Firmware HID (DirectInput) com 17 botões, SOCD (Cima prioritário, Neutro, Última vence), D-pad ou analógicos, debounce ansioso de 3 ms e combos de boot salvos na NVS.
+- Sketches para a Arduino IDE: com abas, e num arquivo único.
+- Placa de expansão de bornes (sem solda) como padrão, com a PCB carrier como alternativa.
+- Case paramétrico em CadQuery, com verificações automáticas.
+- Visualizador 3D no navegador.
+- Esquema de ligação.
+- Licença MIT.

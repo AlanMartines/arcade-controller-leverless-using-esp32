@@ -17,6 +17,13 @@
 | 1 | Barra de pinos 1x4, 2,54 mm | Só com a PCB (conector EXP, opcional). |
 | 4 | Parafuso M3 + espaçador | Só com a PCB carrier. |
 
+### Extras opcionais
+
+| Qtd | Peça | Observação |
+|-----|------|------------|
+| 1 | Display OLED SSD1306 128×64 I²C (4 pinos, 0,96") | Mostra modo, SOCD, perfil, trava e os botões apertados. Bornes IO41/IO42 + 3V3 + GND. Modelos SH1106 (1,3") não são suportados. |
+| 17 | LEDs WS2812B (fita de 60 LED/m cortada, ou módulos individuais) | Um embaixo de cada botão, acende ao apertar. Dados no IO21, alimentação no 5V. Precisa de botões translúcidos. |
+
 ## Opções de botão
 
 | Tipo | Prós | Contras |

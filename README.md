@@ -1,20 +1,23 @@
 # Leverless Arcade Controller — ESP32-S3
 
 [![Licença: MIT](https://img.shields.io/github/license/AlanMartines/arcade-controller-leverless-using-esp32?label=licen%C3%A7a)](LICENSE)
+[![CI](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/actions/workflows/ci.yml/badge.svg)](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/actions/workflows/ci.yml)
 [![GitHub Pages](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/actions/workflows/pages/pages-build-deployment)
 [![Último commit](https://img.shields.io/github/last-commit/AlanMartines/arcade-controller-leverless-using-esp32?label=%C3%BAltimo%20commit)](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/commits/main)
 [![Modelo 3D](https://img.shields.io/badge/modelo%203D-abrir%20no%20navegador-6f42c1?logo=threedotjs&logoColor=white)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)
+[![Gravar](https://img.shields.io/badge/gravar%20firmware-pelo%20navegador-c53030?logo=googlechrome&logoColor=white)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)
+[![Configurar](https://img.shields.io/badge/configurar-WebHID-2b6cb0?logo=googlechrome&logoColor=white)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)
 
-[![ESP32-S3](https://img.shields.io/badge/ESP32--S3-USB%20HID-E7352C?logo=espressif&logoColor=white)](docs/pinout.md)
+[![ESP32-S3](https://img.shields.io/badge/ESP32--S3-HID%20%C2%B7%20XInput%20%C2%B7%20Switch-E7352C?logo=espressif&logoColor=white)](docs/pinout.md)
 [![PlatformIO](https://img.shields.io/badge/PlatformIO-firmware-F5822A?logo=platformio&logoColor=white)](firmware/)
 [![Arduino IDE](https://img.shields.io/badge/Arduino%20IDE-.ino-00878F?logo=arduino&logoColor=white)](firmware/arduino/)
 [![KiCad 9](https://img.shields.io/badge/KiCad-9-314CB0?logo=kicad&logoColor=white)](hardware/)
 [![CadQuery](https://img.shields.io/badge/CadQuery-case%203D-1f6feb?logo=python&logoColor=white)](case/)
 [![Three.js](https://img.shields.io/badge/Three.js-r187-000000?logo=threedotjs&logoColor=white)](docs/visualizador/)
 
-**[🎮 Ver o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** · [Modelo aberto, com a eletrônica](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1)
+**[🎮 Ver o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** · [Modelo aberto, com a eletrônica](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1) · **[⚡ Gravar o firmware pelo navegador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)** · **[⚙️ Configurar o controle](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)**
 
-Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavanca. Usa uma **ESP32-S3**, que tem USB nativo: o PC enxerga o controle como um gamepad USB comum, com polling de 1000 Hz.
+Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavanca. Usa uma **ESP32-S3**, que tem USB nativo: funciona como gamepad HID (DirectInput), como controle de Xbox 360 (**XInput**) ou como controle de **Nintendo Switch**, com polling de 1000 Hz. A limpeza SOCD padrão é **Neutro**, a opção mais segura nas regras de torneio atuais (ver [docs/pesquisa-melhorias.md](docs/pesquisa-melhorias.md)).
 
 ## Modelo 3D
 
@@ -29,8 +32,12 @@ Arquivos do modelo:
 | [montagem_web.glb](case/saida/montagem_web.glb) | Montagem colorida (case, botões, placa de expansão, DevKit), para visualizadores 3D |
 | [leverless.glb.gz](docs/visualizador/leverless.glb.gz) | A mesma montagem comprimida, usada pela página |
 | [tampo.stl](case/saida/tampo.stl), [base.stl](case/saida/base.stl), [teste_encaixe.stl](case/saida/teste_encaixe.stl) | Peças para imprimir. Clique no arquivo para girá-lo no visualizador 3D do próprio GitHub |
+| [pes_tpu.stl](case/saida/pes_tpu.stl) | 4 pés antiderrapantes, para imprimir em TPU 95A |
+| [case/saida/variantes/](case/saida/variantes/) | Variantes: tampo de acrílico com ímãs (com gabarito DXF/SVG), USB-C de painel, case em duas metades e espaçamento de 31 mm |
 | [montagem_visualizacao.stl](case/saida/montagem_visualizacao.stl) | Montagem inteira em um STL só, para ver no GitHub |
 | [case/saida/](case/saida/) | Todos os formatos: STL, 3MF, STEP e GLB |
+
+O tampo tem uma grade de nervuras por baixo, e a base tem uma moldura para lastro (chapa de aço de até 89 × 69 × 3 mm) e encaixes para os pés de TPU. Com flags, o gerador cria as variantes: tampo de acrílico preso por ímãs, conector USB-C de painel com alívio de tensão, case em duas metades com encaixe tipo cauda de andorinha (para mesas a partir de 203 mm) e espaçamento de 31 mm. Detalhes e recomendações de impressão em [docs/case-variantes.md](docs/case-variantes.md). O modelo ainda não foi impresso nem montado.
 
 Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` reconstrói as peças, as prévias, o GLB e a cópia `.glb.gz` do visualizador. Com `--so-web`, regera só o GLB e a cópia comprimida. O visualizador ([docs/visualizador/](docs/visualizador/)) usa o Three.js copiado na própria pasta, um leitor de GLB próprio e uma câmera orbital própria, sem CDN.
 
@@ -42,6 +49,12 @@ Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` r
 | [hardware/](hardware/) | PCB *carrier* no KiCad 9 e pacote de fabricação. **Opcional**: o padrão agora é a placa de expansão de bornes pronta (ver [docs/wiring.md](docs/wiring.md)) |
 | [case/](case/) | Case impresso em 3D (tampo, base e peça de teste), gerado em CadQuery |
 | [docs/visualizador/](docs/visualizador/) | Visualizador 3D web (publicado pelo GitHub Pages a partir de `docs/`) |
+| [docs/gravar/](docs/gravar/) | Gravador de firmware pelo navegador (ESP Web Tools hospedado no próprio site, sem CDN) |
+| [docs/configurar/](docs/configurar/) | Página de configuração por WebHID: modo USB, SOCD, perfis, remapeamento, trava, backup |
+| [docs/latencia.md](docs/latencia.md) | Como medir a latência do controle em casa |
+| [docs/montagem.md](docs/montagem.md) | Guia de montagem passo a passo |
+| [docs/pesquisa-melhorias.md](docs/pesquisa-melhorias.md) | Pesquisa de firmwares, regras de torneio, consoles e projetos parecidos |
+| [.github/workflows/](.github/workflows/) | CI (testes, build, ERC/DRC, case) e release automática por tag |
 | [docs/pinout.md](docs/pinout.md) | Mapa de pinos, **a fonte única** para firmware e PCB |
 | [docs/wiring.md](docs/wiring.md) | Como ligar os botões: esquema, tabela botão → borne, GND em cadeia |
 | [docs/bom.md](docs/bom.md) | Lista de peças, opções de botão e de case |
@@ -49,15 +62,25 @@ Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` r
 
 ## Recursos do firmware
 
+- **3 modos USB**, escolhidos segurando um botão ao conectar (mesma convenção do GP2040-CE):
+  - **HID / DirectInput** (padrão): gamepad genérico no PC, com configuração pelo navegador;
+  - **XInput**: controle de Xbox 360 no PC (reconhecido sem configuração pela maioria dos jogos no Windows);
+  - **Nintendo Switch**: como um controle com fio HORIPAD.
 - **17 botões**: 4 direções, 8 de ação (B1–B4, L1, R1, L2, R2), Select, Start, Home, L3, R3.
-- **Limpeza SOCD** (direções opostas juntas):
-  - *Cima prioritário* (padrão): Esq+Dir = neutro, Cima+Baixo = cima. É o comportamento Hitbox aceito em torneios.
-  - *Neutro*: os dois eixos vão a neutro.
-  - *Última vence*: a direção apertada por último vale (proibido em vários torneios).
-- **Direções como** D-pad (padrão), analógico esquerdo ou analógico direito.
+- **5 modos SOCD** (direções opostas juntas):
+  - *Neutro* (padrão): Esq+Dir e Cima+Baixo vão a neutro. É o mais seguro em torneio: EVO e Combo Breaker proíbem enviar direções opostas juntas.
+  - *Cima prioritário*: Esq+Dir = neutro, Cima+Baixo = cima (Hit Box clássico).
+  - *Última vence* e *Primeira vence*: vale a direção apertada por último ou primeiro.
+  - *Bypass*: sem limpeza, para jogos que limpam sozinhos (ilegal na maioria dos torneios).
+- **4 perfis**, cada um com SOCD, modo das direções (D-pad, analógico esquerdo ou direito) e **remapeamento** de botões.
+- **Atalhos com o controle ligado** (Select+Start): trocar SOCD, perfil, D-pad e trava sem reconectar.
+- **Trava de Select/Start/Home** contra pausa acidental (no Tekken World Tour, pausar custa o round).
+- **Configuração pelo navegador** (WebHID, Chrome/Edge), sem Wi-Fi e sem instalar nada, com backup em JSON.
+- **Sem turbo nem macros, de propósito**: são proibidos pela EVO, Capcom Pro Tour, Tekken World Tour e Combo Breaker. Cada botão físico aciona no máximo um botão do jogo.
 - **Debounce sem atraso**: o toque vale na hora; só as trepidações dos 3 ms seguintes são ignoradas.
-- Leitura de todos os botões com **uma única leitura de registrador**, e o relatório USB só é enviado quando algo muda.
-- **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritor HID próprio, `nvs_*`, `gpio_config`, `esp_timer`). O log sai pela classe `Serial` na porta `UART`, a 115200.
+- Leitura de todos os botões com **uma única leitura de registrador**; o relatório USB só sai quando algo muda.
+- **Extras opcionais**, sem biblioteca externa: LED RGB da DevKit mostrando o modo, fita WS2812 com um LED por botão (RMT), display OLED SSD1306 com modo, SOCD, perfil e botões apertados (numa tarefa separada, sem atrasar a leitura), e pulso de medição de latência.
+- **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritores próprios, driver de classe XInput próprio, `nvs_*`, `gpio_config`, `esp_timer`, RMT, `Wire`). O log sai pela classe `Serial` na porta `UART`, a 115200.
 
 ## Ligação
 
@@ -77,20 +100,49 @@ Os detalhes estão em [docs/wiring.md](docs/wiring.md): posição de cada borne,
 
 > A ordem da fileira TX/RX foi deduzida da pinagem da DevKit. Confira os nomes impressos na sua placa antes de ligar `L3` e `R3`.
 
-## Configuração (segure ao conectar o cabo)
+## Configuração
+
+### Ao conectar o cabo (combos de boot)
 
 | Segure | Efeito |
 |--------|--------|
-| `S1` + `←` | Direções no D-pad (padrão) |
-| `S1` + `↓` | Direções no analógico esquerdo |
-| `S1` + `→` | Direções no analógico direito |
-| `S2` + `↑` | SOCD Cima prioritário (padrão) |
-| `S2` + `←` | SOCD Neutro |
+| `B3` | Modo **HID / DirectInput** (padrão) |
+| `B2` | Modo **XInput** (Xbox 360 no PC) |
+| `B1` | Modo **Nintendo Switch** |
+| `S1` + `←` / `↓` / `→` | Direções no D-pad (padrão) / analógico esquerdo / analógico direito |
+| `S2` + `←` | SOCD **Neutro** (padrão) |
+| `S2` + `↑` | SOCD Cima prioritário |
 | `S2` + `→` | SOCD Última vence |
+| `S2` + `↓` | SOCD Primeira vence |
+| `S2` + `A1` | SOCD Bypass (sem limpeza) |
+| `S1` + `S2` + `A1` | Volta tudo ao padrão de fábrica |
 
-A escolha fica salva na flash.
+### Atalhos
+
+Com o controle ligado, segure **`S1` (Select) + `S2` (Start)** e aperte:
+
+| Botão | Efeito |
+|-------|--------|
+| `←` / `↑` / `→` / `↓` | SOCD Neutro / Cima prioritário / Última vence / Primeira vence |
+| `B1` / `B2` / `B3` / `B4` | Perfil 1 / 2 / 3 / 4 |
+| `R1` | Próximo modo das direções (D-pad → analógico esq. → analógico dir.) |
+| `A1` (Home) | Liga/desliga a trava de Select, Start e Home |
+
+Enquanto Select+Start estão segurados, o controle não envia nada ao jogo, e cada botão usado no atalho só volta a valer depois de solto. A mudança é salva na flash quando você solta Select ou Start. O LED da DevKit fica azul (HID), verde (XInput) ou vermelho (Switch); laranja com a trava ligada e branco durante um atalho.
+
+### Pelo navegador
+
+Abra **[a página de configuração](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)** no Chrome ou no Edge, com o controle no modo HID, e clique em *Conectar*. Dá para escolher o modo USB, a trava, o perfil ativo e, em cada perfil, SOCD, direções e remapeamento. Também dá para exportar e importar um backup em JSON. Tudo fica salvo na flash do controle.
+
+[![Página de configuração](docs/configurar/captura.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)
 
 ## Como gravar
+
+### Pelo navegador (mais fácil)
+
+Abra o **[gravador web](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)** no Chrome ou no Edge do computador, ligue o cabo na porta USB-C **`COM`/`UART`** da placa (a porta **`USB`** nativa roda o controle) e clique em *Conectar e gravar*. Se a placa não entrar em modo de gravação, segure **BOOT** e aperte **RST**. O binário publicado é gerado por `firmware/tools/gerar_bin_web.sh` e precisa de uma placa com 8 MB de flash ou mais.
+
+### Pelo PlatformIO
 
 1. Instale o [PlatformIO](https://platformio.org/install) (extensão do VS Code ou `pip install platformio`).
 2. Ligue a DevKitC-1 pela porta USB-C marcada **`UART`** (ou `COM`).
@@ -126,20 +178,30 @@ cd firmware
 pio test -e native
 ```
 
+A cada push, o [CI](.github/workflows/ci.yml) roda esses testes, compila o firmware, confere ERC/DRC da PCB com o `kicad-cli` e gera o case. Uma tag `vX.Y.Z` (igual a [firmware/VERSION](firmware/VERSION)) publica uma release com o `.bin` unificado e os STL. As mudanças de cada versão ficam no [CHANGELOG](CHANGELOG.md), e o [CONTRIBUTING](CONTRIBUTING.md) explica como colaborar.
+
+### Medir a latência
+
+Compile com `-D MEDIR_LATENCIA` para ter um pulso no `IO47` a cada relatório USB e a estatística do loop no log. O método completo, com LED e câmera ou com osciloscópio, está em [docs/latencia.md](docs/latencia.md). Nenhum número de latência foi medido ainda neste projeto.
+
 ## Limitações atuais
 
-- **Só PC (DirectInput/HID genérico).** PS4/PS5 exigem um chip de autenticação, e o Switch usa outro protocolo. O XInput (modo "controle de Xbox", reconhecido sem configuração em mais jogos no Windows) ainda não foi implementado.
+- **PS4/PS5 não são suportados, de propósito.** Sem um chip licenciado, o PS4 desconecta depois de uns 8 minutos. Usar um controle original na autenticação exigiria uma segunda porta USB host, e o ESP32-S3 só tem uma porta OTG. Extrair chaves de controle original está descartado.
+- **XInput e Switch usam IDs de outros fabricantes** (0x045E:0x028E e 0x0F0D:0x0092), como o GP2040-CE, porque o Windows e o Switch só aceitam controles que conhecem. Para uso pessoal e de hobby; um produto comercial precisaria de avaliação jurídica.
+- **Validação em hardware pendente**: XInput, Switch, LEDs e OLED foram compilados e a lógica foi testada no PC, mas ainda não foram testados numa placa real e num console.
 - Sem Bluetooth: o projeto usa cabo de propósito, por causa da latência.
 
 ## Próximos passos possíveis
 
-- Modo XInput.
-- Display OLED I²C nos bornes `IO41`/`IO42` mostrando o modo SOCD.
-- Página de configuração por Wi-Fi para remapear botões sem regravar.
-- PCB completa com *hot-swap* para switches de teclado (dispensa a fiação).
+- Testar e medir XInput, Switch e a latência em hardware real, publicando os resultados.
+- PCB opcional com *hot-swap* para switches de teclado de perfil baixo (Kailh Choc v2).
+- Versão com sensores Hall (rapid trigger) usando o ADC do ESP32-S3.
 
 ## Referências
 
+- [GP2040-CE](https://gp2040-ce.info/): firmware de referência (RP2040); a convenção de modos e o mapeamento XInput/Switch seguem o dele
+- [espp/usb_device, exemplo XInput](https://components.espressif.com/components/espp/usb_device/examples/xinput_example): XInput com TinyUSB no ESP32-S3
+- [ESP Web Tools](https://esphome.github.io/esp-web-tools/): gravação pelo navegador
 - [Leverless Arcade Controller Using a Raspberry Pi Pico (Instructables)](https://www.instructables.com/Leverless-Arcade-Controller-Using-a-Raspberry-Pi-P/)
 - [tommybee456/Esp32Fightpad](https://github.com/tommybee456/Esp32Fightpad): ESP32 clássico via Bluetooth
 - [kj831ca/ESP32-S2_Hitbox](https://github.com/kj831ca/ESP32-S2_Hitbox): ESP32-S2 com USB nativo
@@ -151,4 +213,4 @@ pio test -e native
 
 Este projeto usa a [licença MIT](LICENSE). Ela cobre o firmware, a PCB (KiCad), o case 3D, os scripts geradores, a documentação e as imagens. Você pode usar, copiar, modificar, distribuir e vender, inclusive em projetos fechados, desde que mantenha o aviso de copyright e o texto da licença. O projeto é fornecido "no estado em que se encontra", sem garantia.
 
-Componentes de terceiros mantêm as próprias licenças: o Three.js em [docs/visualizador/vendor/](docs/visualizador/vendor/) também é MIT ([LICENSE-three.txt](docs/visualizador/vendor/LICENSE-three.txt)). Os nomes Sanwa, Seimitsu, Qanba, Espressif e Hit Box citados na documentação pertencem aos respectivos donos.
+Componentes de terceiros mantêm as próprias licenças: o Three.js em [docs/visualizador/vendor/](docs/visualizador/vendor/) também é MIT ([LICENSE-three.txt](docs/visualizador/vendor/LICENSE-three.txt)), e o ESP Web Tools em [docs/gravar/vendor/](docs/gravar/vendor/) é Apache-2.0. Os nomes Sanwa, Seimitsu, Qanba, Espressif, Hit Box, Microsoft, Xbox, Nintendo, Switch e HORI citados na documentação pertencem aos respectivos donos.

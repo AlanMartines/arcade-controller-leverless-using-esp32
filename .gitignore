@@ -9,3 +9,6 @@ hardware/**/fp-info-cache
 hardware/**/*.lck
 hardware/**/__pycache__/
 .venv-cad/
+
+# Python
+__pycache__/
