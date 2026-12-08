@@ -29,7 +29,10 @@ Rgb Rgb::forMode(InputMode m) {
   return {0, 0, 0};
 }
 
+bool gLedWebMode = false;
+
 Rgb Rgb::forStatus(const Config& cfg, bool layer) {
+  if (gLedWebMode) return {16, 0, 24};     // roxo: modo configuração por Wi-Fi
   if (layer) return {24, 24, 24};          // branco: camada de atalhos
   if (cfg.lockMenu) return {24, 10, 0};    // laranja: Select/Start/Home travados
   return forMode(cfg.mode);
@@ -63,6 +66,8 @@ void ledsBegin() {
     gStripOk = rmtInit(pins::kLedStrip, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000);
   }
 }
+
+void ledsSetWebMode(bool on) { gLedWebMode = on; }
 
 void ledsUpdate(const Config& cfg, uint32_t physical, bool hotkeyLayer) {
   if (pins::kStatusLed >= 0) {

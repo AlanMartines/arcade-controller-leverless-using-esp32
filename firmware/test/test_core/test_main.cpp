@@ -8,6 +8,10 @@
 #include "debounce.h"
 #include "report.h"
 #include "socd.h"
+#include "telemetry.h"
+#include "web_api.h"
+
+#include <string.h>
 
 using namespace btn;
 
@@ -340,6 +344,128 @@ void test_switch_report() {
   TEST_ASSERT_EQUAL_HEX8(0, buf[7]);
 }
 
+// ---------- modo configuração por Wi-Fi ----------
+
+void test_web_combo_is_start_alone() {
+  TEST_ASSERT_TRUE(isWebConfigCombo(S2));
+  TEST_ASSERT_FALSE(isWebConfigCombo(S2 | LEFT));
+  TEST_ASSERT_FALSE(isWebConfigCombo(S2 | A1));
+  TEST_ASSERT_FALSE(isWebConfigCombo(0));
+  // S2 sozinho não muda nada na configuração gravada.
+  Config c;
+  TEST_ASSERT_FALSE(applyBootCombo(S2, c));
+}
+
+void test_wifi_password_rules() {
+  TEST_ASSERT_TRUE(isValidWifiPassword(kDefaultWifiPassword, strlen(kDefaultWifiPassword)));
+  TEST_ASSERT_TRUE(isValidWifiPassword("12345678", 8));
+  TEST_ASSERT_FALSE(isValidWifiPassword("1234567", 7));
+  char longa[65];
+  memset(longa, 'a', 64);
+  longa[64] = 0;
+  TEST_ASSERT_TRUE(isValidWifiPassword(longa, 63));
+  TEST_ASSERT_FALSE(isValidWifiPassword(longa, 64));
+  TEST_ASSERT_FALSE(isValidWifiPassword("senha\n123", 9));
+  TEST_ASSERT_FALSE(isValidWifiPassword("senh\xC3\xA3o123", 10));  // fora do ASCII
+  TEST_ASSERT_FALSE(isValidWifiPassword(nullptr, 9));
+}
+
+void test_telemetry_counts_presses_and_bounces() {
+  Telemetry t;
+  t.update(0, 0, 0);
+  t.update(B1, B1, 100);  // aperto
+  t.update(0, B1, 200);   // repique segurado pelo debounce
+  t.update(B1, B1, 300);  // repique segurado
+  t.update(0, 0, 5000);   // soltou
+  t.update(B1, B1, 6000); // novo aperto
+  TEST_ASSERT_EQUAL_UINT32(2, t.presses(4));
+  TEST_ASSERT_EQUAL_UINT32(2, t.bounces(4));
+  TEST_ASSERT_EQUAL_UINT32(0, t.presses(0));
+  t.reset();
+  TEST_ASSERT_EQUAL_UINT32(0, t.presses(4));
+  TEST_ASSERT_EQUAL_UINT32(0, t.bounces(4));
+  TEST_ASSERT_EQUAL_UINT32(0, t.presses(99));
+}
+
+void test_telemetry_loop_rate() {
+  Telemetry t;
+  TEST_ASSERT_EQUAL_UINT32(0, t.loopsPerSecond());
+  uint32_t now = 0xFFFFFF00u;  // atravessa a volta do relógio de 32 bits
+  t.update(0, 0, now);
+  for (int i = 0; i < 1000; ++i) {
+    now += (i == 500) ? 1500 : 1000;
+    t.update(0, 0, now);
+  }
+  TEST_ASSERT_UINT32_WITHIN(2, 1000, t.loopsPerSecond());
+  TEST_ASSERT_EQUAL_UINT32(1500, t.maxGapUs());
+}
+
+void test_dns_answers_type_a() {
+  // Consulta de "a.bc", tipo A, classe IN, com RD.
+  uint8_t q[64] = {0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0,
+                   1, 'a', 2, 'b', 'c', 0, 0, 1, 0, 1};
+  const uint8_t ip[4] = {192, 168, 4, 1};
+  const size_t n = dnsAnswer(q, 22, sizeof(q), ip);
+  TEST_ASSERT_EQUAL_UINT32(22 + 16, n);
+  TEST_ASSERT_EQUAL_HEX8(0x12, q[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x85, q[2]);  // resposta + AA + RD
+  TEST_ASSERT_EQUAL_HEX8(1, q[7]);     // 1 resposta
+  TEST_ASSERT_EQUAL_HEX8(0xC0, q[22]);
+  TEST_ASSERT_EQUAL_HEX8(192, q[34]);
+  TEST_ASSERT_EQUAL_HEX8(1, q[37]);
+}
+
+void test_dns_other_types_and_bad_packets() {
+  const uint8_t ip[4] = {192, 168, 4, 1};
+  uint8_t aaaa[32] = {0, 1, 0x01, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 'a', 0, 0, 28, 0, 1};
+  TEST_ASSERT_EQUAL_UINT32(19, dnsAnswer(aaaa, 19, sizeof(aaaa), ip));
+  TEST_ASSERT_EQUAL_HEX8(0, aaaa[7]);  // sem registro
+  uint8_t resposta[32] = {0, 1, 0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0, 1, 'a', 0, 0, 1, 0, 1};
+  TEST_ASSERT_EQUAL_UINT32(0, dnsAnswer(resposta, 19, sizeof(resposta), ip));
+  uint8_t cortado[32] = {0, 1, 0x01, 0, 0, 1, 0, 0, 0, 0, 0, 0, 9, 'a', 'b'};
+  TEST_ASSERT_EQUAL_UINT32(0, dnsAnswer(cortado, 15, sizeof(cortado), ip));
+  uint8_t sem_espaco[22] = {0, 1, 0x01, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 'a', 0, 0, 1, 0, 1};
+  TEST_ASSERT_EQUAL_UINT32(0, dnsAnswer(sem_espaco, 19, sizeof(sem_espaco), ip));
+  TEST_ASSERT_EQUAL_UINT32(0, dnsAnswer(sem_espaco, 5, sizeof(sem_espaco), ip));
+}
+
+void test_status_json() {
+  WebStatus s;
+  s.mode = 1;
+  s.lock = true;
+  s.physical = LEFT | RIGHT;
+  s.output = 0;
+  s.tempDeciC = -55;
+  s.presses[0] = 7;
+  s.bounces[16] = 3;
+  char out[512];
+  const size_t n = formatStatusJson(out, sizeof(out), s);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_EQUAL_UINT32(strlen(out), n);
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"modo\":1,"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"trava\":true"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"fisico\":12,"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"temp_c\":-5.5,"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"apertos\":[7,0,"));
+  TEST_ASSERT_NOT_NULL(strstr(out, ",3]}"));
+  s.tempDeciC = INT16_MIN;
+  formatStatusJson(out, sizeof(out), s);
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"temp_c\":null"));
+  TEST_ASSERT_EQUAL_UINT32(0, formatStatusJson(out, 40, s));  // não cabe
+}
+
+void test_info_json_escapes() {
+  int8_t gpio[kButtons];
+  for (uint8_t i = 0; i < kButtons; ++i) gpio[i] = static_cast<int8_t>(i);
+  gpio[16] = -1;
+  char out[256];
+  const size_t n = formatInfoJson(out, sizeof(out), "2.1.0", "Rede \"x\"", "app1", gpio);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"rede\":\"Rede \\\"x\\\"\""));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"gpio\":[0,1,"));
+  TEST_ASSERT_NOT_NULL(strstr(out, ",15,-1]}"));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_socd_up_priority);
@@ -373,5 +499,13 @@ int main() {
   RUN_TEST(test_xinput_report);
   RUN_TEST(test_xinput_left_stick_up_is_positive);
   RUN_TEST(test_switch_report);
+  RUN_TEST(test_web_combo_is_start_alone);
+  RUN_TEST(test_wifi_password_rules);
+  RUN_TEST(test_telemetry_counts_presses_and_bounces);
+  RUN_TEST(test_telemetry_loop_rate);
+  RUN_TEST(test_dns_answers_type_a);
+  RUN_TEST(test_dns_other_types_and_bad_packets);
+  RUN_TEST(test_status_json);
+  RUN_TEST(test_info_json_escapes);
   return UNITY_END();
 }

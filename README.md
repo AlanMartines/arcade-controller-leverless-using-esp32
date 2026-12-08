@@ -84,12 +84,13 @@ Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` r
 - **4 perfis**, cada um com SOCD, modo das direções (D-pad, analógico esquerdo ou direito) e **remapeamento** de botões.
 - **Atalhos com o controle ligado** (Select+Start): trocar SOCD, perfil, D-pad e trava sem reconectar.
 - **Trava de Select/Start/Home** contra pausa acidental (no Tekken World Tour, pausar custa o round).
-- **Configuração pelo navegador** (WebHID, Chrome/Edge), sem Wi-Fi e sem instalar nada, com backup em JSON.
+- **Configuração pelo navegador** (WebHID, Chrome/Edge), pelo cabo USB, sem instalar nada, com backup em JSON.
+- **Página própria no controle, pelo Wi-Fi** (modo configuração, segurando `S2` ao conectar): funciona no celular, sem internet e sem app, com os botões ao vivo, telemetria (leituras por segundo, temperatura, apertos e repiques por botão), toda a configuração e atualização do firmware. O Wi-Fi só liga nesse modo; jogando, o rádio fica desligado.
 - **Sem turbo nem macros, de propósito**: são proibidos pela EVO, Capcom Pro Tour, Tekken World Tour e Combo Breaker. Cada botão físico aciona no máximo um botão do jogo.
 - **Debounce sem atraso**: o toque vale na hora; só as trepidações dos 3 ms seguintes são ignoradas.
 - Leitura de todos os botões com **uma única leitura de registrador**; o relatório USB só sai quando algo muda.
 - **Extras opcionais**, sem biblioteca externa: LED RGB da DevKit mostrando o modo, fita WS2812 com um LED por botão (RMT), display OLED SSD1306 com modo, SOCD, perfil e botões apertados (numa tarefa separada, sem atrasar a leitura), e pulso de medição de latência.
-- **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritores próprios, driver de classe XInput próprio, `nvs_*`, `gpio_config`, `esp_timer`, RMT, `Wire`). O log sai pela classe `Serial` na porta `UART`, a 115200.
+- **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritores próprios, driver de classe XInput próprio, `nvs_*`, `gpio_config`, `esp_timer`, RMT, `Wire` e, só no modo configuração, `esp_wifi`, `esp_http_server` e `esp_ota_*`). O log sai pela classe `Serial` na porta `UART`, a 115200.
 
 ## Ligação
 
@@ -124,7 +125,8 @@ Os detalhes estão em [docs/wiring.md](docs/wiring.md): posição de cada borne,
 | `S2` + `→` | SOCD Última vence |
 | `S2` + `↓` | SOCD Primeira vence |
 | `S2` + `A1` | SOCD Bypass (sem limpeza) |
-| `S1` + `S2` + `A1` | Volta tudo ao padrão de fábrica |
+| `S2` sozinho | **Modo configuração por Wi-Fi** (página no próprio controle; ver abaixo) |
+| `S1` + `S2` + `A1` | Volta tudo ao padrão de fábrica, inclusive a senha do Wi-Fi |
 
 ### Atalhos
 
@@ -137,11 +139,31 @@ Com o controle ligado, segure **`S1` (Select) + `S2` (Start)** e aperte:
 | `R1` | Próximo modo das direções (D-pad → analógico esq. → analógico dir.) |
 | `A1` (Home) | Liga/desliga a trava de Select, Start e Home |
 
-Enquanto Select+Start estão segurados, o controle não envia nada ao jogo, e cada botão usado no atalho só volta a valer depois de solto. A mudança é salva na flash quando você solta Select ou Start. O LED da DevKit fica azul (HID), verde (XInput) ou vermelho (Switch); laranja com a trava ligada e branco durante um atalho.
+Enquanto Select+Start estão segurados, o controle não envia nada ao jogo, e cada botão usado no atalho só volta a valer depois de solto. A mudança é salva na flash quando você solta Select ou Start. O LED da DevKit fica azul (HID), verde (XInput) ou vermelho (Switch); laranja com a trava ligada, branco durante um atalho e roxo no modo configuração por Wi-Fi.
 
-### Pelo navegador
+### Pelo Wi-Fi do próprio controle (celular ou computador)
 
-A configuração é feita **pelo cabo USB**, sem Wi-Fi: o controle não cria rede nem guarda página nenhuma. A página fica no GitHub Pages e conversa com o controle pelo WebHID, uma função do Chrome e do Edge no computador (Firefox, Safari, iPhone e Android não têm).
+O controle guarda uma página própria e cria uma rede Wi-Fi só para ela. Não precisa de internet, de app nem de navegador específico: funciona no celular (Android ou iPhone) e no computador.
+
+1. **Segure `S2` (Start) sozinho enquanto conecta o cabo USB.** O controle entra no modo configuração: o LED da DevKit fica roxo e, se houver display OLED, ele mostra o nome da rede. Neste modo **nada vai para o jogo**.
+2. **Conecte o celular na rede `Leverless-XXXX`** (o final muda de placa para placa). A senha padrão é **`leverless`**.
+3. **A página abre sozinha** na maioria dos celulares (como o login de Wi-Fi de hotel). Se não abrir, acesse **http://192.168.4.1**.
+
+Na página:
+
+- **Botões ao vivo:** o desenho do controle acende o botão apertado e marca com um anel o que sairia para o jogo, depois do remapeamento, da trava e do SOCD. Com SOCD Neutro, por exemplo, Esquerda + Direita acendem sem anel.
+- **Telemetria:** tempo ligado, temperatura do chip, leituras por segundo, maior intervalo entre leituras, aparelhos conectados e partição em uso. Uma tabela mostra o GPIO de cada botão, quantos apertos e quantos **repiques** ele teve. Repique é quando o contato trepida e o debounce segura; um botão com muitos repiques fica em vermelho, sinal de microswitch gasto ou terminal frouxo.
+- **Configuração:** a mesma da página por cabo (modo USB, trava, perfis, SOCD, direções, remapeamento, backup em JSON).
+- **Senha da rede:** troque a senha padrão por uma sua (8 a 63 caracteres, sem acento). Ela vale a partir da próxima vez que entrar no modo. Se esquecer, o padrão de fábrica (`S1` + `S2` + `A1` ao conectar) volta a senha para `leverless`.
+- **Atualizar o firmware:** envie o arquivo `leverless-esp32s3-…-app.bin` da [página de releases](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/releases) (não o `-merged.bin`). O firmware novo é gravado na outra partição e só passa a valer se chegar inteiro e válido; se algo falhar, o atual continua. O controle confere se o arquivo é um app para ESP32-S3 antes de gravar.
+
+Para sair, use o botão *Sair* da página, desconecte o cabo ou deixe 10 minutos sem a página aberta: o controle reinicia no modo normal. O Wi-Fi **só existe nesse modo**; jogando, o rádio fica desligado, então a latência não muda.
+
+> Segurança: a rede usa WPA2 e aceita até 2 aparelhos. As ações que mudam algo (salvar, senha, firmware) só são aceitas vindas da própria página. Troque a senha padrão se for usar o modo perto de outras pessoas.
+
+### Pelo navegador, com cabo (WebHID)
+
+Aqui a configuração é feita **pelo cabo USB**, sem Wi-Fi. A página fica no GitHub Pages e conversa com o controle pelo WebHID, uma função do Chrome e do Edge no computador (Firefox, Safari, iPhone e Android não têm).
 
 1. Ligue o controle pela porta **`USB`** (a nativa) no **modo HID**: segure **B3** enquanto conecta o cabo. O LED fica azul. Nos modos XInput e Switch não dá para configurar, porque esses formatos não têm canal de configuração.
 2. Abra **[a página de configuração](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)** e clique em *Conectar*. O navegador mostra o controle numa lista; escolha e permita.
@@ -208,7 +230,7 @@ Compile com `-D MEDIR_LATENCIA` para ter um pulso no `IO47` a cada relatório US
 
 - **PS4/PS5 não são suportados, de propósito.** Sem um chip licenciado, o PS4 desconecta depois de uns 8 minutos. Usar um controle original na autenticação exigiria uma segunda porta USB host, e o ESP32-S3 só tem uma porta OTG. Extrair chaves de controle original está descartado.
 - **XInput e Switch usam IDs de outros fabricantes** (0x045E:0x028E e 0x0F0D:0x0092), como o GP2040-CE, porque o Windows e o Switch só aceitam controles que conhecem. Para uso pessoal e de hobby; um produto comercial precisaria de avaliação jurídica.
-- **Validação em hardware pendente**: XInput, Switch, LEDs e OLED foram compilados e a lógica foi testada no PC, mas ainda não foram testados numa placa real e num console.
+- **Validação em hardware pendente**: XInput, Switch, LEDs, OLED e o modo configuração por Wi-Fi foram compilados e a lógica foi testada no PC, mas ainda não foram testados numa placa real e num console.
 - Sem Bluetooth: o projeto usa cabo de propósito, por causa da latência.
 
 ## Próximos passos possíveis

@@ -1,0 +1,70 @@
+:root {
+  --fundo-1: #eef1f5;
+  --fundo-2: #c9d0da;
+  --texto: #1a202c;
+  --suave: #4a5568;
+  --painel: rgba(255, 255, 255, 0.92);
+  --borda: rgba(26, 32, 44, 0.12);
+  --destaque: #c53030;
+  --saida: #6b46c1;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  color: var(--texto);
+  background: radial-gradient(ellipse at 50% 0%, var(--fundo-1) 0%, var(--fundo-2) 100%) fixed;
+}
+.pagina { max-width: 760px; margin: 0 auto; padding: 16px 12px 40px; }
+h1 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.7rem); }
+h2 { margin: 0 0 0.6rem; font-size: 1.1rem; }
+h3 { display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; }
+.sub { margin: 0.2rem 0 0; color: var(--suave); }
+.cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: 12px; padding: 14px 16px; margin-top: 14px; }
+.estado { color: var(--suave); min-height: 1.5em; margin: 0.4rem 0 0; }
+.aviso { color: var(--destaque); font-weight: 600; }
+.nota { color: var(--suave); font-size: 0.92em; }
+code { font-size: 0.95em; background: rgba(127, 127, 127, 0.14); padding: 0 0.25em; border-radius: 4px; }
+
+.controle { width: 100%; height: auto; display: block; }
+.controle circle { fill: #fff; stroke: #a0aec0; stroke-width: 1; }
+.controle circle.on { fill: var(--destaque); stroke: var(--destaque); }
+.controle circle.saida { stroke: var(--saida); stroke-width: 3.2; }
+.controle text { font-size: 6.5px; text-anchor: middle; dominant-baseline: central; fill: var(--suave); pointer-events: none; }
+.controle circle.on + text { fill: #fff; font-weight: 700; }
+.legenda { list-style: none; padding: 0; margin: 0.4rem 0 0; font-size: 0.9em; color: var(--suave); }
+.legenda li { display: flex; align-items: baseline; gap: 0.45rem; }
+.amostra { flex: none; display: inline-block; width: 0.9em; height: 0.9em; border-radius: 50%; transform: translateY(0.12em); }
+.amostra.cheio { background: var(--destaque); }
+.amostra.anel { border: 3px solid var(--saida); }
+
+.tele { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem 1rem; margin: 0; }
+.tele div { border-left: 3px solid var(--borda); padding-left: 0.5rem; }
+.tele dt { font-size: 0.82em; color: var(--suave); }
+.tele dd { margin: 0; font-size: 1.15em; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.tabela { border-collapse: collapse; width: 100%; font-size: 0.95em; }
+.tabela td:nth-child(n+3), .tabela th:nth-child(n+3) { text-align: right; }
+.tabela th, .tabela td { text-align: left; padding: 0.25rem 0.35rem; border-bottom: 1px solid var(--borda); font-variant-numeric: tabular-nums; }
+.tabela tr.ruim td { color: var(--destaque); font-weight: 600; }
+
+.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem 1.25rem; }
+label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
+label.marcar { flex-direction: row; align-items: center; font-weight: 400; }
+select, input { font: inherit; }
+select, input[type="password"] { padding: 0.4rem 0.5rem; border-radius: 6px; border: 1px solid var(--borda); background: #fff; }
+details { margin: 0.6em 0; }
+summary { cursor: pointer; font-weight: 600; }
+.linha { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.linha input[type="password"] { flex: 1 1 12rem; }
+.linha input[type="file"] { flex: 1 1 12rem; min-width: 0; }
+progress { width: 100%; margin-top: 0.5rem; }
+.acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.botao { font: inherit; font-weight: 600; padding: 0.5rem 1rem; border-radius: 8px; border: 0; background: var(--destaque); color: #fff; cursor: pointer; }
+.botao.secundario { background: #fff; color: var(--texto); border: 1px solid var(--borda); }
+.botao.perigo { background: #fff; color: var(--destaque); border: 1px solid var(--destaque); }
+.botao:disabled { opacity: 0.5; cursor: default; }
+.arquivo { display: inline-flex; flex-direction: row; }
+.arquivo input { display: none; }

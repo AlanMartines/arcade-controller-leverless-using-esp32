@@ -54,39 +54,53 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 SKETCH_UNICO = FW / "arduino" / "leverless_unico"
 ORDEM = ["lib/core/src/version.h", "lib/core/src/buttons.h", "lib/core/src/socd.h",
          "lib/core/src/debounce.h", "lib/core/src/report.h", "lib/core/src/config.h",
-         "lib/core/src/hotkeys.h", "lib/core/src/consoles.h", "include/pins.h",
-         "src/usb_saida.h", "src/leds.h", "src/oled.h",
+         "lib/core/src/hotkeys.h", "lib/core/src/consoles.h",
+         "lib/core/src/telemetry.h", "lib/core/src/web_api.h", "include/pins.h",
+         "src/usb_saida.h", "src/leds.h", "src/oled.h", "src/web_page.h", "src/web_mode.h",
          "lib/core/src/socd.cpp", "lib/core/src/debounce.cpp",
          "lib/core/src/report.cpp", "lib/core/src/config.cpp",
          "lib/core/src/hotkeys.cpp", "lib/core/src/consoles.cpp",
-         "src/usb_saida.cpp", "src/leds.cpp", "src/oled.cpp"]
+         "lib/core/src/telemetry.cpp", "lib/core/src/web_api.cpp",
+         "src/usb_saida.cpp", "src/leds.cpp", "src/oled.cpp", "src/web_mode.cpp"]
 LOCAIS = {pathlib.Path(r).name for r in ORDEM}
 
 
-def sem_includes_locais(texto: str) -> str:
-    linhas = []
-    for linha in texto.splitlines():
-        t = linha.strip()
-        if t == "#pragma once":
-            continue
-        if t.startswith("#include \"") and t.split('"')[1] in LOCAIS:
-            continue
-        linhas.append(linha)
+def sem_includes(texto: str) -> str:
+    """Tira todos os #include e #pragma once (usado no arquivo único, que já
+    leva os externos no topo)."""
+    linhas = [l for l in texto.splitlines()
+              if not l.strip().startswith("#include") and l.strip() != "#pragma once"]
     return "\n".join(linhas).strip("\n") + "\n"
 
 
+def includes_externos(textos) -> list[str]:
+    """#include de sistema e do núcleo, sem repetir, na ordem em que aparecem."""
+    vistos = []
+    for texto in textos:
+        for linha in texto.splitlines():
+            t = linha.split("//")[0].strip()
+            if t.startswith("#include") and t not in vistos and not (
+                    t.startswith('#include "') and t.split('"')[1] in LOCAIS):
+                vistos.append(t)
+    return vistos
+
+
 def gerar_unico():
-    """Um .ino só, com todas as fontes coladas na ordem de dependência."""
+    """Um .ino só, com todas as fontes coladas na ordem de dependência.
+    Os #include externos sobem para o topo: a Arduino IDE gera os protótipos
+    das funções antes da primeira função do arquivo, e os tipos usados neles
+    (ex.: httpd_req_t) precisam já estar declarados ali."""
     if SKETCH_UNICO.exists():
         shutil.rmtree(SKETCH_UNICO)
     SKETCH_UNICO.mkdir(parents=True)
+    fontes = [(rel, (FW / rel).read_text()) for rel in ORDEM + ["src/main.cpp"]]
+    externos = [i for i in includes_externos(t for _, t in fontes) if i not in CABECALHO]
     partes = [CABECALHO.replace("Versão para a Arduino IDE (2.x).",
-                                "Versão para a Arduino IDE (2.x), tudo num arquivo só.")]
-    for rel in ORDEM:
+                                "Versão para a Arduino IDE (2.x), tudo num arquivo só."),
+              "// Includes de todos os módulos (ver gerar_sketch.py).\n" + "\n".join(externos) + "\n\n"]
+    for rel, texto in fontes:
         partes.append(f"// {'=' * 74}\n// {rel}\n// {'=' * 74}\n")
-        partes.append(sem_includes_locais((FW / rel).read_text()) + "\n")
-    partes.append(f"// {'=' * 74}\n// src/main.cpp\n// {'=' * 74}\n")
-    partes.append(sem_includes_locais((FW / "src" / "main.cpp").read_text()))
+        partes.append(sem_includes(texto) + "\n")
     destino = SKETCH_UNICO / "leverless_unico.ino"
     destino.write_text("".join(partes))
     print("sketch de arquivo único em", destino.relative_to(FW.parent))

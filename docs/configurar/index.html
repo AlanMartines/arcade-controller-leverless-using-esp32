@@ -22,7 +22,7 @@
     <section class="cartao" aria-labelledby="t-conectar">
       <h2 id="t-conectar">1. Conectar</h2>
       <p>Use o <strong>Chrome</strong> ou o <strong>Edge</strong> no computador e ligue o controle pela porta <strong>USB</strong> (a nativa) no <strong>modo HID</strong>. Se ele estiver em XInput ou Switch, desconecte, segure <strong>B3</strong> e conecte de novo.</p>
-      <p class="nota">A conexão é pelo cabo USB, com o WebHID do navegador. O controle não usa Wi-Fi e não guarda esta página: ela só conversa com ele enquanto está aberta, e o que você salvar fica na flash do controle.</p>
+      <p class="nota">Esta página conversa com o controle pelo cabo USB, com o WebHID do navegador, e o que você salvar fica na flash do controle. Para configurar pelo celular, sem cabo de dados e sem esta página, use o modo configuração por Wi-Fi: segure <strong>S2 (Start)</strong> ao conectar o controle e entre na rede <strong>Leverless-XXXX</strong> (senha padrão <code>leverless</code>). Detalhes no <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32#pelo-wi-fi-do-próprio-controle-celular-ou-computador">README</a>.</p>
       <details id="linux">
         <summary>No Linux, a conexão falha? Falta uma regra udev</summary>
         <p>O Linux só deixa o root abrir dispositivos HID. Crie a regra abaixo (uma vez), depois desconecte e conecte o controle:</p>

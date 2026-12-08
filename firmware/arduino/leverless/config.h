@@ -14,7 +14,8 @@
 //   S2 (Start)  + →      SOCD Última direção vence
 //   S2 (Start)  + ↓      SOCD Primeira direção vence
 //   S2 (Start)  + A1     SOCD Bypass (sem limpeza; ilegal em torneio)
-//   S1 + S2 + A1         Volta tudo ao padrão de fábrica
+//   S2 (Start) sozinho   Modo configuração por Wi-Fi (web_api.h; não muda nada aqui)
+//   S1 + S2 + A1         Volta tudo ao padrão de fábrica (e a senha do Wi-Fi)
 //
 // Com o controle ligado, os atalhos ficam em hotkeys.h.
 // D-pad e SOCD valem para o perfil ativo. Tudo fica salvo na flash (NVS).

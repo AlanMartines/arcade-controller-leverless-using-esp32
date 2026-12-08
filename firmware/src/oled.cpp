@@ -134,10 +134,18 @@ portMUX_TYPE gOledMux = portMUX_INITIALIZER_UNLOCKED;
 Snapshot gOledShared;
 volatile bool gDirty = true;
 bool gPresent = false;
+char gOledWeb[24] = "";  // nome da rede no modo configuração (maiúsculas)
 
 void draw(const Config& cfg, uint32_t physical) {
   memset(gFb, 0, sizeof(gFb));
   char line[24];
+  if (gOledWeb[0]) {
+    text(0, 0, "CONFIG WIFI");
+    text(0, 10, gOledWeb);
+    text(0, 20, "192.168.4.1");
+    for (const auto& sp : kSpots) dot(sp.x, sp.y, 4, physical & sp.button);
+    return;
+  }
   snprintf(line, sizeof(line), "%s  P%u", modeName(cfg.mode), cfg.active + 1u);
   text(0, 0, line);
   snprintf(line, sizeof(line), "SOCD %s", socdName(cfg.profile().socd));
@@ -178,6 +186,14 @@ bool oledBegin() {
   gPresent = true;
   xTaskCreatePinnedToCore(task, "oled", 4096, nullptr, 1, nullptr, 0);
   return true;
+}
+
+void oledSetWebInfo(const char* ssid) {
+  size_t i = 0;
+  for (; ssid[i] && i + 1 < sizeof(gOledWeb); ++i)
+    gOledWeb[i] = (ssid[i] >= 'a' && ssid[i] <= 'z') ? ssid[i] - 'a' + 'A' : ssid[i];
+  gOledWeb[i] = 0;
+  gDirty = true;
 }
 
 void oledUpdate(const Config& cfg, uint32_t physical) {

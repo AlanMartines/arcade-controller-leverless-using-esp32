@@ -35,6 +35,8 @@ jobs:
           restore-keys: pio-${{ runner.os }}-
       - name: Instalar PlatformIO
         run: pip install --upgrade platformio
+      - name: Página embutida em dia (firmware/web -> src/web_page.h)
+        run: python3 tools/gerar_pagina.py --conferir
       - name: Testes da lógica (Unity, no PC)
         run: pio test -e native
       - name: Build do firmware

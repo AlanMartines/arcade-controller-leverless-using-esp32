@@ -5,7 +5,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ## [Não lançado]
 
 ### Adicionado
+- **Modo configuração por Wi-Fi**: segurando S2 ao conectar, o controle cria a rede `Leverless-XXXX` (WPA2, senha padrão `leverless`, trocável pela página) e serve uma página própria em `http://192.168.4.1`, com portal cativo. A página mostra os botões ao vivo (físico e o que sairia para o jogo), telemetria (leituras por segundo, maior intervalo, temperatura, apertos e repiques por botão), toda a configuração e atualização do firmware por OTA. O Wi-Fi só liga nesse modo, sem USB de controle; desliga sozinho depois de 10 minutos sem a página aberta. Só APIs do ESP-IDF (`esp_wifi`, `esp_http_server`, `esp_ota_*`). Sem teste em hardware.
+- `firmware/tools/gerar_pagina.py`: compacta `firmware/web/` em `firmware/src/web_page.h`; o CI confere se está em dia.
 - **Variante de case `--lados-inclinados`**: o grupo da mão esquerda gira 12° no sentido horário e o da direita 12° no anti-horário, com a mesma folga entre abas do layout padrão. Não combina com `--duas-metades`.
+
+### Mudado
+- O sketch de arquivo único da Arduino IDE leva todos os `#include` externos no topo.
+- O padrão de fábrica (S1 + S2 + A1 ao conectar) também apaga a senha do Wi-Fi.
 
 ### Documentação
 - README e página de configuração explicam que a configuração é pelo cabo USB (WebHID), sem Wi-Fi, e trazem a regra udev necessária no Linux. A página abre essa ajuda sozinha quando a conexão falha no Linux.

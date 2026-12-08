@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leverless — configuração</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/estilo.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="pagina">
+    <header>
+      <h1>Leverless ESP32-S3</h1>
+      <p class="sub">Página do próprio controle, pela rede <strong id="rede">…</strong> · firmware <span id="versao">…</span></p>
+      <p id="conexao" class="estado" role="status">Conectando…</p>
+    </header>
+
+    <section class="cartao" aria-labelledby="t-botoes">
+      <h2 id="t-botoes">Botões ao vivo</h2>
+      <svg id="controle" class="controle" viewBox="-22 -68 220 156" role="img" aria-label="Botões do controle"></svg>
+      <ul class="legenda">
+        <li><span class="amostra cheio"></span> apertado</li>
+        <li><span class="amostra anel"></span> o que sai para o jogo (depois do remapeamento, da trava e do SOCD)</li>
+      </ul>
+      <p class="nota">Nada vai para o jogo neste modo: o controle só mostra o que enviaria.</p>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-tele">
+      <h2 id="t-tele">Telemetria</h2>
+      <dl class="tele">
+        <div><dt>Ligado há</dt><dd id="ligado">–</dd></div>
+        <div><dt>Temperatura do chip</dt><dd id="temp">–</dd></div>
+        <div><dt>Leituras por segundo</dt><dd id="voltas">–</dd></div>
+        <div><dt>Maior intervalo entre leituras</dt><dd id="intervalo">–</dd></div>
+        <div><dt>Aparelhos na rede</dt><dd id="clientes">–</dd></div>
+        <div><dt>Partição em uso</dt><dd id="particao">–</dd></div>
+      </dl>
+      <details open>
+        <summary>Apertos e repiques por botão</summary>
+        <p class="nota">Repique é quando o contato trepida e o debounce segura. Muitos repiques num botão indicam microswitch gasto ou terminal frouxo.</p>
+        <table class="tabela">
+          <thead><tr><th>Botão</th><th>GPIO</th><th>Apertos</th><th>Repiques</th></tr></thead>
+          <tbody id="contadores"></tbody>
+        </table>
+        <p><button id="zerar" type="button" class="botao secundario">Zerar contadores</button></p>
+      </details>
+    </section>
+
+    <form id="config" class="cartao" aria-labelledby="t-config" hidden>
+      <h2 id="t-config">Configuração</h2>
+      <div class="grade">
+        <label>Modo USB
+          <select id="modo">
+            <option value="0">HID / DirectInput (PC)</option>
+            <option value="1">XInput (Xbox 360 no PC)</option>
+            <option value="2">Nintendo Switch</option>
+          </select>
+        </label>
+        <label>Perfil ativo
+          <select id="ativo"></select>
+        </label>
+        <label class="marcar"><input id="trava" type="checkbox"> Travar Select, Start e Home</label>
+      </div>
+
+      <h3>Perfil <select id="editar" aria-label="Perfil em edição"></select></h3>
+      <div class="grade">
+        <label>SOCD (direções opostas)
+          <select id="socd">
+            <option value="1">Neutro — padrão, legal em torneio</option>
+            <option value="0">Cima prioritário (Hit Box clássico)</option>
+            <option value="2">Última direção vence</option>
+            <option value="3">Primeira direção vence</option>
+            <option value="4">Bypass — sem limpeza (ilegal em torneio)</option>
+          </select>
+        </label>
+        <label>Direções saem como
+          <select id="dpad">
+            <option value="0">D-pad</option>
+            <option value="1">Analógico esquerdo</option>
+            <option value="2">Analógico direito</option>
+          </select>
+        </label>
+      </div>
+
+      <details>
+        <summary>Remapeamento de botões</summary>
+        <p class="nota">Cada botão físico envia um único botão do jogo, como exigem as regras da EVO e do Combo Breaker.</p>
+        <table class="tabela">
+          <thead><tr><th>Botão físico</th><th>Envia</th></tr></thead>
+          <tbody id="remap"></tbody>
+        </table>
+        <p><button id="identidade" type="button" class="botao secundario">Voltar ao mapeamento original</button></p>
+      </details>
+
+      <p class="acoes">
+        <button type="submit" class="botao">Salvar no controle</button>
+        <button id="exportar" type="button" class="botao secundario">Exportar backup</button>
+        <label class="botao secundario arquivo">Importar backup<input id="importar" type="file" accept="application/json,.json"></label>
+      </p>
+      <p id="msg-config" class="estado" role="status"></p>
+    </form>
+
+    <section class="cartao" aria-labelledby="t-wifi">
+      <h2 id="t-wifi">Senha da rede</h2>
+      <p class="nota">A senha padrão é <code>leverless</code>. Troque por uma sua (8 a 63 caracteres, sem acento). Vale a partir da próxima vez que entrar neste modo. Se esquecer, o padrão de fábrica (Select + Start + Home ao conectar) volta a senha para <code>leverless</code>.</p>
+      <form id="form-senha" class="linha">
+        <input id="senha" type="password" minlength="8" maxlength="63" autocomplete="new-password" aria-label="Nova senha" placeholder="Nova senha">
+        <button type="submit" class="botao secundario">Trocar senha</button>
+      </form>
+      <p id="msg-senha" class="estado" role="status"></p>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-fw">
+      <h2 id="t-fw">Atualizar o firmware</h2>
+      <p class="nota">Use o arquivo <code>leverless-esp32s3-…-app.bin</code> da página de releases (não o <code>-merged.bin</code>). A versão nova vai para a outra partição; se o envio falhar, o firmware atual continua.</p>
+      <form id="form-fw" class="linha">
+        <input id="arquivo-fw" type="file" accept=".bin,application/octet-stream" aria-label="Arquivo do firmware">
+        <button type="submit" class="botao secundario">Enviar</button>
+      </form>
+      <progress id="progresso" max="100" value="0" hidden></progress>
+      <p id="msg-fw" class="estado" role="status"></p>
+    </section>
+
+    <section class="cartao">
+      <h2>Sair</h2>
+      <p class="nota">O controle volta ao modo normal ao reiniciar, ao ser desconectado ou depois de 10 minutos sem esta página aberta.</p>
+      <p class="acoes">
+        <button id="sair" type="button" class="botao">Sair e voltar a ser controle</button>
+        <button id="fabrica" type="button" class="botao perigo">Padrão de fábrica</button>
+      </p>
+    </section>
+  </main>
+</body>
+</html>

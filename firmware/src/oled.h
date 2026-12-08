@@ -11,5 +11,8 @@
 // Procura o display; sem display, os outros oled* não fazem nada.
 bool oledBegin();
 
+// Modo configuração por Wi-Fi: mostra o nome da rede e o endereço da página.
+void oledSetWebInfo(const char* ssid);
+
 // Copia o estado para a tarefa do display (barato: só copia e marca).
 void oledUpdate(const Config& cfg, uint32_t physical);

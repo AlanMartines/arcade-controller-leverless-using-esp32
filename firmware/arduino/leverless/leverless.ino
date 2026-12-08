@@ -45,6 +45,7 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 //   - LEDs:  RMT do núcleo (rgbLedWrite / rmtWriteAsync)
 //   - OLED:  Wire do núcleo, numa tarefa separada
 //   - tempo: esp_timer_get_time
+//   - Wi-Fi: esp_wifi + esp_http_server, só no modo configuração (web_mode.cpp)
 // Log pela classe Serial (porta "UART", 115200).
 //
 // Sem turbo nem macros de propósito: são proibidos pela EVO, Capcom Pro Tour,
@@ -65,8 +66,10 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 #include "pins.h"
 #include "soc/gpio_reg.h"
 #include "socd.h"
+#include "telemetry.h"
 #include "usb_saida.h"
 #include "version.h"
+#include "web_mode.h"
 
 namespace {
 
@@ -77,6 +80,9 @@ Debouncer debouncer(kDebounceUs);
 SocdCleaner socd;
 Hotkeys hotkeys;
 Config config;
+bool gWebMode = false;  // modo configuração por Wi-Fi (S2 segurado no boot)
+Telemetry telemetry;
+uint32_t gLastPublishUs = 0;
 
 // ---------------------------------------------------------------- GPIO ----
 
@@ -191,6 +197,71 @@ void latencyBegin() {}
 void latencyLoop(uint32_t, bool) {}
 #endif
 
+// --------------------------------------------- modo configuração Wi-Fi ----
+// Sem USB de controle: lê os botões, aplica remapeamento, trava e SOCD só
+// para mostrar na página, e atende o que a página pedir.
+
+void restartNow(const char* why) {
+  Serial.printf("leverless: %s, reiniciando\n", why);
+  Serial.flush();
+  delay(300);  // dá tempo da resposta HTTP sair
+  esp_restart();
+}
+
+void webModeLoop(uint32_t now, uint32_t raw, uint32_t physical) {
+  telemetry.update(raw, physical, now);
+  const Profile& p = config.profile();
+  const uint32_t logical = applyLock(applyRemap(physical, p), config);
+  const uint32_t output = socd.apply(logical);
+
+  if (now - gLastPublishUs >= 20000) {  // 50 vezes por segundo basta
+    gLastPublishUs = now;
+    WebStatus s;
+    s.mode = static_cast<uint8_t>(config.mode);
+    s.active = config.active;
+    s.lock = config.lockMenu;
+    s.socd = static_cast<uint8_t>(p.socd);
+    s.physical = physical;
+    s.logical = logical;
+    s.output = output;
+    s.loopsPerSecond = telemetry.loopsPerSecond();
+    s.maxGapUs = telemetry.maxGapUs();
+    for (uint8_t i = 0; i < kButtons; ++i) {
+      s.presses[i] = telemetry.presses(i);
+      s.bounces[i] = telemetry.bounces(i);
+    }
+    webPublish(config, s);
+  }
+
+  Config fromWeb;
+  if (webTakeConfig(fromWeb)) {
+    config = fromWeb;
+    saveConfig();
+    socd.setMode(config.profile().socd);
+    logConfig("configuração (Wi-Fi) salva");
+  }
+  switch (webTakeCommand()) {
+    case WebCommand::ResetCounters:
+      telemetry.reset();
+      break;
+    case WebCommand::Factory:
+      config = Config{};
+      saveConfig();
+      webErasePassword();
+      restartNow("padrão de fábrica");
+      break;
+    case WebCommand::Restart:
+      restartNow("saindo do modo configuração");
+      break;
+    case WebCommand::None:
+      break;
+  }
+  if (webIdleExpired(now)) restartNow("modo configuração sem uso");
+
+  ledsUpdate(config, physical, false);
+  oledUpdate(config, physical);
+}
+
 }  // namespace
 
 void setup() {
@@ -200,7 +271,10 @@ void setup() {
   esp_rom_delay_us(5000);  // pull-ups estabilizarem antes de ler os combos de boot
 
   loadConfig();
-  if (applyBootCombo(readRaw(), config)) {
+  const uint32_t held = readRaw();
+  gWebMode = isWebConfigCombo(held);
+  if (held == (btn::S1 | btn::S2 | btn::A1)) webErasePassword();  // fábrica: senha também
+  if (applyBootCombo(held, config)) {
     saveConfig();
     logConfig("combo de boot salvo");
   } else {
@@ -213,12 +287,30 @@ void setup() {
   if (oledBegin()) Serial.println("leverless: display OLED encontrado");
   latencyBegin();
 
+  if (gWebMode) {
+    char password[kWifiPasswordMax + 1];
+    webLoadPassword(password, sizeof(password));
+    gWebMode = webBegin(config, password);
+    memset(password, 0, sizeof(password));
+    if (gWebMode) {
+      Serial.printf("leverless: modo configuração, rede %s, página http://192.168.4.1\n", webSsid());
+      ledsSetWebMode(true);
+      oledSetWebInfo(webSsid());
+      return;  // sem USB de controle nesse modo
+    }
+    Serial.println("leverless: Wi-Fi não iniciou; seguindo no modo normal");
+  }
   usbBegin(config.mode);
 }
 
 void loop() {
   const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
-  const uint32_t physical = debouncer.update(readRaw(), now);
+  const uint32_t raw = readRaw();
+  const uint32_t physical = debouncer.update(raw, now);
+  if (gWebMode) {
+    webModeLoop(now, raw, physical);
+    return;
+  }
 
   Action action;
   const uint32_t passed = hotkeys.process(physical, action);
