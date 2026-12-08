@@ -21,9 +21,18 @@ Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavan
 
 ## Modelo 3D
 
-[![Modelo 3D interativo do controle](docs/visualizador/capturas/visualizador_1280.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)
+| Fechado | Por dentro (sem o tampo) | Detalhe |
+|---|---|---|
+| [![Modelo 3D do controle fechado](docs/visualizador/capturas/visualizador_1280.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/) | [![Montagem por dentro: botões, fios e placa](docs/visualizador/capturas/visualizador_1280_dentro.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?sem=tampo) | [![Detalhe da DevKit, dos bornes e dos fios](docs/visualizador/capturas/visualizador_1280_detalhe.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?sem=tampo) |
 
-**[Abrir o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)**: gire, dê zoom, esconda o tampo ou use "Abrir" para ver a eletrônica por dentro. Funciona no celular. Para abrir já com o tampo levantado: [`?aberto=1`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1).
+**[Abrir o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)**: gire, dê zoom, esconda o tampo ou use "Abrir" para ver a eletrônica por dentro. Funciona no celular. A montagem aparece por dentro, ilustrada:
+- cada botão com o microswitch e os terminais crimpados;
+- um fio colorido por botão, do terminal até o borne do GPIO dele, seguindo a tabela de [docs/pinout.md](docs/pinout.md);
+- o GND preto passando de botão em botão;
+- os bornes com parafuso;
+- a DevKit com o módulo ESP32-S3, as portas USB-C, BOOT/RST, o LED e os chips.
+
+No modo "Abrir", os fios esticam entre os botões e a placa. Para ver por dentro, desmarque *Tampo* ou use [`?sem=tampo`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?sem=tampo). Os detalhes pequenos são ilustrativos ([case/detalhes_web.py](case/detalhes_web.py)); as medidas que importam para o case vêm do gerador. Para abrir já com o tampo levantado: [`?aberto=1`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1).
 
 Arquivos do modelo:
 

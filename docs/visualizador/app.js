@@ -10,6 +10,10 @@ import { Orbita } from './orbita.js';
 const MODELO = 'leverless.glb.gz';
 // Quanto cada camada sobe no modo "Abrir" (metros).
 const ABERTURA = { tampo: 0.06, botoes: 0.085 };
+// Fios (case/detalhes_web.py): abaixo de FIO_FIXO ficam presos nos bornes;
+// acima de FIO_SOBE sobem com os botões; entre os dois, esticam (metros).
+const FIO_FIXO = 0.0115;
+const FIO_SOBE = 0.0145;
 
 const tela = document.getElementById('tela');
 const status = document.getElementById('status');
@@ -18,6 +22,7 @@ function camadaDe(nome) {
   if (nome === 'base') return 'base';
   if (nome === 'tampo') return 'tampo';
   if (nome.startsWith('botoes')) return 'botoes';
+  if (nome.startsWith('fios')) return 'fios';
   return 'eletronica';
 }
 
@@ -58,7 +63,8 @@ function desenhar() {
 }
 
 const orbita = new Orbita(camera, tela, desenhar);
-const camadas = { tampo: [], botoes: [], eletronica: [], base: [] };
+const camadas = { tampo: [], botoes: [], fios: [], eletronica: [], base: [] };
+const fiosOriginais = new Map();  // posição original dos vértices de cada fio
 const alturaBase = new Map();     // posição y original de cada grupo
 let abertura = 0;                 // 0 = fechado, 1 = aberto (animado)
 let aberturaAlvo = 0;
@@ -91,7 +97,24 @@ function quadro() {
   for (const [nome, sobe] of Object.entries(ABERTURA)) {
     for (const g of camadas[nome]) g.position.y = alturaBase.get(g) + sobe * abertura;
   }
+  esticarFios(ABERTURA.botoes * abertura);
   renderer.render(cena, camera);
+}
+
+// Cada vértice do fio sobe conforme a sua altura original: a ponta presa no
+// botão acompanha o botão, a ponta presa no borne fica parada.
+let fiosSubida = -1;
+function esticarFios(subida) {
+  if (Math.abs(subida - fiosSubida) < 1e-7) return;
+  fiosSubida = subida;
+  for (const [atrib, orig] of fiosOriginais) {
+    const a = atrib.array;
+    for (let i = 1; i < a.length; i += 3) {
+      const t = Math.min(1, Math.max(0, (orig[i] - FIO_FIXO) / (FIO_SOBE - FIO_FIXO)));
+      a[i] = orig[i] + subida * t;
+    }
+    atrib.needsUpdate = true;
+  }
 }
 
 function enquadrar(modelo) {
@@ -122,7 +145,14 @@ async function iniciar() {
     camadas[c].push(g);
     alturaBase.set(g, g.position.y);
     g.traverse((o) => {
-      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (c === 'fios') {
+        const atrib = o.geometry.getAttribute('position');
+        fiosOriginais.set(atrib, atrib.array.slice());
+        o.frustumCulled = false;  // a caixa envolvente muda ao esticar
+      }
     });
   }
   cena.add(modelo);
@@ -149,7 +179,16 @@ async function iniciar() {
 
   status.classList.add('oculto');
   // ?aberto=1 abre o modelo já com o tampo levantado.
-  if (new URLSearchParams(location.search).get('aberto') === '1') alternarAbertura(true);
+  const params = new URLSearchParams(location.search);
+  if (params.get('aberto') === '1') alternarAbertura(true);
+  // ?sem=tampo,base esconde camadas (útil para ver a montagem por dentro).
+  for (const nome of (params.get('sem') || '').split(',')) {
+    const caixa = document.querySelector(`[data-camada="${CSS.escape(nome)}"]`);
+    if (caixa && camadas[nome]) {
+      caixa.checked = false;
+      for (const g of camadas[nome]) g.visible = false;
+    }
+  }
   desenhar();
 }
 

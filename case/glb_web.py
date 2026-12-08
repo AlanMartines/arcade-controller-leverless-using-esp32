@@ -1,7 +1,7 @@
 """Converte peças do CadQuery num GLB colorido para a web, com trimesh.
 
-Genérico: recebe uma lista de (nome, peça CadQuery, cor sRGB 0–1, metálico,
-rugosidade) e grava um GLB com uma malha por peça, cada uma com o seu
+Genérico: recebe uma lista de (nome, peça CadQuery ou malha trimesh em mm,
+cor sRGB 0–1, metálico, rugosidade) e grava um GLB com uma malha por peça, cada uma com o seu
 material PBR, POSITION, NORMAL e índices. Converte de Z para cima em mm
 (CAD) para Y para cima em metros (glTF): (x, y, z) -> (x, z, -y) / 1000.
 """
@@ -48,7 +48,11 @@ def exportar_glb(partes, destino: pathlib.Path, gz: pathlib.Path | None = None) 
     cena = trimesh.Scene()
     resumo = {}
     for nome, peca, cor, metal, rug in partes:
-        m = malha_da_peca(peca)
+        if isinstance(peca, trimesh.Trimesh):  # malha pronta (detalhes_web.py), em mm
+            m = trimesh.Trimesh(np.asarray(peca.vertices) @ CAD_PARA_GLTF.T,
+                                np.asarray(peca.faces), process=False)
+        else:
+            m = malha_da_peca(peca)
         mat = PBRMaterial(name=nome, baseColorFactor=[*(srgb_para_linear(c) for c in cor), 1.0],
                           metallicFactor=metal, roughnessFactor=rug, doubleSided=False)
         m.visual = TextureVisuals(material=mat)

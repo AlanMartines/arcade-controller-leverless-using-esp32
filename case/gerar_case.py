@@ -1404,17 +1404,9 @@ def exportar_web(base, tampo, pes):
                    "auxiliares": (0.95, 0.70, 0.10)}
     # Os pés vão junto da base: o visualizador separa as camadas pelo nome.
     partes = [("base", com_pes(base, pes), grafite, 0.0, 0.7), ("tampo", tampo, cinza, 0.0, 0.55)]
-    for grupo, nomes in GRUPOS_BOTOES.items():
-        partes.append((f"botoes_{grupo}", gerar_botoes(nomes), cores_grupo[grupo], 0.0, 0.35))
-    cores_el = {"placa_expansao": ((0.08, 0.08, 0.09), 0.0, 0.6),
-                "bornes": ((0.10, 0.55, 0.25), 0.0, 0.5),
-                "barramentos": ((0.05, 0.05, 0.05), 0.0, 0.6),
-                "devkit": ((0.10, 0.13, 0.22), 0.0, 0.5),
-                "modulo_wroom": ((0.75, 0.76, 0.78), 0.8, 0.35),
-                "portas_usb": ((0.80, 0.80, 0.82), 0.9, 0.3)}
-    for nome, peca in partes_eletronica().items():
-        cor, metal, rug = cores_el[nome]
-        partes.append((nome, peca, cor, metal, rug))
+    # Botões, fios e eletrônica detalhados (só visual): ver detalhes_web.py.
+    import detalhes_web
+    partes += detalhes_web.partes_web(sys.modules[__name__], cores_grupo)
     resumo = exportar_glb(partes, SAIDA / "montagem_web.glb", VISUALIZADOR / "leverless.glb.gz")
     print("GLB web:", sum(resumo.values()), "triângulos,",
           round((SAIDA / "montagem_web.glb").stat().st_size / 1e6, 2), "MB,",
