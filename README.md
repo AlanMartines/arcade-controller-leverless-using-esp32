@@ -141,7 +141,18 @@ Enquanto Select+Start estão segurados, o controle não envia nada ao jogo, e ca
 
 ### Pelo navegador
 
-Abra **[a página de configuração](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)** no Chrome ou no Edge, com o controle no modo HID, e clique em *Conectar*. Dá para escolher o modo USB, a trava, o perfil ativo e, em cada perfil, SOCD, direções e remapeamento. Também dá para exportar e importar um backup em JSON. Tudo fica salvo na flash do controle.
+A configuração é feita **pelo cabo USB**, sem Wi-Fi: o controle não cria rede nem guarda página nenhuma. A página fica no GitHub Pages e conversa com o controle pelo WebHID, uma função do Chrome e do Edge no computador (Firefox, Safari, iPhone e Android não têm).
+
+1. Ligue o controle pela porta **`USB`** (a nativa) no **modo HID**: segure **B3** enquanto conecta o cabo. O LED fica azul. Nos modos XInput e Switch não dá para configurar, porque esses formatos não têm canal de configuração.
+2. Abra **[a página de configuração](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)** e clique em *Conectar*. O navegador mostra o controle numa lista; escolha e permita.
+3. Ajuste e salve. Dá para escolher o modo USB, a trava, o perfil ativo e, em cada perfil, SOCD, direções e remapeamento. Também dá para exportar e importar um backup em JSON. Tudo fica salvo na flash do controle: depois de configurado, ele funciona em qualquer PC ou console, sem a página.
+
+**No Linux**, o sistema só deixa o root abrir dispositivos HID, e a conexão falha sem uma regra udev. Crie a regra uma vez e reconecte o controle (no Windows e no macOS não precisa):
+
+```bash
+echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="303a", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-leverless.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
 
 [![Página de configuração](docs/configurar/captura.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)
 

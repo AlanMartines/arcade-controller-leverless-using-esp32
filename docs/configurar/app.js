@@ -130,6 +130,9 @@ async function conectar() {
     mensagem("");
   } catch (e) {
     $("estado").textContent = `Não conectou: ${e.message}`;
+    if (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
+      $("linux").open = true;  // causa mais comum no Linux: falta a regra udev
+    }
   }
 }
 
