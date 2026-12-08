@@ -12,10 +12,11 @@
 // Depois de gravar, ligue o PC na entrada USB-C marcada "USB": é por ela que
 // o controle aparece. O log sai pela "UART" a 115200.
 //
-// Pinos, combos de boot e modos SOCD: ver docs/pinout.md e README.md.
+// Pinos, combos de boot, atalhos e modos SOCD: ver docs/pinout.md e README.md.
 
 #include <Arduino.h>
 
+#include "device/usbd_pvt.h"
 #include "esp32-hal-tinyusb.h"
 
 // Protótipos explícitos: sem eles o pré-processador do .ino insere os de
@@ -27,20 +28,28 @@ uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_t
                                uint8_t* buffer, uint16_t reqlen);
 void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type,
                            uint8_t const* buffer, uint16_t bufsize);
+extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_count);
 
-// Leverless arcade controller — ESP32-S3, USB HID com fio.
+// Leverless arcade controller — ESP32-S3, USB com fio.
 //
-// Fluxo por varredura: GPIO cru -> debounce -> limpeza SOCD -> relatório HID.
-// A lógica fica em lib/core (testada no PC com `pio test -e native`);
-// aqui só fica o que depende do hardware.
+// Fluxo por varredura:
+//   GPIO cru -> debounce -> atalhos (S1+S2) -> remapeamento -> trava de menu
+//   -> limpeza SOCD -> relatório USB (HID, XInput ou Switch)
+// A lógica fica em lib/core (testada no PC com `pio test -e native`); aqui só
+// fica o que depende do hardware.
 //
 // Só APIs nativas do ESP-IDF e da TinyUSB que já vêm no núcleo Arduino:
-// nada de biblioteca extra nem das classes USBHIDGamepad/Preferences.
-//   - USB:   TinyUSB direto (descritor HID próprio + tud_hid_report)
-//   - NVS:   nvs_open / nvs_get_u8 / nvs_set_u8
+//   - USB:   TinyUSB direto (usb_saida.cpp; XInput com driver de classe próprio)
+//   - NVS:   nvs_open / nvs_get_blob / nvs_set_blob
 //   - GPIO:  gpio_config + leitura única de GPIO_IN_REG
+//   - LEDs:  RMT do núcleo (rgbLedWrite / rmtWriteAsync)
+//   - OLED:  Wire do núcleo, numa tarefa separada
 //   - tempo: esp_timer_get_time
 // Log pela classe Serial (porta "UART", 115200).
+//
+// Sem turbo nem macros de propósito: são proibidos pela EVO, Capcom Pro Tour,
+// Tekken World Tour e Combo Breaker. Um botão físico aciona no máximo um
+// botão do jogo.
 
 #include <Arduino.h>
 
@@ -48,25 +57,16 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_
 #include "config.h"
 #include "debounce.h"
 #include "driver/gpio.h"
-#include "esp32-hal-tinyusb.h"
-#include "esp_mac.h"
 #include "esp_timer.h"
+#include "hotkeys.h"
+#include "leds.h"
 #include "nvs.h"
-#include "nvs_flash.h"
+#include "oled.h"
 #include "pins.h"
-#include "report.h"
 #include "soc/gpio_reg.h"
 #include "socd.h"
-
-static_assert(GAMEPAD_HAT_CENTERED == hat::CENTER && GAMEPAD_HAT_UP == hat::UP &&
-                  GAMEPAD_HAT_UP_RIGHT == hat::UP_RIGHT &&
-                  GAMEPAD_HAT_RIGHT == hat::RIGHT &&
-                  GAMEPAD_HAT_DOWN_RIGHT == hat::DOWN_RIGHT &&
-                  GAMEPAD_HAT_DOWN == hat::DOWN &&
-                  GAMEPAD_HAT_DOWN_LEFT == hat::DOWN_LEFT &&
-                  GAMEPAD_HAT_LEFT == hat::LEFT && GAMEPAD_HAT_UP_LEFT == hat::UP_LEFT,
-              "valores de hat diferentes da TinyUSB");
-static_assert(sizeof(hid_gamepad_report_t) == 11, "relatório HID de gamepad inesperado");
+#include "usb_saida.h"
+#include "version.h"
 
 namespace {
 
@@ -75,9 +75,8 @@ constexpr const char* kNvsNamespace = "leverless";
 
 Debouncer debouncer(kDebounceUs);
 SocdCleaner socd;
+Hotkeys hotkeys;
 Config config;
-GamepadReport lastSent;
-bool hasSent = false;
 
 // ---------------------------------------------------------------- GPIO ----
 
@@ -118,93 +117,81 @@ inline uint32_t readRaw() {
 void loadConfig() {
   nvs_handle_t h;
   if (nvs_open(kNvsNamespace, NVS_READONLY, &h) != ESP_OK) return;  // 1º boot
-  Config stored;
-  uint8_t v;
-  if (nvs_get_u8(h, "socd", &v) == ESP_OK) stored.socd = static_cast<SocdMode>(v);
-  if (nvs_get_u8(h, "dpad", &v) == ESP_OK) stored.dpad = static_cast<DpadMode>(v);
+  uint8_t blob[kConfigSize];
+  size_t len = sizeof(blob);
+  if (nvs_get_blob(h, "cfg", blob, &len) == ESP_OK) {
+    decodeConfig(blob, len, config);  // se inválido, fica o padrão
+  } else {
+    // Firmware 1.x guardava só SOCD e D-pad: leva para o perfil 1.
+    Config migrated;
+    uint8_t v;
+    if (nvs_get_u8(h, "socd", &v) == ESP_OK)
+      migrated.profiles[0].socd = static_cast<SocdMode>(v);
+    if (nvs_get_u8(h, "dpad", &v) == ESP_OK)
+      migrated.profiles[0].dpad = static_cast<DpadMode>(v);
+    if (isValid(migrated)) config = migrated;
+  }
   nvs_close(h);
-  if (isValid(stored)) config = stored;
 }
 
 void saveConfig() {
   nvs_handle_t h;
   if (nvs_open(kNvsNamespace, NVS_READWRITE, &h) != ESP_OK) return;
-  nvs_set_u8(h, "socd", static_cast<uint8_t>(config.socd));
-  nvs_set_u8(h, "dpad", static_cast<uint8_t>(config.dpad));
+  uint8_t blob[kConfigSize];
+  encodeConfig(config, blob);
+  nvs_set_blob(h, "cfg", blob, sizeof(blob));
+  nvs_erase_key(h, "socd");  // chaves do formato antigo
+  nvs_erase_key(h, "dpad");
   nvs_commit(h);
   nvs_close(h);
 }
 
-// ------------------------------------------------------------ USB HID ----
-
-// Um único relatório, sem report ID: | X | Y | Z | Rz | Rx | Ry | hat | 32 botões |
-const uint8_t kHidReportDesc[] = {TUD_HID_REPORT_DESC_GAMEPAD()};
-
-// Chamada pela pilha USB do núcleo ao montar o descritor de configuração.
-uint16_t loadHidInterface(uint8_t* dst, uint8_t* itf) {
-  const uint8_t str = tinyusb_add_string_descriptor("Leverless HID");
-  const uint8_t epIn = tinyusb_get_free_in_endpoint();
-  TU_VERIFY(epIn != 0);
-  const uint8_t desc[TUD_HID_DESC_LEN] = {
-      // interface, string, protocolo, tamanho do descritor, EP IN, tamanho, intervalo (1 ms)
-      TUD_HID_DESCRIPTOR(*itf, str, HID_ITF_PROTOCOL_NONE, sizeof(kHidReportDesc),
-                         static_cast<uint8_t>(0x80 | epIn), 16, 1)};
-  *itf += 1;
-  memcpy(dst, desc, sizeof(desc));
-  return sizeof(desc);
+void logConfig(const char* why) {
+  const Profile& p = config.profile();
+  Serial.printf("leverless %s: %s modo=%u perfil=%u socd=%u dpad=%u trava=%u\n",
+                FW_VERSION_STRING, why, static_cast<unsigned>(config.mode),
+                config.active + 1u, static_cast<unsigned>(p.socd),
+                static_cast<unsigned>(p.dpad), config.lockMenu ? 1u : 0u);
 }
 
-void initUsb() {
-  tinyusb_enable_interface(USB_INTERFACE_HID, TUD_HID_DESC_LEN, loadHidInterface);
-  // Número de série = MAC, como o ESPUSB do núcleo: dá para ligar dois
-  // controles no mesmo PC sem o Windows confundir os dois.
-  static char serial[13];
-  uint8_t mac[6];
-  esp_efuse_mac_get_default(mac);
-  snprintf(serial, sizeof(serial), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2],
-           mac[3], mac[4], mac[5]);
-  tinyusb_device_config_t cfg = {};
-  cfg.vid = USB_VID;  // da variante da placa (0x303A, Espressif)
-  cfg.pid = USB_PID;
-  cfg.product_name = "Leverless ESP32-S3";
-  cfg.manufacturer_name = "DIY";
-  cfg.serial_number = serial;
-  cfg.fw_version = 0x0100;
-  cfg.usb_version = 0x0200;
-  cfg.usb_class = TUSB_CLASS_MISC;
-  cfg.usb_subclass = MISC_SUBCLASS_COMMON;
-  cfg.usb_protocol = MISC_PROTOCOL_IAD;
-  cfg.usb_attributes = TUSB_DESC_CONFIG_ATT_SELF_POWERED;
-  cfg.usb_power_ma = 500;
-  cfg.webusb_enabled = false;
-  cfg.webusb_url = "";
-  ESP_ERROR_CHECK(tinyusb_init(&cfg));
+// Chamado quando a configuração muda com o controle ligado.
+void configChanged() {
+  socd.setMode(config.profile().socd);
+  usbPublishConfig(config);
 }
 
-bool sendReport(const GamepadReport& r) {
-  if (!tud_hid_ready()) return false;  // não montado ou envio anterior pendente
-  hid_gamepad_report_t hid = {};
-  hid.x = r.x;
-  hid.y = r.y;
-  hid.z = r.z;
-  hid.rz = r.rz;
-  hid.rx = r.rx;
-  hid.ry = r.ry;
-  hid.hat = r.hat;
-  hid.buttons = r.buttons;
-  return tud_hid_report(0, &hid, sizeof(hid));
+// ------------------------------------------------------ medir latência ----
+// Com -D MEDIR_LATENCIA: pulso no pino kLatencyPin a cada relatório com
+// mudança (para osciloscópio ou LED + câmera) e estatística do loop no log.
+#ifdef MEDIR_LATENCIA
+uint32_t gLoops = 0, gMaxGapUs = 0, gLastLoopUs = 0, gLastLogUs = 0;
+void latencyBegin() {
+  pinMode(pins::kLatencyPin, OUTPUT);
+  digitalWrite(pins::kLatencyPin, LOW);
 }
+void latencyLoop(uint32_t now, bool sent) {
+  if (sent) {
+    REG_WRITE(GPIO_OUT1_W1TS_REG, 1u << (pins::kLatencyPin - 32));
+    esp_rom_delay_us(100);
+    REG_WRITE(GPIO_OUT1_W1TC_REG, 1u << (pins::kLatencyPin - 32));
+  }
+  if (gLastLoopUs && now - gLastLoopUs > gMaxGapUs) gMaxGapUs = now - gLastLoopUs;
+  gLastLoopUs = now;
+  ++gLoops;
+  if (now - gLastLogUs >= 5000000) {
+    Serial.printf("latencia: %lu voltas/s, maior intervalo %lu us\n",
+                  static_cast<unsigned long>(gLoops / 5), static_cast<unsigned long>(gMaxGapUs));
+    gLoops = gMaxGapUs = 0;
+    gLastLogUs = now;
+  }
+}
+static_assert(pins::kLatencyPin >= 32, "o pulso usa os registradores GPIO_OUT1 (pinos 32+)");
+#else
+void latencyBegin() {}
+void latencyLoop(uint32_t, bool) {}
+#endif
 
 }  // namespace
-
-// Callbacks obrigatórios da classe HID da TinyUSB.
-uint8_t const* tud_hid_descriptor_report_cb(uint8_t) { return kHidReportDesc; }
-
-uint16_t tud_hid_get_report_cb(uint8_t, uint8_t, hid_report_type_t, uint8_t*, uint16_t) {
-  return 0;  // sem GET_REPORT: o host lê pelo endpoint IN
-}
-
-void tud_hid_set_report_cb(uint8_t, uint8_t, hid_report_type_t, uint8_t const*, uint16_t) {}
 
 void setup() {
   Serial.begin(115200);  // log pela porta "UART"
@@ -213,25 +200,58 @@ void setup() {
   esp_rom_delay_us(5000);  // pull-ups estabilizarem antes de ler os combos de boot
 
   loadConfig();
-  if (applyBootCombo(readRaw(), config)) saveConfig();
-  socd.setMode(config.socd);
-  Serial.printf("leverless: socd=%u dpad=%u\n", static_cast<unsigned>(config.socd),
-                static_cast<unsigned>(config.dpad));
+  if (applyBootCombo(readRaw(), config)) {
+    saveConfig();
+    logConfig("combo de boot salvo");
+  } else {
+    logConfig("boot");
+  }
+  socd.setMode(config.profile().socd);
+  usbPublishConfig(config);
 
-  initUsb();
+  ledsBegin();
+  if (oledBegin()) Serial.println("leverless: display OLED encontrado");
+  latencyBegin();
+
+  usbBegin(config.mode);
 }
 
 void loop() {
   const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
-  const uint32_t stable = debouncer.update(readRaw(), now);
-  const GamepadReport report = buildReport(socd.apply(stable), config.dpad);
+  const uint32_t physical = debouncer.update(readRaw(), now);
 
-  // Só envia quando algo muda; se o envio falhar (USB ainda não pronto ou
-  // ocupado), tenta de novo na próxima volta.
-  if (!hasSent || report != lastSent) {
-    if (sendReport(report)) {
-      lastSent = report;
-      hasSent = true;
+  Action action;
+  const uint32_t passed = hotkeys.process(physical, action);
+  if (action != Action::None && applyAction(action, config)) {
+    hotkeys.markChanged();
+    configChanged();
+  }
+  // Salva só quando a camada de atalhos fecha: a escrita na flash leva alguns
+  // milissegundos e nessa hora o jogador está soltando os botões.
+  if (hotkeys.takeSaveRequest()) {
+    saveConfig();
+    logConfig("atalho salvo");
+  }
+
+  // Configuração vinda da página web (WebHID).
+  Config fromWeb;
+  bool reboot = false;
+  if (usbTakeConfig(fromWeb, reboot)) {
+    config = fromWeb;
+    saveConfig();
+    configChanged();
+    logConfig("configuração web salva");
+    if (reboot) {
+      Serial.flush();
+      esp_restart();  // modo USB novo só vale depois de enumerar de novo
     }
   }
+
+  const Profile& p = config.profile();
+  const uint32_t logical = applyLock(applyRemap(passed, p), config);
+  const bool sent = usbSend(socd.apply(logical), p.dpad);
+
+  ledsUpdate(config, physical, hotkeys.layerActive());
+  oledUpdate(config, physical);
+  latencyLoop(now, sent);
 }

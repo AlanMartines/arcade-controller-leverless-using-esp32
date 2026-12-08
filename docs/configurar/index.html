@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>Leverless ESP32-S3 — configurar o controle</title>
+  <meta name="description" content="Configure modo USB, SOCD, perfis, remapeamento e trava do controle leverless pelo navegador (WebHID).">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../gravar/estilo.css">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="pagina">
+    <header>
+      <h1>Configurar o controle</h1>
+      <p class="sub">Leverless ESP32-S3 · pelo navegador, sem instalar nada · <a href="../gravar/">gravar firmware</a> · <a href="../visualizador/">modelo 3D</a> · <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">repositório</a></p>
+    </header>
+
+    <section class="cartao" aria-labelledby="t-conectar">
+      <h2 id="t-conectar">1. Conectar</h2>
+      <p>Use o <strong>Chrome</strong> ou o <strong>Edge</strong> no computador e ligue o controle pela porta <strong>USB</strong> (a nativa) no <strong>modo HID</strong>. Se ele estiver em XInput ou Switch, desconecte, segure <strong>B3</strong> e conecte de novo.</p>
+      <p id="sem-webhid" class="aviso" hidden>Este navegador não tem WebHID. Abra esta página no Chrome ou no Edge do computador.</p>
+      <p><button id="conectar" type="button" class="botao">Conectar ao controle</button> <span id="estado" class="estado" role="status">Desconectado</span></p>
+    </section>
+
+    <form id="config" class="cartao" hidden>
+      <h2>2. Ajustar</h2>
+      <div class="grade">
+        <label>Modo USB
+          <select id="modo">
+            <option value="0">HID / DirectInput (PC, configurável)</option>
+            <option value="1">XInput (Xbox 360 no PC)</option>
+            <option value="2">Nintendo Switch</option>
+          </select>
+        </label>
+        <label>Perfil ativo
+          <select id="ativo"></select>
+        </label>
+        <label class="marcar"><input id="trava" type="checkbox"> Travar Select, Start e Home (evita pausa acidental)</label>
+      </div>
+
+      <h3>Perfil <select id="editar" aria-label="Perfil em edição"></select></h3>
+      <div class="grade">
+        <label>SOCD (direções opostas)
+          <select id="socd">
+            <option value="1">Neutro — padrão, legal em torneio</option>
+            <option value="0">Cima prioritário (Hit Box clássico)</option>
+            <option value="2">Última direção vence</option>
+            <option value="3">Primeira direção vence</option>
+            <option value="4">Bypass — sem limpeza (ilegal em torneio)</option>
+          </select>
+        </label>
+        <label>Direções saem como
+          <select id="dpad">
+            <option value="0">D-pad</option>
+            <option value="1">Analógico esquerdo</option>
+            <option value="2">Analógico direito</option>
+          </select>
+        </label>
+      </div>
+
+      <details>
+        <summary>Remapeamento de botões</summary>
+        <p class="nota">Cada botão físico envia um único botão do jogo, como exigem as regras da EVO e do Combo Breaker. Dá para trocar botões de lugar ou desligar algum.</p>
+        <table class="remap">
+          <thead><tr><th>Botão físico</th><th>Envia</th></tr></thead>
+          <tbody id="remap"></tbody>
+        </table>
+        <p><button id="identidade" type="button" class="botao secundario">Voltar ao mapeamento original</button></p>
+      </details>
+
+      <p class="acoes">
+        <button id="salvar" type="submit" class="botao">Salvar no controle</button>
+        <button id="exportar" type="button" class="botao secundario">Exportar backup</button>
+        <label class="botao secundario arquivo">Importar backup<input id="importar" type="file" accept="application/json,.json"></label>
+        <button id="fabrica" type="button" class="botao perigo">Padrão de fábrica</button>
+      </p>
+      <p id="mensagem" class="estado" role="status"></p>
+    </form>
+
+    <section class="cartao" aria-labelledby="t-teste">
+      <h2 id="t-teste">Testar os botões</h2>
+      <p>Aperte um botão do controle para ativar o teste (funciona em qualquer modo, pela API Gamepad do navegador).</p>
+      <p id="teste" class="teste">Nenhum controle detectado.</p>
+    </section>
+
+    <section class="cartao">
+      <h2>Atalhos sem computador</h2>
+      <p>Com o controle ligado, segure <strong>Select + Start</strong> e aperte: ← Neutro, ↑ Cima prioritário, → Última vence, ↓ Primeira vence, B1–B4 perfil 1–4, R1 troca D-pad/analógicos, Home liga/desliga a trava. Lista completa no <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32#atalhos">README</a>.</p>
+    </section>
+  </main>
+</body>
+</html>

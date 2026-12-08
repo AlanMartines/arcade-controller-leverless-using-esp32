@@ -6,7 +6,7 @@ PlatformIO, para as versões nunca divergirem:
 
     python3 firmware/arduino/gerar_sketch.py
 
-Fonte da verdade: firmware/src/main.cpp, firmware/include/pins.h e
+Fonte da verdade: firmware/src/*, firmware/include/pins.h e
 firmware/lib/core/src/*. Não edite os arquivos gerados à mão.
 """
 import pathlib
@@ -30,10 +30,11 @@ CABECALHO = """\
 // Depois de gravar, ligue o PC na entrada USB-C marcada "USB": é por ela que
 // o controle aparece. O log sai pela "UART" a 115200.
 //
-// Pinos, combos de boot e modos SOCD: ver docs/pinout.md e README.md.
+// Pinos, combos de boot, atalhos e modos SOCD: ver docs/pinout.md e README.md.
 
 #include <Arduino.h>
 
+#include "device/usbd_pvt.h"
 #include "esp32-hal-tinyusb.h"
 
 // Protótipos explícitos: sem eles o pré-processador do .ino insere os de
@@ -45,16 +46,21 @@ uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_t
                                uint8_t* buffer, uint16_t reqlen);
 void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type,
                            uint8_t const* buffer, uint16_t bufsize);
+extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_count);
 
 """
 
 
 SKETCH_UNICO = FW / "arduino" / "leverless_unico"
-LOCAIS = {"buttons.h", "socd.h", "debounce.h", "report.h", "config.h", "pins.h"}
-ORDEM = ["lib/core/src/buttons.h", "lib/core/src/socd.h", "lib/core/src/debounce.h",
-         "lib/core/src/report.h", "lib/core/src/config.h", "include/pins.h",
+ORDEM = ["lib/core/src/version.h", "lib/core/src/buttons.h", "lib/core/src/socd.h",
+         "lib/core/src/debounce.h", "lib/core/src/report.h", "lib/core/src/config.h",
+         "lib/core/src/hotkeys.h", "lib/core/src/consoles.h", "include/pins.h",
+         "src/usb_saida.h", "src/leds.h", "src/oled.h",
          "lib/core/src/socd.cpp", "lib/core/src/debounce.cpp",
-         "lib/core/src/report.cpp", "lib/core/src/config.cpp"]
+         "lib/core/src/report.cpp", "lib/core/src/config.cpp",
+         "lib/core/src/hotkeys.cpp", "lib/core/src/consoles.cpp",
+         "src/usb_saida.cpp", "src/leds.cpp", "src/oled.cpp"]
+LOCAIS = {pathlib.Path(r).name for r in ORDEM}
 
 
 def sem_includes_locais(texto: str) -> str:
@@ -93,6 +99,9 @@ def main():
     for f in sorted((FW / "lib" / "core" / "src").glob("*.[ch]*")):
         shutil.copy(f, SKETCH / f.name)
     shutil.copy(FW / "include" / "pins.h", SKETCH / "pins.h")
+    for f in sorted((FW / "src").glob("*.[ch]*")):
+        if f.name != "main.cpp":
+            shutil.copy(f, SKETCH / f.name)
     corpo = (FW / "src" / "main.cpp").read_text()
     (SKETCH / "leverless.ino").write_text(CABECALHO + corpo)
     print("sketch gerado em", SKETCH.relative_to(FW.parent))

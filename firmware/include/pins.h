@@ -22,4 +22,23 @@ constexpr PinMap kMap[] = {
 
 constexpr size_t kCount = sizeof(kMap) / sizeof(kMap[0]);
 
+// --- Extras opcionais (GPIOs livres da placa de expansão) -----------------
+// Use -1 para desligar um recurso.
+
+// LED RGB (WS2812) da própria DevKit: mostra o modo. YD-ESP32-S3: GPIO48.
+constexpr int kStatusLed = 48;
+
+// Fita de LEDs WS2812 por botão (um LED embaixo de cada botão, na ordem de
+// kMap acima): acende o botão apertado.
+constexpr int kLedStrip = 21;
+
+// Display OLED SSD1306 128x64 I2C (endereço 0x3C). Detectado no boot: sem
+// display ligado, nada acontece.
+constexpr int kOledSda = 41;
+constexpr int kOledScl = 42;
+
+// Pulso de medição de latência (só com -D MEDIR_LATENCIA): fica em nível alto
+// por ~100 us quando um relatório com mudança é entregue à USB.
+constexpr int kLatencyPin = 47;
+
 }  // namespace pins

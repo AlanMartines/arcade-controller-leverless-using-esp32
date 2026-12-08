@@ -1,0 +1,91 @@
+#include "hotkeys.h"
+
+#include "buttons.h"
+
+namespace {
+
+struct Binding {
+  uint32_t button;
+  Action action;
+};
+
+constexpr Binding kBindings[] = {
+    {btn::LEFT, Action::SocdNeutral}, {btn::UP, Action::SocdUp},
+    {btn::RIGHT, Action::SocdLast},   {btn::DOWN, Action::SocdFirst},
+    {btn::B1, Action::Profile1},      {btn::B2, Action::Profile2},
+    {btn::B3, Action::Profile3},      {btn::B4, Action::Profile4},
+    {btn::R1, Action::CycleDpad},     {btn::A1, Action::ToggleLock},
+};
+
+}  // namespace
+
+uint32_t Hotkeys::process(uint32_t held, Action& action) {
+  action = Action::None;
+  const bool layer = (held & btn::S1) && (held & btn::S2);
+
+  if (layer) {
+    const uint32_t pressed = held & ~prev_;
+    for (const auto& b : kBindings) {
+      if (pressed & b.button) {
+        action = b.action;
+        break;  // um atalho por varredura
+      }
+    }
+    suppressed_ = held;  // tudo o que está segurado fica fora do jogo
+    layer_ = true;
+    prev_ = held;
+    return 0;
+  }
+
+  if (layer_) {  // acabou de sair da camada
+    layer_ = false;
+    if (changed_) {
+      saveRequest_ = true;
+      changed_ = false;
+    }
+  }
+  suppressed_ &= held;  // botão solto volta a valer
+  prev_ = held;
+  return held & ~suppressed_;
+}
+
+bool Hotkeys::takeSaveRequest() {
+  const bool r = saveRequest_;
+  saveRequest_ = false;
+  return r;
+}
+
+bool applyAction(Action a, Config& cfg) {
+  const Config before = cfg;
+  Profile& p = cfg.profile();
+  switch (a) {
+    case Action::None:
+      break;
+    case Action::SocdNeutral:
+      p.socd = SocdMode::Neutral;
+      break;
+    case Action::SocdUp:
+      p.socd = SocdMode::UpPriority;
+      break;
+    case Action::SocdLast:
+      p.socd = SocdMode::LastWin;
+      break;
+    case Action::SocdFirst:
+      p.socd = SocdMode::FirstWin;
+      break;
+    case Action::Profile1:
+    case Action::Profile2:
+    case Action::Profile3:
+    case Action::Profile4:
+      cfg.active = static_cast<uint8_t>(static_cast<uint8_t>(a) -
+                                        static_cast<uint8_t>(Action::Profile1));
+      break;
+    case Action::CycleDpad:
+      p.dpad = static_cast<DpadMode>((static_cast<uint8_t>(p.dpad) + 1) % 3);
+      break;
+    case Action::ToggleLock:
+      cfg.lockMenu = !cfg.lockMenu;
+      break;
+  }
+  return cfg != before;
+}

@@ -1,0 +1,15 @@
+// Display OLED SSD1306 128x64 (I2C, 0x3C) opcional: mostra modo, SOCD,
+// perfil, trava e os botões apertados. Roda numa tarefa de baixa prioridade
+// no núcleo 0, longe do loop de leitura (núcleo 1): a transferência I2C de
+// um quadro (~25 ms) nunca atrasa o controle.
+#pragma once
+
+#include <stdint.h>
+
+#include "config.h"
+
+// Procura o display; sem display, os outros oled* não fazem nada.
+bool oledBegin();
+
+// Copia o estado para a tarefa do display (barato: só copia e marca).
+void oledUpdate(const Config& cfg, uint32_t physical);
