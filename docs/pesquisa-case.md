@@ -354,3 +354,37 @@ A segunda imagem enviada (placa com display, 28,5 × 59,6 mm) parece ser uma Wav
 ## 22. Acabamento (referências)
 
 Snack Box Micro: 254 × 127 × 12,7 mm ([hlplanet](https://www.hlplanet.com/snack-box-micro-controller/)). Hit Box Cross|Up: ≈ 427 × 218 × 61 mm ([The Arcade Stick](https://thearcadestick.com/cross-up/)). Num tampo impresso de cabeça para baixo, o **chanfro de 45°** imprime sem suporte e o filete não ([Prusa](https://help.prusa3d.com/en/article/modeling-with-3d-printing-in-mind_164135/)). O case usa chanfro de 2 mm no tampo e de 1,2 mm na base. Ideias para depois: acrílico de 3 mm com arte por cima e tampo inclinado de 6–8° (sugestões da pesquisa, sem fonte).
+
+---
+
+# Parte 5 — Melhorias P3 do case (dezembro de 2026)
+
+Implementação dos itens P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) no gerador ([gerar_case.py](../case/gerar_case.py)). Uso das variantes e resultados: [case-variantes.md](case-variantes.md). **Nada disso foi impresso nem montado.**
+
+## 23. Origem de cada valor novo
+
+| Parâmetro | Valor | Origem |
+|---|---|---|
+| `NERVURA_ESP`, `NERVURA_ALT` | 2 × 6 mm | Pedido do P3; **escolha de projeto** (sem fonte) |
+| `NERVURA_PASSO` | 50–60 mm (no layout padrão o gerador escolheu 51,5 e 52,5) | Pedido do P3; **escolha de projeto** |
+| `NERVURA_FOLGA_BOTAO` | 0,5 mm além do envelope do botão | Padrão do projeto (folga 0,3–0,5) |
+| Envelope do botão sob o tampo | maior entre rebaixo (30/37), aba (27,5/34,5) e corpo (23,6/29,8) | Medidas da seção 14 (`envelope()`) |
+| `ESPESSURA_TRAVA_FAIXA` | 2,0–3,0 mm | Faixa comum Sanwa/Seimitsu (seções 10 e 16) |
+| `LASTRO_ESP_MAX` | 3 mm | Pedido do P3 (chapa de 2–3 mm) |
+| `LASTRO_CAVIDADE`, `LASTRO_FOLGA` | 90 × 70 mm; 0,5 mm | **Escolha de projeto**; folga do padrão |
+| `PE_DIAM`, `PE_PROF` | 12 × 1 mm | Já existiam (rebaixo do pé de borracha) |
+| `PE_SAPATA_DIAM`, `PE_SAPATA_ALT` | 16 × 3 mm | **Escolha de projeto** |
+| `ACRILICO_ESP`, `FOLGA_ACRILICO` | 2 mm; 0,2 mm no diâmetro | Pedido do P3 |
+| `IMA_DIAM`, `IMA_ALT`, `IMA_QTD` | 10 × 3 mm, 8 ímãs | Pedido do P3 (como na Slimbox, **não verificado**) |
+| `IMA_CONTRAPARTE_ESP` | 1 mm | **Escolha de projeto**: espessura do disco de aço colado sob o acrílico |
+| `ACRILICO_PONTE_MIN` | 0,8 mm | **Escolha de projeto** |
+| `PAINEL_USB_PARAFUSOS` | 2 × M3 a 18 mm | Extensão de painel SparkFun (seção 21, SECUNDÁRIO) |
+| Abertura do conector de painel | 10,8 × 9 mm | 18 − 3,2 (furo) − 2 × 2 (parede) por 9 (altura da abertura atual). **Conferir no conector** |
+| `ABRACADEIRA_LARG`, `ABRACADEIRA_ESP` | túnel para abraçadeira de até 4 × 1,5 mm | **Escolha de projeto** |
+| `DOVETAIL_*` | pescoço 8, cabeça 12, comprimento 6 mm | **Escolha de projeto** |
+| `FOLGA_DOVETAIL` | 0,2 mm por lado | Comunidade: 0,15–0,25 por lado (seção 5) |
+| `PASSO_VARIANTE` | 31 mm | Pedido do P3 (30–31 mm) |
+
+## 24. Correção sobre o "piso de 1,5 mm"
+
+O P3 diz que o tampo tem 4 − 2,5 = 1,5 mm de piso nos rebaixos. No gerador, o rebaixo é que tem 1,5 mm de profundidade; a chapa que sobra na zona da trava tem **2,5 mm** (`ESPESSURA_TRAVA`), dentro da faixa de 2,0–3,0 mm. O ponto fraco real é outro: os rebaixos de botões vizinhos (Ø30 a 29 mm de distância) se juntam, e a região dos botões fica toda com 2,5 mm. As nervuras reforçam o tampo em volta dessa região. Elas não entram no envelope dos botões, então não foi preciso reduzir o rebaixo, e a chapa na trava continua com 2,5 mm.

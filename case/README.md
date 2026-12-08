@@ -14,8 +14,9 @@ Cores só de exemplo: direcionais brancos, ataque vermelhos, auxiliares amarelos
 
 | Peça | Arquivos | Medidas | Como imprimir |
 |------|----------|---------|---------------|
-| Tampo | [tampo.stl](saida/tampo.stl), `.3mf`, `.step` | 248 × 200 × 9 mm | Face de cima **virada para a mesa** (nervuras para cima), sem suporte |
-| Base | [base.stl](saida/base.stl), `.3mf`, `.step` | 248 × 200 × 52,4 mm | Fundo na mesa, sem suporte (a abertura USB é uma ponte de 27 mm) |
+| Tampo | [tampo.stl](saida/tampo.stl), `.3mf`, `.step` | 248 × 200 × 10 mm | Face de cima **virada para a mesa** (nervuras para cima), sem suporte, brim de 5–8 mm |
+| Base | [base.stl](saida/base.stl), `.3mf`, `.step` | 248 × 200 × 52,4 mm | Fundo na mesa, sem suporte, brim de 5–8 mm (a abertura USB é uma ponte de 27 mm) |
+| Pés (4) | [pes_tpu.stl](saida/pes_tpu.stl), `.3mf` | Ø16 × 3,7 mm cada | **TPU 95A**, sapata na mesa |
 | Peça de teste | [teste_encaixe.stl](saida/teste_encaixe.stl), `.3mf`, `.step` | 112 × 94 × 12 mm | Face lisa na mesa. **Imprima esta primeiro** |
 | Montagem (só para ver) | [montagem_visualizacao.stl](saida/montagem_visualizacao.stl), [montagem_web.glb](saida/montagem_web.glb) (colorido, para a web), `montagem.glb`, `montagem.step` | — | Não imprimir: botões e eletrônica simplificados |
 
@@ -36,9 +37,14 @@ No GitHub, clique num `.stl` para girar o modelo no navegador.
 3. Encaixe a DevKit na placa de expansão (par interno de barramentos, USB-C para o lado dos bornes `GND/5V`) e parafuse a placa nos 4 suportes com M2 × 6 auto-atarraxante, com as portas USB-C viradas para a abertura.
 4. Ligue os fios dos botões (terminal fêmea para aba de 2,8 × 0,5 mm do lado do botão, por exemplo o TE 170048-2; fio solto apertado no borne do GPIO; GND em cadeia até um borne `GND`). Ver [../docs/wiring.md](../docs/wiring.md).
 5. Encaixe a aba do tampo por dentro das paredes e feche com 7 parafusos M3 × 8 de cabeça abaulada.
-6. Cole 4 pés de borracha de 10–12 mm nos rebaixos do fundo.
+6. Encaixe os 4 pés de TPU nos rebaixos do fundo, com cola se ficarem folgados. Pés de borracha de 10–12 mm também servem.
+7. Opcional: cole com fita dupla-face uma chapa de aço de até 89 × 69 × 3 mm (ou moedas) na moldura de lastro do fundo.
 
-Material recomendado: **PETG** (suporta 68–76 °C; o PLA amolece a ~59 °C). Use 4 a 5 perímetros e 25 % ou mais de preenchimento no tampo.
+Material recomendado: **PETG** (suporta 68–76 °C; o PLA amolece a ~59 °C). Use 4 a 5 perímetros e 25 % ou mais de preenchimento no tampo, e brim de 5–8 mm nas peças grandes contra empenamento.
+
+## Variantes
+
+Tampo de acrílico com ímãs (gabarito DXF/SVG), conector USB-C de painel com alívio de tensão, case em duas metades com cauda de andorinha (mesas a partir de 203 mm) e espaçamento de 31 mm. Ative por flag: ver [../docs/case-variantes.md](../docs/case-variantes.md).
 
 ## Medidas usadas e de onde vieram
 
@@ -67,8 +73,10 @@ O gerador para com erro se alguma falhar. O resultado fica em [saida/relatorio.j
 - menor folga entre as abas de dois botões vizinhos: **1,16 mm** (B3 e B2), já com a maior aba de cada tamanho;
 - cada peça cabe na mesa de 256 × 256 mm;
 - nenhuma interferência entre botões, base, tampo, placa de expansão, DevKit e a faixa de 15 mm para os fios dos bornes (0 mm³);
-- 20 mm entre a ponta dos terminais do botão mais fundo e o fundo; 22,8 mm entre a eletrônica e as nervuras do tampo; portas USB-C a 15,8 mm da face externa da parede;
-- malhas STL estanques (conferidas com o trimesh).
+- tampo sem material no envelope dos botões (travas e corpo) e base sem material no espaço dos fios sob os botões;
+- chapa na trava de 2,5 mm (faixa 2,0–3,0) e nervuras de 2 × 6 mm com passo entre 50 e 60 mm;
+- 20 mm entre a ponta dos terminais do botão mais fundo e o fundo; 21,8 mm entre a eletrônica e as nervuras do tampo; portas USB-C a 15,8 mm da face externa da parede;
+- todos os STL e 3MF são malhas estanques (conferidas com o trimesh a cada geração).
 
 **Nada disso substitui o teste físico.** O modelo ainda não foi impresso nem montado.
 
@@ -80,7 +88,7 @@ O gerador para com erro se alguma falhar. O resultado fica em [saida/relatorio.j
    - as travas abriram sem raspar no rebaixo? Senão, aumente `REBAIXO_DIAM`;
    - o inserto M3 entrou bem no ressalto?
 2. Meça com paquímetro e ajuste no gerador: posição dos furos da placa de expansão (`ADAPT_FURO`), altura do barramento fêmea (`ALTURA_BARRAMENTO`) e a altura da porta USB-C (`ALTURA_CENTRO_USB`). Confira se o seu cabo USB-C alcança a porta, que fica a ~16 mm da face externa. Se não alcançar, use uma extensão USB-C de painel.
-3. Se a sua mesa não tiver 256 mm, ajuste `MESA`. O gerador avisa se a peça não couber (a divisão do tampo ainda não está implementada).
+3. Se a sua mesa não tiver 256 mm, ajuste `MESA`. O gerador avisa se a peça não couber; nesse caso, use `--duas-metades`.
 
 ## Como gerar de novo
 

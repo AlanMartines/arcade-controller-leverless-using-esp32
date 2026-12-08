@@ -1,0 +1,75 @@
+# Case: melhorias P3 e variantes
+
+Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) implementadas no gerador [case/gerar_case.py](../case/gerar_case.py). A origem de cada valor está na Parte 5 de [pesquisa-case.md](pesquisa-case.md). Todos os números abaixo saem do gerador e das verificações automáticas. **Nada foi impresso nem montado. Nenhum item foi validado fisicamente.**
+
+## O que entrou no case padrão
+
+| Item | Como ficou |
+|---|---|
+| Nervuras sob o tampo | Grade de nervuras de 2 × 6 mm: 4 linhas em y com passo de 51,5 mm e 5 linhas em x com passo de 52,5 mm, cerca de 1,29 m de nervura no total. O gerador escolhe o passo, dentro da faixa `NERVURA_PASSO` (50–60 mm), que deixa as nervuras mais compridas. Cada nervura para a 0,5 mm do envelope do botão, que é o maior entre o rebaixo, a aba (limite das travas abertas) e o corpo. Também desvia dos ressaltos. Trechos com menos de 10 mm são descartados |
+| Rebaixo | Não mudou. A chapa na trava continua com 2,5 mm (o "piso de 1,5 mm" do P3 é a profundidade do rebaixo; ver a seção 24 da pesquisa). Como as nervuras couberam fora do envelope, não foi preciso reduzir o rebaixo |
+| Lastro | Moldura de 2 mm de parede e 3,5 mm de altura sobre o fundo, à direita e na frente, numa área sem botão em cima (não ocupa o espaço dos fios). O fundo de 2,4 mm fica inteiro. Aceita chapa de aço de até 89 × 69 × 3 mm, ou moedas. Prenda com fita dupla-face ou cola |
+| Pés de TPU 95A | Peça separada [pes_tpu.stl](../case/saida/pes_tpu.stl) / `.3mf`: 4 pés com sapata de Ø16 × 3 mm e pino de Ø11,7 × 0,7 mm, que entra no rebaixo de Ø12 × 1 mm dos cantos da base. Os mesmos rebaixos ainda aceitam pé de borracha de 10–12 mm. Imprima com a sapata na mesa. Se o pino ficar folgado, cole com cola de cianoacrilato |
+| 3MF | Agora o gerador grava o 3MF a partir da malha do STL, com vértices compartilhados e sem data dentro do arquivo. O 3MF antigo da peça de teste tinha 24 bordas abertas no texto em relevo |
+
+## Variantes (por flag)
+
+```bash
+cd case
+../.venv-cad/bin/python gerar_case.py                  # case padrão
+../.venv-cad/bin/python gerar_case.py --variantes      # as 4 variantes, uma por vez
+../.venv-cad/bin/python gerar_case.py --duas-metades --acrilico   # dá para combinar
+```
+
+Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/variantes/<nome>/`. Cada uma tem o seu `relatorio.json` e uma prévia em PNG. O gerador para com erro se alguma verificação falhar.
+
+### `--acrilico`: tampo de acrílico preso por ímãs
+
+- Chapa de acrílico de 2 mm por cima do tampo impresso, com 231,4 × 183,4 mm e cantos de R6. Ela fica recuada o bastante para deixar as cabeças dos parafusos de fora, então dá para abrir o case sem tirar o acrílico.
+- Os furos têm a aba do botão + 0,2 mm (27,7 / 34,7 mm). O acrílico passa por cima dos botões montados, e a arte pode ser trocada sem tirar os botões. Os botões continuam presos na chapa impressa de 2,5 mm.
+- A menor ponte de acrílico entre dois furos é de **0,96 mm** (B3–B2). É frágil: corte a laser e manuseie com cuidado. O mínimo aceito é `ACRILICO_PONTE_MIN` = 0,8 mm.
+- 8 ímãs de 10 × 3 mm em alojamentos de Ø10,2 × 4,2 mm no tampo impresso, abertos na face de cima. Cada alojamento tem uma bossa por baixo, que deixa 2 mm de fundo. A profundidade inclui 1 mm para um disco de aço colado sob o acrílico na posição marcada (`IMA_CONTRAPARTE_ESP`, escolha de projeto: ajuste à arruela ou ao disco comprado).
+- O gerador escolhe as posições dos ímãs num anel junto da borda do acrílico (4 cantos e 4 meios de lado). Cada uma desliza até um ponto livre de rebaixo, parafuso e de outro ímã.
+- Gabarito de corte em escala 1:1 e em mm: [gabarito_acrilico.dxf](../case/saida/variantes/acrilico/gabarito_acrilico.dxf) (camada `CORTE`; os ímãs ficam na camada `MARCACAO_IMAS`, que não é para cortar) e [gabarito_acrilico.svg](../case/saida/variantes/acrilico/gabarito_acrilico.svg) (vermelho = corte, azul tracejado = ímã). A origem fica no canto inferior esquerdo do acrílico.
+- Altura total com o acrílico: 58,4 mm (sem os pés).
+
+### `--usb-painel`: conector USB-C de painel
+
+- Substitui a abertura das portas da DevKit por uma abertura de 10,8 × 9 mm na parede esquerda (y = 15 mm, mesma altura da abertura atual), com 2 furos de Ø3,2 mm a 18 mm. As medidas seguem a extensão de painel da SparkFun (2 × M3 a 18 mm). **Confira no conector comprado** e ajuste `PAINEL_USB_PARAFUSOS` e `PAINEL_USB_Y`.
+- Alívio de tensão: coluna no fundo, 14 mm atrás da parede, com um túnel de 4,4 × 1,9 mm para uma abraçadeira. O cabo apoia no topo da coluna, na altura da borda de baixo da abertura, e a abraçadeira prende o cabo na coluna.
+- **Atenção:** entre a face interna da parede e a porta da DevKit sobram só 13,8 mm. O plugue de dentro da extensão precisa ser em L (90°) ou bem curto. Meça antes de comprar.
+
+### `--duas-metades`: case em duas metades com cauda de andorinha
+
+- O tampo é cortado em x = 14,5 mm, entre LEFT e DOWN. É o único lugar em que a linha de corte passa a mais de 2 mm de todos os furos de botão. A base é cortada em x = 74 mm, longe dos ressaltos, dos suportes, dos pés e do lastro. Como as emendas não ficam alinhadas, o case montado fica mais rígido.
+- 3 caudas de andorinha por emenda (pescoço de 8 mm, cabeça de 12 mm, comprimento de 6 mm; escolha de projeto), com 0,2 mm de folga por lado. As do tampo atravessam a chapa inteira, longe dos rebaixos. As da base ficam no fundo.
+- Peças: tampo 58 × 200 e 196 × 200 mm; base 117,5 × 200 e 136,5 × 200 mm. **Mesa mínima: 203 × 203 mm.** Para conferir na sua impressora, ajuste `MESA` e rode de novo: o gerador falha se alguma metade não couber.
+- Verificado: as metades não se sobrepõem, cada uma é um sólido só, e a soma dos volumes bate com a peça inteira menos as folgas (36 mm³ na base, 60 mm³ no tampo). Cole as emendas (por exemplo, com cianoacrilato). Os parafusos do tampo prendem as duas metades: 2 parafusos na da esquerda, 5 na da direita.
+
+### `--espacamento-31`: 31 mm entre centros
+
+- Todo o layout é escalado a partir do LEFT, de 29 para 31 mm entre LEFT e DOWN (`PASSO_VARIANTE`; aceita de 30 a 31). O contorno do case e o layout padrão não mudam.
+- A base também sai de novo, porque as posições dos ressaltos e a cavidade do lastro dependem da posição dos botões.
+- Resultados completos em `case/saida/variantes/espacamento_31/relatorio.json`.
+- Menor folga entre abas: 3,13 mm (era 1,16 mm). Nervuras com passo de 50 mm nas duas direções. Os ressaltos ficaram nos mesmos lugares. A cavidade do lastro cai para 89 × 64,1 mm, porque o B1 desceu.
+
+## Verificações automáticas
+
+Rodam a cada geração, no padrão e em cada variante. Todas passaram:
+
+- interferência zero entre botões, tampo, base, pés, acrílico, eletrônica e a faixa dos fios dos bornes;
+- envelope dos botões (travas e corpo) livre de material do tampo; espaço dos fios sob cada botão livre de material da base;
+- chapa da trava dentro da faixa de 2,0–3,0 mm; passo das nervuras dentro de 50–60 mm;
+- todos os STL e 3MF exportados são malhas fechadas (estanques), com orientação consistente e volume positivo;
+- acrílico: 8 ímãs posicionados, menor ponte ≥ 0,8 mm e borda ≥ 2 mm;
+- duas metades: sem sobreposição, um sólido por peça, cabem na mesa.
+
+## Recomendações de impressão
+
+- **Material: PETG** no tampo, na base e nas metades. PLA não é recomendado, porque amolece a cerca de 59 °C. TPU 95A só nos pés.
+- **Contra empenamento:** use brim de 5–8 mm na base e no tampo, que são peças grandes e planas. Os cantos do case já são arredondados (R6). Também ajudam a mesa limpa, sem ventilação forte nas primeiras camadas, e não tirar a peça da mesa enquanto estiver quente.
+- **Tampo:** com a face de cima na mesa (nervuras para cima), sem suporte. Use 4 a 5 perímetros e 25 % ou mais de preenchimento.
+- **Base:** com o fundo na mesa, sem suporte.
+- **Pés:** com a sapata na mesa e 100 % de preenchimento.
+- **Metades:** imprima uma peça de cada vez. Teste o encaixe das caudas antes de colar.
+- Imprima primeiro a peça de teste ([teste_encaixe.stl](../case/saida/teste_encaixe.stl)). O furo de 24,3 com chapa de 3,0 também serve para conferir a trava em chapa mais grossa.

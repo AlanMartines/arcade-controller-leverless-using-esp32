@@ -3,14 +3,25 @@
 
 Peças geradas (pasta saida/):
   - tampo        : placa com os 17 furos de botão (encaixe japonês 30/24 mm),
-                   rebaixo das travas, nervuras e aba de encaixe na base.
-  - base         : caixa com ressaltos para insertos M3, suportes da PCB
-                   placa de expansão e abertura das portas USB-C da DevKit.
+                   rebaixo das travas, grade de nervuras e aba de encaixe na base.
+  - base         : caixa com ressaltos para insertos M3, suportes da placa de
+                   expansão, abertura das portas USB-C da DevKit, moldura para
+                   lastro e rebaixos dos pés.
+  - pes_tpu      : 4 pés de TPU 95A (peça separada, só STL e 3MF).
   - teste_encaixe: peça pequena para calibrar furo e rebaixo antes do tampo.
   - montagem     : só visualização (botões e eletrônica simplificados).
 
+Variantes opcionais (saem em saida/variantes/<nome>/, ver docs/case-variantes.md):
+  --acrilico       tampo com alojamentos de ímã + gabarito DXF/SVG do acrílico
+  --usb-painel     base com abertura para conector USB-C de painel e alívio
+                   de tensão por abraçadeira, no lugar da abertura atual
+  --duas-metades   base e tampo em duas metades com encaixe cauda de andorinha
+  --espacamento-31 layout com 31 mm entre centros (em vez de 29)
+  --variantes      gera cada uma das variantes acima, uma por vez
+As flags podem ser combinadas (ex.: --duas-metades --acrilico).
+
 Corrija sempre ESTE arquivo, nunca os arquivos exportados.
-Uso:  ../.venv-cad/bin/python gerar_case.py
+Uso:  ../.venv-cad/bin/python gerar_case.py [flags]
 """
 
 from __future__ import annotations
@@ -19,6 +30,7 @@ import itertools
 import json
 import math
 import pathlib
+import subprocess
 import sys
 
 import cadquery as cq
@@ -67,6 +79,7 @@ BOTAO = {t: envelope(t) for t in MODELOS_BOTAO}
 # Faixa de chapa que a trava aceita: Seimitsu 1.2–3.0, Sanwa até 3.9 (OFICIAL).
 # Comunidade (FDM) usa 2.0–3.0. Valor comum às duas marcas: 2.5 mm.
 ESPESSURA_TRAVA = 2.5
+ESPESSURA_TRAVA_FAIXA = (2.0, 3.0)      # faixa comum Sanwa/Seimitsu (verificada)
 
 # Placa de expansão de bornes "MRD076A — ESP32-S3 Terminal Adapter" (comprada
 # pronta, no lugar da PCB própria). Sem desenho do fabricante: contorno e
@@ -107,6 +120,7 @@ ALTURA_COMPONENTES_DEVKIT = 3.5         # módulo, botões BOOT/RST (ESTIMATIVA)
 INSERTO_FURO, INSERTO_COMPR = 4.0, 5.7
 PARAFUSO_FOLGA = 3.0 + 0.2              # padrão do projeto: nominal + 0.2
 CABECA_PARAFUSO = 6.2                   # cabeça M3 abaulada (~5.7) + folga
+REBAIXO_CABECA = 2.0                    # profundidade do rebaixo da cabeça no tampo
 
 # =============================================================================
 # 2. Layout dos botões (mm, y para cima, origem no centro do LEFT)
@@ -146,13 +160,61 @@ FOLGA_FURO_BOTAO = 0.3         # no diâmetro; calibrar com a peça de teste
 REBAIXO_DIAM = {30: 37.0, 24: 30.0}  # ESTIMATIVA: livra as travas abertas (aba máx. + ~2.5)
 FOLGA_ENCAIXE = 0.3            # entre a aba do tampo e a parede (0.3–0.5)
 ABA_TAMPO_LARG, ABA_TAMPO_ALT = 2.0, 3.0
-NERVURA_ESP, NERVURA_ALT = 2.0, 5.0
 RESSALTO_DIAM = 8.0
 SUPORTE_PCB_DIAM, SUPORTE_PCB_ALT = 7.0, 7.0
 FOLGA_USB = 0.3                # face da porta USB até a face interna da parede
 ABERTURA_USB = (13.0, 9.0)     # largura por porta x altura (passa o plugue)
-PE_DIAM, PE_PROF = 12.0, 1.0   # rebaixo para pé de borracha de 10–12 mm
+PE_DIAM, PE_PROF = 12.0, 1.0   # rebaixo para pé de borracha de 10–12 mm ou pé de TPU
 FOLGA_COMPONENTES = 1.0
+
+# --- Melhorias P3 (docs/pesquisa-melhorias.md). Valores marcados "escolha de
+# projeto" não têm fonte: são parâmetros para ajustar, não medidas. ---
+
+# Nervuras sob o tampo: grade de linhas retas, cortadas onde passam perto de
+# um botão. O espaçamento entre linhas é escolhido dentro da faixa abaixo para
+# deixar as nervuras o mais compridas possível (busca determinística).
+NERVURA_ESP, NERVURA_ALT = 2.0, 6.0     # escolha de projeto (P3: 2 mm, ~6 mm)
+NERVURA_PASSO = (50.0, 60.0)            # faixa de espaçamento (escolha de projeto, P3)
+NERVURA_FOLGA_BOTAO = 0.5               # da nervura ao envelope do botão (folga 0.3–0.5)
+NERVURA_COMPR_MIN = 10.0                # trechos menores são descartados (escolha de projeto)
+
+# Lastro: moldura sobre o fundo (o fundo não é rebaixado nem furado), numa
+# área livre sem botão em cima. Cavidade em coordenadas do case (x0, x1, y0, y1).
+LASTRO_CAVIDADE = (100.0, 190.0, -115.0, -45.0)   # escolha de projeto
+LASTRO_ESP_MAX = 3.0                    # chapa de aço de 2–3 mm (P3)
+LASTRO_FOLGA = 0.5                      # por lado e acima da chapa
+
+# Pés de TPU 95A: pino que entra no rebaixo do fundo + sapata.
+PE_FOLGA = 0.3                          # no diâmetro e na altura do pino
+PE_SAPATA_DIAM, PE_SAPATA_ALT = 16.0, 3.0   # escolha de projeto
+PE_RECUO = 15.0                         # do centro do pé às faces externas (cantos)
+
+# Tampo de acrílico (variante): chapa de 2 mm por cima do tampo impresso, com
+# furos que passam a aba dos botões (troca a arte sem tirar os botões), presa
+# por 8 ímãs de 10 x 3 mm em alojamentos no tampo impresso.
+ACRILICO_ESP = 2.0
+FOLGA_ACRILICO = 0.2                    # no diâmetro dos furos e dos alojamentos
+IMA_DIAM, IMA_ALT, IMA_QTD = 10.0, 3.0, 8
+IMA_CONTRAPARTE_ESP = 1.0               # disco de aço colado sob o acrílico (escolha de projeto)
+ACRILICO_PONTE_MIN = 0.8                # menor ponte de acrílico aceita entre furos (escolha de projeto)
+
+# Conector USB-C de painel (variante): extensão com 2 parafusos M3 a 18 mm
+# (SparkFun, SECUNDÁRIO). Abertura entre os parafusos, com parede de 2 mm
+# até cada furo; altura igual à da abertura atual. Conferir no conector comprado.
+PAINEL_USB_PARAFUSOS = 18.0
+PAINEL_USB_Y = 15.0                     # posição na parede esquerda (escolha de projeto)
+ABRACADEIRA_LARG, ABRACADEIRA_ESP = 4.0, 1.5    # túnel p/ abraçadeira (escolha de projeto)
+ALIVIO_DIST = 14.0                      # parede interna -> centro do alívio (escolha de projeto)
+ALIVIO_COMPR = 10.0                     # comprimento do túnel (escolha de projeto)
+
+# Case em duas metades (variante), com encaixe cauda de andorinha.
+DOVETAIL_PESCOCO, DOVETAIL_CABECA, DOVETAIL_COMPR = 8.0, 12.0, 6.0  # escolha de projeto
+DOVETAIL_QTD = 3
+FOLGA_DOVETAIL = 0.2                    # por lado (comunidade: 0.15–0.25 por lado)
+
+# Espaçamento alternativo (variante): 30–31 mm entre centros.
+PASSO_PADRAO = 29.0                     # LEFT–DOWN no layout padrão
+PASSO_VARIANTE = 31.0
 
 # Contorno externo (y para cima)
 X0, X1 = -37.5, 210.5
@@ -219,12 +281,252 @@ def posicoes_ressaltos():
 
 RESSALTOS = posicoes_ressaltos()
 
+
+def aplicar_espacamento(passo: float):
+    """Variante: escala o layout a partir do LEFT para `passo` mm entre
+    LEFT e DOWN (29 no padrão). O contorno do case não muda."""
+    global BOTOES, RESSALTOS
+    f = passo / PASSO_PADRAO
+    BOTOES = {n: (x * f, y * f, t) for n, (x, y, t) in BOTOES.items()}
+    RESSALTOS = posicoes_ressaltos()
+
+
+def cilindro_x(x0, x1, y, z, d):
+    """Cilindro deitado, ao longo de x."""
+    return cq.Workplane("YZ").circle(d / 2).extrude(x1 - x0).translate((x0, y, z))
+
+
+def envelope_raio(t: int) -> float:
+    """Raio do que o botão ocupa logo abaixo do tampo: rebaixo, travas
+    (no máximo a aba) e corpo — o maior dos três."""
+    return max(REBAIXO_DIAM[t], BOTAO[t]["aba"], BOTAO[t]["corpo"]) / 2
+
+
+# ---- nervuras ----------------------------------------------------------------
+
+def obstaculos_nervura():
+    obs = [(bx, by, envelope_raio(t) + NERVURA_FOLGA_BOTAO) for bx, by, t in BOTOES.values()]
+    obs += [(x, y, RESSALTO_DIAM / 2 + FOLGA_ENCAIXE + NERVURA_FOLGA_BOTAO) for x, y in RESSALTOS]
+    return obs
+
+
+def trechos_livres(c, a, b, obs, vertical):
+    """Trechos de uma nervura de largura NERVURA_ESP sobre a linha y = c
+    (ou x = c, se vertical), de a até b, que não entram em nenhum círculo."""
+    bloq = []
+    for ox, oy, r in obs:
+        u, v = (oy, ox) if vertical else (ox, oy)
+        d = max(0.0, abs(c - v) - NERVURA_ESP / 2)
+        if d < r:
+            h = math.sqrt(r * r - d * d)
+            bloq.append((u - h, u + h))
+    trechos, cur = [], a
+    for u0, u1 in sorted(bloq):
+        if u0 > cur:
+            trechos.append((cur, min(u0, b)))
+        cur = max(cur, u1)
+    if cur < b:
+        trechos.append((cur, b))
+    return [(u0, u1) for u0, u1 in trechos if u1 - u0 >= NERVURA_COMPR_MIN]
+
+
+def linhas_nervura() -> dict:
+    """Escolhe passo (na faixa NERVURA_PASSO, de 0.5 em 0.5) e deslocamento
+    da grade que dão o maior comprimento total de nervura, em cada direção.
+    A distância da aba do tampo à primeira/última linha também fica <= passo."""
+    m = FOLGA_ENCAIXE + ABA_TAMPO_LARG
+    obs = obstaculos_nervura()
+    res = {}
+    for vertical in (False, True):
+        lo, hi = (XI0 + m, XI1 - m) if vertical else (YI0 + m, YI1 - m)
+        a, b = (YI0 + m, YI1 - m) if vertical else (XI0 + m, XI1 - m)
+        melhor = None
+        for i in range(int(round((NERVURA_PASSO[1] - NERVURA_PASSO[0]) * 2)) + 1):
+            passo = NERVURA_PASSO[0] + 0.5 * i
+            for k in range(int(passo * 2) + 1):
+                off = lo + 0.5 * k
+                if off - lo < NERVURA_COMPR_MIN:
+                    continue
+                linhas = []
+                c = off
+                while c < hi - NERVURA_COMPR_MIN:
+                    linhas.append(c)
+                    c += passo
+                if not linhas or hi - linhas[-1] > passo:
+                    continue
+                trechos = [(c, trechos_livres(c, a, b, obs, vertical)) for c in linhas]
+                total = sum(u1 - u0 for _, t in trechos for u0, u1 in t)
+                if melhor is None or total > melhor[0] + 1e-6:
+                    melhor = (total, passo, trechos)
+        res["verticais" if vertical else "horizontais"] = melhor
+    return res
+
+
+# ---- lastro, pés ---------------------------------------------------------------
+
+def cavidade_lastro():
+    """LASTRO_CAVIDADE recortada para a moldura não ficar embaixo de botão
+    (espaço dos fios) nem encostar em ressalto. Recorta pelo lado que deixa
+    a maior área; determinístico."""
+    x0, x1, y0, y1 = LASTRO_CAVIDADE
+    obs = [(bx, by, BOTAO[t]["aba"] / 2 + 1.0) for bx, by, t in BOTOES.values()]
+    obs += [(x, y, RESSALTO_DIAM / 2 + 1.0) for x, y in RESSALTOS]
+    p = PAREDE
+    for _ in range(50):
+        conflito = None
+        for ox, oy, r in obs:
+            qx = min(max(ox, x0 - p), x1 + p)
+            qy = min(max(oy, y0 - p), y1 + p)
+            if math.dist((qx, qy), (ox, oy)) < r:
+                conflito = (ox, oy, r)
+                break
+        if conflito is None:
+            return x0, x1, y0, y1
+        ox, oy, r = conflito
+        opcoes = [(x0, min(x1, ox - r - p), y0, y1), (max(x0, ox + r + p), x1, y0, y1),
+                  (x0, x1, y0, min(y1, oy - r - p)), (x0, x1, max(y0, oy + r + p), y1)]
+        x0, x1, y0, y1 = max(opcoes, key=lambda c: max(c[1] - c[0], 0) * max(c[3] - c[2], 0))
+    raise SystemExit("cavidade do lastro não converge: ajuste LASTRO_CAVIDADE")
+
+
+def posicoes_pes():
+    r = PE_RECUO
+    return [(X0 + r, Y0 + r), (X1 - r, Y0 + r), (X0 + r, Y1 - r), (X1 - r, Y1 - r)]
+
+
+def gerar_pe(x=0.0, y=0.0, montado=False):
+    """Pé de TPU: sapata + pino que entra no rebaixo do fundo. Para imprimir,
+    sapata na mesa e pino para cima; montado, fica de cabeça para baixo."""
+    pino_alt, pino_d = PE_PROF - PE_FOLGA, PE_DIAM - PE_FOLGA
+    if montado:
+        z = -FUNDO
+        return cilindro(x, y, z - PE_SAPATA_ALT, z, PE_SAPATA_DIAM).union(
+            cilindro(x, y, z, z + pino_alt, pino_d))
+    return cilindro(x, y, 0, PE_SAPATA_ALT, PE_SAPATA_DIAM).union(
+        cilindro(x, y, PE_SAPATA_ALT, PE_SAPATA_ALT + pino_alt, pino_d))
+
+
+def gerar_pes_impressao():
+    d = PE_SAPATA_DIAM + 5.0
+    pes = None
+    for i, j in itertools.product((0, 1), (0, 1)):
+        p = gerar_pe(i * d, j * d)
+        pes = p if pes is None else pes.union(p)
+    return pes
+
+
+def pes_montados():
+    pes = None
+    for x, y in posicoes_pes():
+        p = gerar_pe(x, y, montado=True)
+        pes = p if pes is None else pes.union(p)
+    return pes
+
+
+# ---- USB-C de painel ---------------------------------------------------------
+
+def abertura_painel():
+    larg = PAINEL_USB_PARAFUSOS - PARAFUSO_FOLGA - 2 * PAREDE
+    return larg, ABERTURA_USB[1]
+
+
+FOLGA_ABRACADEIRA = 0.4                 # no túnel da abraçadeira (0.3–0.5)
+
+
+def gerar_alivio():
+    """Coluna no fundo com túnel para a abraçadeira, logo atrás do conector:
+    o cabo apoia no topo e a abraçadeira passa pelo túnel."""
+    xc, y = XI0 + ALIVIO_DIST, PAINEL_USB_Y
+    tl, te = ABRACADEIRA_LARG + FOLGA_ABRACADEIRA, ABRACADEIRA_ESP + FOLGA_ABRACADEIRA
+    h = Z_USB - abertura_painel()[1] / 2
+    meio = tl / 2 + PAREDE
+    col = caixa(xc - meio, xc + meio, y - ALIVIO_COMPR / 2, y + ALIVIO_COMPR / 2, -0.5, h)
+    return col.cut(caixa(xc - tl / 2, xc + tl / 2, y - ALIVIO_COMPR, y + ALIVIO_COMPR,
+                         h - PAREDE - te, h - PAREDE))
+
+
+# ---- acrílico ------------------------------------------------------------------
+
+def contorno_acrilico():
+    """Contorno do acrílico: recuado o bastante para deixar as cabeças dos
+    parafusos do tampo de fora (abre o case sem tirar o acrílico)."""
+    recuo = max(PAREDE + RESSALTO_DIAM / 2 - 1.0 + CABECA_PARAFUSO / 2 + FOLGA_ACRILICO, CHANFRO_TAMPO)
+    return X0 + recuo, X1 - recuo, Y0 + recuo, Y1 - recuo
+
+
+def furo_acrilico(t: int) -> float:
+    return BOTAO[t]["aba"] + FOLGA_ACRILICO
+
+
+def alojamento_ima():
+    """(diâmetro, profundidade) do alojamento no tampo impresso e raio da
+    bossa por baixo, que mantém PAREDE de fundo."""
+    d = IMA_DIAM + FOLGA_ACRILICO
+    prof = IMA_ALT + IMA_CONTRAPARTE_ESP + FOLGA_ACRILICO
+    return d, prof, d / 2 + PAREDE
+
+
+def posicoes_imas():
+    """8 posições num anel dentro do acrílico: 4 cantos e 4 meios de lado,
+    cada uma deslizada pelo anel até o ponto livre mais próximo (longe dos
+    rebaixos dos botões, dos parafusos e dos outros ímãs)."""
+    ax0, ax1, ay0, ay1 = contorno_acrilico()
+    d_aloj, _, r_bossa = alojamento_ima()
+    r_aloj = d_aloj / 2
+    k = r_aloj + PAREDE
+    x0, x1, y0, y1 = ax0 + k, ax1 - k, ay0 + k, ay1 - k
+    W, H = x1 - x0, y1 - y0
+    P = 2 * (W + H)
+
+    def ponto(s):
+        s %= P
+        for comp, f in ((W, lambda s: (x0 + s, y0)), (H, lambda s: (x1, y0 + s)),
+                        (W, lambda s: (x1 - s, y1)), (H, lambda s: (x0, y1 - s))):
+            if s <= comp:
+                return f(s)
+            s -= comp
+        return x0, y0
+
+    def livre(p, escolhidos):
+        for bx, by, t in BOTOES.values():
+            lim = max(REBAIXO_DIAM[t] / 2 + r_aloj + PAREDE, envelope_raio(t) + r_bossa + NERVURA_FOLGA_BOTAO)
+            if math.dist(p, (bx, by)) < lim:
+                return False
+        for rx, ry in RESSALTOS:
+            lim = max(CABECA_PARAFUSO / 2 + r_aloj + PAREDE, RESSALTO_DIAM / 2 + FOLGA_ENCAIXE + r_bossa)
+            if math.dist(p, (rx, ry)) < lim:
+                return False
+        return all(math.dist(p, q) >= 2 * r_bossa + PAREDE for q in escolhidos)
+
+    alvos = [0, W / 2, W, W + H / 2, W + H, 1.5 * W + H, 2 * W + H, 2 * W + 1.5 * H]
+    escolhidos = []
+    for s0 in alvos[:IMA_QTD]:
+        for i in range(int(2 * P)):      # 0, +0.5, -0.5, +1, -1 ...
+            ds = (i + 1) // 2 * 0.5 * (1 if i % 2 else -1)
+            p = ponto(s0 + ds)
+            if livre(p, escolhidos):
+                escolhidos.append((round(p[0], 2), round(p[1], 2)))
+                break
+    return escolhidos
+
+
+def gerar_acrilico():
+    """Chapa de acrílico (só para conferência e visualização)."""
+    ax0, ax1, ay0, ay1 = contorno_acrilico()
+    placa = caixa(ax0, ax1, ay0, ay1, Z_TOPO, Z_TOPO + ACRILICO_ESP, RAIO_CANTO)
+    for bx, by, t in BOTOES.values():
+        placa = placa.cut(cilindro(bx, by, Z_TOPO - 1, Z_TOPO + ACRILICO_ESP + 1, furo_acrilico(t)))
+    return placa
+
+
+# ---- peças principais --------------------------------------------------------
+
 # =============================================================================
 # 4. Peças
 # =============================================================================
 
 
-def gerar_base():
+def gerar_base(usb_painel=False):
     base = caixa(X0, X1, Y0, Y1, -FUNDO, ALTURA_INTERNA, RAIO_CANTO).faces("<Z").chamfer(CHANFRO_BASE)
     base = base.cut(caixa(XI0, XI1, YI0, YI1, 0, ALTURA_INTERNA + 1, RAIO_CANTO - PAREDE))
     for x, y in RESSALTOS:
@@ -234,17 +536,46 @@ def gerar_base():
         x, y = adapt_para_caso(xl, yl)
         base = base.union(cilindro(x, y, 0, SUPORTE_PCB_ALT, SUPORTE_PCB_DIAM))
         base = base.cut(cilindro(x, y, 1.0, SUPORTE_PCB_ALT + 1, FURO_GUIA_M2))
-    # Abertura única para as duas portas USB-C (UART e USB)
-    ys = [adapt_para_caso(0, DEVKIT_Y0_LOCAL + u)[1] for u in USB_Y_DEVKIT]
-    larg, alt = ABERTURA_USB
-    base = base.cut(caixa(X0 - 1, XI0 + 1, min(ys) - larg / 2, max(ys) + larg / 2,
-                          Z_USB - alt / 2, Z_USB + alt / 2))
-    for x, y in [(X0 + 15, Y0 + 15), (X1 - 15, Y0 + 15), (X0 + 15, Y1 - 15), (X1 - 15, Y1 - 15)]:
+    if usb_painel:
+        # Conector de painel na parede esquerda: abertura + 2 furos M3, e a
+        # coluna do alívio de tensão logo atrás. A parede das portas fica fechada.
+        larg, alt = abertura_painel()
+        y = PAINEL_USB_Y
+        base = base.cut(caixa(X0 - 1, XI0 + 1, y - larg / 2, y + larg / 2, Z_USB - alt / 2, Z_USB + alt / 2))
+        for s in (-1, 1):
+            base = base.cut(cilindro_x(X0 - 1, XI0 + 1, y + s * PAINEL_USB_PARAFUSOS / 2, Z_USB, PARAFUSO_FOLGA))
+        base = base.union(gerar_alivio())
+    else:
+        # Abertura única para as duas portas USB-C (UART e USB)
+        ys = [adapt_para_caso(0, DEVKIT_Y0_LOCAL + u)[1] for u in USB_Y_DEVKIT]
+        larg, alt = ABERTURA_USB
+        base = base.cut(caixa(X0 - 1, XI0 + 1, min(ys) - larg / 2, max(ys) + larg / 2,
+                              Z_USB - alt / 2, Z_USB + alt / 2))
+    # Moldura do lastro sobre o fundo (o fundo continua inteiro)
+    cx0, cx1, cy0, cy1 = cavidade_lastro()
+    h = LASTRO_ESP_MAX + LASTRO_FOLGA
+    moldura = caixa(cx0 - PAREDE, cx1 + PAREDE, cy0 - PAREDE, cy1 + PAREDE, -0.5, h)
+    base = base.union(moldura.cut(caixa(cx0, cx1, cy0, cy1, 0, h + 1)))
+    # Rebaixos dos pés (TPU ou borracha), nos cantos
+    for x, y in posicoes_pes():
         base = base.cut(cilindro(x, y, -FUNDO - 1, -FUNDO + PE_PROF, PE_DIAM))
     return base
 
 
-def gerar_tampo():
+def gerar_nervuras(z0n):
+    e = NERVURA_ESP
+    nerv = None
+    lin = linhas_nervura()
+    for chave in ("horizontais", "verticais"):
+        for c, trechos in lin[chave][2]:
+            for u0, u1 in trechos:
+                n = (caixa(u0, u1, c - e / 2, c + e / 2, z0n, Z_TAMPO_BAIXO) if chave == "horizontais"
+                     else caixa(c - e / 2, c + e / 2, u0, u1, z0n, Z_TAMPO_BAIXO))
+                nerv = n if nerv is None else nerv.union(n)
+    return nerv
+
+
+def gerar_tampo(acrilico=False):
     tampo = caixa(X0, X1, Y0, Y1, Z_TAMPO_BAIXO, Z_TOPO, RAIO_CANTO).faces(">Z").chamfer(CHANFRO_TAMPO)
     # Aba que encaixa por dentro das paredes
     g = FOLGA_ENCAIXE
@@ -253,29 +584,29 @@ def gerar_tampo():
     w = ABA_TAMPO_LARG
     aba = aba.cut(caixa(XI0 + g + w, XI1 - g - w, YI0 + g + w, YI1 - g - w,
                         Z_TAMPO_BAIXO - ABA_TAMPO_ALT - 1, Z_TAMPO_BAIXO + 1, max(r_aba - w, 0.5)))
-    # Nervuras em faixas livres entre fileiras e colunas
+    # Grade de nervuras, já cortada fora do envelope dos botões e dos ressaltos
     z0n = Z_TAMPO_BAIXO - NERVURA_ALT
-    nerv = None
-    for y in (30.0, -46.0, -100.0):
-        n = caixa(XI0 + g + w, XI1 - g - w, y - NERVURA_ESP / 2, y + NERVURA_ESP / 2, z0n, Z_TAMPO_BAIXO)
-        nerv = n if nerv is None else nerv.union(n)
-    for x in (-24.0, 72.0, 160.0, 197.0):
-        nerv = nerv.union(caixa(x - NERVURA_ESP / 2, x + NERVURA_ESP / 2, YI0 + g + w, YI1 - g - w,
-                                z0n, Z_TAMPO_BAIXO))
     livre = None
     for bx, by, t in BOTOES.values():
         c = cilindro(bx, by, z0n - ABA_TAMPO_ALT - 1, Z_TAMPO_BAIXO, REBAIXO_DIAM[t] + 1.0)
         livre = c if livre is None else livre.union(c)
     for x, y in RESSALTOS:
         livre = livre.union(cilindro(x, y, z0n - ABA_TAMPO_ALT - 1, Z_TAMPO_BAIXO, RESSALTO_DIAM + 2 * g + 1))
-    tampo = tampo.union(aba.cut(livre)).union(nerv.cut(livre))
+    tampo = tampo.union(aba.cut(livre)).union(gerar_nervuras(z0n))
+    d_ima, prof_ima, r_bossa = alojamento_ima()
+    imas = posicoes_imas() if acrilico else []
+    for x, y in imas:
+        tampo = tampo.union(cilindro(x, y, Z_TOPO - prof_ima - PAREDE, Z_TAMPO_BAIXO + 0.5, 2 * r_bossa))
     # Furos dos botões e rebaixo das travas (deixa ESPESSURA_TRAVA de chapa)
     for bx, by, t in BOTOES.values():
         tampo = tampo.cut(cilindro(bx, by, z0n - 1, Z_TOPO + 1, BOTAO[t]["furo"] + FOLGA_FURO_BOTAO))
         tampo = tampo.cut(cilindro(bx, by, z0n - 1, Z_TOPO - ESPESSURA_TRAVA, REBAIXO_DIAM[t]))
     for x, y in RESSALTOS:
         tampo = tampo.cut(cilindro(x, y, z0n - 1, Z_TOPO + 1, PARAFUSO_FOLGA))
-        tampo = tampo.cut(cilindro(x, y, Z_TOPO - 2.0, Z_TOPO + 1, CABECA_PARAFUSO))
+        tampo = tampo.cut(cilindro(x, y, Z_TOPO - REBAIXO_CABECA, Z_TOPO + 1, CABECA_PARAFUSO))
+    # Alojamentos dos ímãs (abertos na face de cima)
+    for x, y in imas:
+        tampo = tampo.cut(cilindro(x, y, Z_TOPO - prof_ima, Z_TOPO + 1, d_ima))
     return tampo
 
 
@@ -362,12 +693,198 @@ def gerar_visualizacao():
     return botoes, eletronica
 
 
+# ---- case em duas metades (cauda de andorinha) ------------------------------
+
+def trapezio(xc, yc, folga=0.0):
+    """Cauda de andorinha no plano XY: pescoço na emenda (x = xc), cabeça
+    DOVETAIL_COMPR à direita. Estende 1 mm para a esquerda para fundir."""
+    p, c, L = DOVETAIL_PESCOCO / 2, DOVETAIL_CABECA / 2, DOVETAIL_COMPR
+    pts = [(xc - 1, yc - p), (xc, yc - p), (xc + L, yc - c), (xc + L, yc + c), (xc, yc + p), (xc - 1, yc + p)]
+    w = cq.Workplane("XY").polyline(pts).close()
+    if folga:
+        w = w.offset2D(folga, "intersection")
+    return w
+
+
+def faixa_emenda(xc):
+    """Intervalo em x ocupado pela emenda e pelas caudas (com folga)."""
+    return xc - 1 - FOLGA_DOVETAIL, xc + DOVETAIL_COMPR + FOLGA_DOVETAIL
+
+
+def escolher_corte(intervalos, x_min, x_max, so_linha=False):
+    """x da emenda: a faixa da emenda (ou só a linha, se so_linha; as caudas
+    são posicionadas depois, longe dos obstáculos) fica a PAREDE de qualquer
+    intervalo ocupado; entre os possíveis, o que deixa a maior metade menor."""
+    melhor = None
+    for i in range(int((x_max - x_min) * 2) + 1):
+        xc = x_min + 0.5 * i
+        a, b = (xc, xc) if so_linha else faixa_emenda(xc)
+        if any(a - PAREDE < i1 and b + PAREDE > i0 for i0, i1 in intervalos):
+            continue
+        maior = max(faixa_emenda(xc)[1] - X0, X1 - xc)
+        if melhor is None or maior < melhor[0] - 1e-9:
+            melhor = (maior, xc)
+    if melhor is None:
+        raise SystemExit("não há lugar para a emenda das metades")
+    return melhor[1]
+
+
+def corte_tampo():
+    """A emenda do tampo não pode cruzar furo de botão nem de parafuso."""
+    iv = [(bx - (BOTAO[t]["furo"] + FOLGA_FURO_BOTAO) / 2, bx + (BOTAO[t]["furo"] + FOLGA_FURO_BOTAO) / 2)
+          for bx, by, t in BOTOES.values()]
+    iv += [(x - CABECA_PARAFUSO / 2, x + CABECA_PARAFUSO / 2) for x, _ in RESSALTOS]
+    return escolher_corte(iv, X0 + 30, X1 - 30, so_linha=True)
+
+
+def corte_base(usb_painel=False):
+    """A emenda da base não pode cruzar ressalto, suporte, pé, lastro nem alívio."""
+    iv = [(x - RESSALTO_DIAM / 2, x + RESSALTO_DIAM / 2) for x, _ in RESSALTOS]
+    iv += [(adapt_para_caso(xl, 0)[0] - SUPORTE_PCB_DIAM / 2, adapt_para_caso(xl, 0)[0] + SUPORTE_PCB_DIAM / 2)
+           for xl, _ in ADAPT_FUROS]
+    iv += [(x - PE_DIAM / 2, x + PE_DIAM / 2) for x, _ in posicoes_pes()]
+    cx0, cx1, _, _ = cavidade_lastro()
+    iv.append((cx0 - PAREDE, cx1 + PAREDE))
+    if usb_painel:
+        iv.append((XI0, XI0 + ALIVIO_DIST + ABRACADEIRA_LARG / 2 + PAREDE + 1))
+    return escolher_corte(iv, X0 + 30, X1 - 30)
+
+
+def ys_caudas(xc, obstaculos):
+    """Uma cauda por faixa de y, no ponto mais longe dos obstáculos (x, y, r)."""
+    m = FOLGA_ENCAIXE + ABA_TAMPO_LARG + DOVETAIL_CABECA / 2 + PAREDE
+    lo, hi = YI0 + m, YI1 - m
+    a, b = faixa_emenda(xc)
+    faixa = (hi - lo) / DOVETAIL_QTD
+    ys = []
+    for k in range(DOVETAIL_QTD):
+        melhor, centro = None, lo + (k + 0.5) * faixa
+        for i in range(int(faixa * 2) + 1):
+            y = lo + k * faixa + 0.5 * i
+            h = DOVETAIL_CABECA / 2 + FOLGA_DOVETAIL
+            folga = min((math.dist((min(max(ox, a), b), min(max(oy, y - h), y + h)), (ox, oy)) - r
+                         for ox, oy, r in obstaculos), default=99.0)
+            nota = (min(folga, 5 * PAREDE), -abs(y - centro))   # longe dos obstáculos, perto do centro
+            if melhor is None or nota > melhor[2]:
+                melhor = (folga, y, nota)
+        if melhor[0] < PAREDE:
+            raise SystemExit(f"sem lugar para a cauda de andorinha {k + 1} (folga {melhor[0]:.1f} mm)")
+        ys.append(round(melhor[1], 1))
+    return ys
+
+
+def dividir(peca, xc, ys, z0, z1):
+    """Esquerda: tudo com x < xc mais as caudas; direita: x > xc menos os
+    encaixes (cauda + FOLGA_DOVETAIL por lado). z0..z1: espessura das caudas."""
+    bb = peca.val().BoundingBox()
+    lim = (bb.ymin - 1, bb.ymax + 1, bb.zmin - 1, bb.zmax + 1)
+    esq = peca.intersect(caixa(bb.xmin - 1, xc, *lim))
+    dir_ = peca.intersect(caixa(xc, bb.xmax + 1, *lim))
+    for y in ys:
+        esq = esq.union(peca.intersect(trapezio(xc, y).extrude(z1 - z0).translate((0, 0, z0))))
+        dir_ = dir_.cut(trapezio(xc, y, FOLGA_DOVETAIL).extrude(z1 - z0 + 2).translate((0, 0, z0 - 1)))
+    return esq, dir_
+
+
+def dividir_case(base, tampo, usb_painel=False, acrilico=False):
+    xt, xb = corte_tampo(), corte_base(usb_painel)
+    obs_t = [(bx, by, REBAIXO_DIAM[t] / 2) for bx, by, t in BOTOES.values()]
+    obs_t += [(x, y, CABECA_PARAFUSO / 2) for x, y in RESSALTOS]
+    obs_t += [(x, y, alojamento_ima()[2]) for x, y in (posicoes_imas() if acrilico else [])]
+    ys_t = ys_caudas(xt, obs_t)
+    ys_b = ys_caudas(xb, [])
+    # Caudas do tampo: só na chapa (Z_TAMPO_BAIXO..Z_TOPO); da base: só no fundo.
+    te, td = dividir(tampo, xt, ys_t, Z_TAMPO_BAIXO, Z_TOPO + 1)
+    be, bd = dividir(base, xb, ys_b, -FUNDO - 1, 0)
+    info = {"emenda_tampo_x_mm": xt, "caudas_tampo_y_mm": ys_t,
+            "emenda_base_x_mm": xb, "caudas_base_y_mm": ys_b}
+    return {"base_esq": be, "base_dir": bd, "tampo_esq": te, "tampo_dir": td}, info
+
+
+# ---- gabarito do acrílico (DXF e SVG) ---------------------------------------
+
+def exportar_gabarito_acrilico(pasta: pathlib.Path) -> dict:
+    """DXF (camadas CORTE e MARCACAO_IMAS) e SVG, em mm, com a origem no
+    canto inferior esquerdo do acrílico. Saída determinística."""
+    import ezdxf
+
+    ax0, ax1, ay0, ay1 = contorno_acrilico()
+    r = RAIO_CANTO
+    W, H = ax1 - ax0, ay1 - ay0
+    furos = [(bx - ax0, by - ay0, furo_acrilico(t) / 2) for bx, by, t in BOTOES.values()]
+    imas = [(x - ax0, y - ay0, IMA_DIAM / 2) for x, y in posicoes_imas()]
+
+    ezdxf.options.write_fixed_meta_data_for_testing = True
+    doc = ezdxf.new("R2010", setup=False)
+    doc.units = ezdxf.units.MM
+    doc.layers.add("CORTE", color=1)
+    doc.layers.add("MARCACAO_IMAS", color=5)
+    msp = doc.modelspace()
+    b = math.tan(math.radians(90) / 4)
+    pts = [(r, 0, 0), (W - r, 0, b), (W, r, 0), (W, H - r, b), (W - r, H, 0), (r, H, b), (0, H - r, 0), (0, r, b)]
+    msp.add_lwpolyline(pts, format="xyb", close=True, dxfattribs={"layer": "CORTE"})
+    for x, y, rr in furos:
+        msp.add_circle((round(x, 3), round(y, 3)), round(rr, 3), dxfattribs={"layer": "CORTE"})
+    for x, y, rr in imas:
+        msp.add_circle((round(x, 3), round(y, 3)), round(rr, 3), dxfattribs={"layer": "MARCACAO_IMAS"})
+    doc.saveas(pasta / "gabarito_acrilico.dxf")
+
+    m = 5.0
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W + 2 * m:.1f}mm" height="{H + 2 * m:.1f}mm" '
+           f'viewBox="{-m:.1f} {-m:.1f} {W + 2 * m:.1f} {H + 2 * m:.1f}">',
+           f'<!-- Acrilico {ACRILICO_ESP} mm, escala 1:1 em mm. Vermelho = corte; azul = posicao dos imas '
+           f'(nao cortar). Gerado por case/gerar_case.py -->',
+           f'<rect x="0" y="0" width="{W:.3f}" height="{H:.3f}" rx="{r}" fill="none" stroke="#ff0000" stroke-width="0.1"/>']
+    for x, y, rr in furos:   # SVG tem y para baixo
+        out.append(f'<circle cx="{x:.3f}" cy="{H - y:.3f}" r="{rr:.3f}" fill="none" stroke="#ff0000" stroke-width="0.1"/>')
+    for x, y, rr in imas:
+        out.append(f'<circle cx="{x:.3f}" cy="{H - y:.3f}" r="{rr:.3f}" fill="none" stroke="#0000ff" '
+                   f'stroke-width="0.1" stroke-dasharray="1 1"/>')
+    out.append("</svg>")
+    (pasta / "gabarito_acrilico.svg").write_text("\n".join(out) + "\n")
+    return {"contorno_mm": [round(W, 2), round(H, 2)], "raio_canto_mm": r,
+            "furos": {f"{t} mm": round(furo_acrilico(t), 2) for t in sorted(BOTAO)},
+            "imas_no_acrilico_mm": [[round(x, 2), round(y, 2)] for x, y, _ in imas]}
+
+
 # =============================================================================
 # 5. Verificações (param o script com erro se algo falhar)
 # =============================================================================
 
 
-def verificar(base, tampo, botoes, eletronica):
+def vol(a, b):
+    """Volume da interseção de duas peças (0 se não se tocam)."""
+    try:
+        return a.intersect(b).val().Volume()
+    except Exception:
+        return 0.0
+
+
+def uniao(pecas):
+    tot = None
+    for p in pecas:
+        tot = p if tot is None else tot.union(p)
+    return tot
+
+
+def envelope_sob_chapa():
+    """O que cada botão ocupa abaixo da chapa da trava: diâmetro da aba
+    (limite das travas abertas) ou do corpo, o maior, até abaixo das nervuras."""
+    z0 = Z_TAMPO_BAIXO - NERVURA_ALT - 5
+    return uniao(cilindro(bx, by, z0, Z_TOPO - ESPESSURA_TRAVA, max(BOTAO[t]["aba"], BOTAO[t]["corpo"]))
+                 for bx, by, t in BOTOES.values())
+
+
+def envelope_fios():
+    """Coluna sob cada botão, da altura dos conectores (FOLGA_TERMINAIS abaixo
+    da ponta dos terminais) até o tampo: tem que ficar livre na base."""
+    return uniao(cilindro(bx, by, max(0.0, Z_TOPO - BOTAO[t]["profundidade"] - FOLGA_TERMINAIS),
+                          Z_TAMPO_BAIXO, BOTAO[t]["aba"])
+                 for bx, by, t in BOTOES.values())
+
+
+def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, metades=False):
+    extras = extras or {}
     relatorio, falhas = {}, []
 
     # Espaçamento: abas oficiais não podem se tocar (folga mínima 1 mm)
@@ -379,6 +896,7 @@ def verificar(base, tampo, botoes, eletronica):
     relatorio["par_mais_proximo"] = pior[1:]
     if pior[0] < 1.0:
         falhas.append(f"abas de {pior[1]} e {pior[2]} a {pior[0]:.2f} mm")
+    relatorio["passo_left_down_mm"] = round(math.dist(BOTOES["LEFT"][:2], BOTOES["DOWN"][:2]), 2)
 
     # Botões dentro do tampo, longe da parede
     for nome, (x, y, t) in BOTOES.items():
@@ -390,32 +908,59 @@ def verificar(base, tampo, botoes, eletronica):
     for nome, peca in (("base", base), ("tampo", tampo)):
         bb = peca.val().BoundingBox()
         relatorio[f"{nome}_mm"] = [round(bb.xlen, 1), round(bb.ylen, 1), round(bb.zlen, 1)]
-        if bb.xlen > MESA[0] - MARGEM_MESA or bb.ylen > MESA[1] - MARGEM_MESA:
-            falhas.append(f"{nome} não cabe na mesa {MESA}")
+        if (bb.xlen > MESA[0] - MARGEM_MESA or bb.ylen > MESA[1] - MARGEM_MESA) and not metades:
+            falhas.append(f"{nome} não cabe na mesa {MESA}: use --duas-metades")
+
+    # Chapa da trava e reforço do tampo
+    relatorio["tampo"] = {"espessura_mm": TAMPO, "chapa_na_trava_mm": ESPESSURA_TRAVA,
+                          "profundidade_do_rebaixo_mm": round(TAMPO - ESPESSURA_TRAVA, 2)}
+    if not ESPESSURA_TRAVA_FAIXA[0] <= ESPESSURA_TRAVA <= ESPESSURA_TRAVA_FAIXA[1]:
+        falhas.append(f"chapa da trava {ESPESSURA_TRAVA} fora de {ESPESSURA_TRAVA_FAIXA}")
+    lin = linhas_nervura()
+    nerv = {}
+    for chave in ("horizontais", "verticais"):
+        total, passo, trechos = lin[chave]
+        nerv[chave] = {"passo_mm": passo, "linhas_mm": [round(c, 1) for c, _ in trechos],
+                       "comprimento_mm": round(total, 1),
+                       "trechos": sum(len(t) for _, t in trechos)}
+        if not NERVURA_PASSO[0] <= passo <= NERVURA_PASSO[1]:
+            falhas.append(f"passo das nervuras {chave} {passo} fora de {NERVURA_PASSO}")
+        if sum(1 for _, t in trechos if t) < 2:
+            falhas.append(f"menos de 2 linhas de nervura {chave} com trechos úteis")
+    nerv["largura_mm"], nerv["altura_mm"] = NERVURA_ESP, NERVURA_ALT
+    relatorio["nervuras"] = nerv
 
     # Interferências 3D (volume da interseção)
-    def vol(a, b):
-        try:
-            return a.intersect(b).val().Volume()
-        except Exception:
-            return 0.0
-
     zona_placa = caixa_local(0, ADAPT_W, -FOLGA_FIOS_BORNES, ADAPT_H + FOLGA_FIOS_BORNES,
                              Z_PCB, Z_TOPO_ELETRONICA + FOLGA_COMPONENTES)
+    corpos = uniao(cilindro(bx, by, Z_TOPO - BOTAO[t]["profundidade"], Z_TOPO + 1, BOTAO[t]["corpo"])
+                   for bx, by, t in BOTOES.values())
     checagens = {
         "botoes_x_zona_placa_e_fios": vol(botoes, zona_placa),
         "botoes_x_base": vol(botoes, base),
+        "botoes_x_tampo": vol(botoes, tampo),
         "botoes_x_eletronica": vol(botoes, eletronica),
         "eletronica_x_base": vol(eletronica, base),
         "eletronica_x_tampo": vol(eletronica, tampo),
+        "tampo_x_base": vol(tampo, base),
+        "base_x_zona_placa_e_fios": vol(base, zona_placa),
+        "corpo_e_terminais_x_tampo": vol(corpos, tampo),
+        "envelope_travas_e_corpo_x_tampo": vol(envelope_sob_chapa(), tampo),
+        "espaco_dos_fios_sob_botoes_x_base": vol(envelope_fios(), base),
     }
+    if "pes" in extras:
+        checagens["pes_x_base"] = vol(extras["pes"], base)
+    if "acrilico" in extras:
+        checagens["acrilico_x_botoes"] = vol(extras["acrilico"], botoes)
+        checagens["acrilico_x_tampo"] = vol(extras["acrilico"], tampo)
     relatorio["interferencias_mm3"] = {k: round(v, 3) for k, v in checagens.items()}
     falhas += [f"interferência {k}: {v:.2f} mm³" for k, v in checagens.items() if v > 0.01]
 
     # Folga sob os terminais dos botões e acima da eletrônica
     fundo_terminais = min(Z_TOPO - BOTAO[t]["profundidade"] for *_, t in BOTOES.values())
     relatorio["folga_terminais_ao_fundo_mm"] = round(fundo_terminais, 1)
-    relatorio["folga_eletronica_ao_tampo_mm"] = round(Z_TAMPO_BAIXO - NERVURA_ALT - Z_TOPO_ELETRONICA, 1)
+    z_min_tampo = tampo.val().BoundingBox().zmin
+    relatorio["folga_eletronica_ao_tampo_mm"] = round(z_min_tampo - Z_TOPO_ELETRONICA, 1)
     if fundo_terminais < FOLGA_TERMINAIS - 0.01:
         falhas.append("pouco espaço para os conectores sob os botões")
     if relatorio["folga_eletronica_ao_tampo_mm"] < FOLGA_COMPONENTES:
@@ -423,10 +968,128 @@ def verificar(base, tampo, botoes, eletronica):
     usb_face = adapt_para_caso(DEVKIT_X0_LOCAL - USB_ALEM_BORDA, 0)[0]
     relatorio["portas_usb_ate_face_externa_mm"] = round(usb_face - X0, 1)
 
+    # Lastro e pés
+    cx0, cx1, cy0, cy1 = cavidade_lastro()
+    relatorio["lastro"] = {"cavidade_mm": [round(cx0, 1), round(cx1, 1), round(cy0, 1), round(cy1, 1)],
+                           "chapa_maxima_mm": [round(cx1 - cx0 - 2 * LASTRO_FOLGA, 1),
+                                               round(cy1 - cy0 - 2 * LASTRO_FOLGA, 1), LASTRO_ESP_MAX],
+                           "altura_moldura_mm": LASTRO_ESP_MAX + LASTRO_FOLGA,
+                           "fundo_sob_o_lastro_mm": FUNDO}
+    if cx1 - cx0 < 30 or cy1 - cy0 < 30:
+        falhas.append("cavidade do lastro pequena demais (< 30 mm)")
+    relatorio["pes"] = {"posicoes_mm": [[round(x, 1), round(y, 1)] for x, y in posicoes_pes()],
+                        "sapata_mm": [PE_SAPATA_DIAM, PE_SAPATA_ALT],
+                        "pino_mm": [PE_DIAM - PE_FOLGA, round(PE_PROF - PE_FOLGA, 2)],
+                        "rebaixo_na_base_mm": [PE_DIAM, PE_PROF]}
+    if PE_DIAM - PE_FOLGA >= PE_DIAM or PE_PROF >= FUNDO:
+        falhas.append("pino do pé não cabe no rebaixo")
+    for x, y in posicoes_pes():
+        if not (X0 + PE_SAPATA_DIAM / 2 + CHANFRO_BASE < x < X1 - PE_SAPATA_DIAM / 2 - CHANFRO_BASE):
+            falhas.append("pé sai do fundo")
+
+    if usb_painel:
+        larg, alt = abertura_painel()
+        relatorio["usb_painel"] = {
+            "y_mm": PAINEL_USB_Y, "z_centro_mm": round(Z_USB, 1), "abertura_mm": [round(larg, 1), alt],
+            "parafusos_m3_mm": PAINEL_USB_PARAFUSOS, "furo_parafuso_mm": PARAFUSO_FOLGA,
+            "tunel_abracadeira_mm": [ABRACADEIRA_LARG + FOLGA_ABRACADEIRA, ABRACADEIRA_ESP + FOLGA_ABRACADEIRA],
+            "parede_interna_ate_porta_da_devkit_mm": round(usb_face - XI0, 1)}
+        if larg < 5:
+            falhas.append("abertura do conector de painel estreita demais")
+
+    if "acrilico" in extras:
+        ax0, ax1, ay0, ay1 = contorno_acrilico()
+        ponte = min((math.dist(p[:2], q[:2]) - (furo_acrilico(p[2]) + furo_acrilico(q[2])) / 2, a, b)
+                    for (a, p), (b, q) in itertools.combinations(BOTOES.items(), 2))
+        borda = min(min(x - ax0, ax1 - x, y - ay0, ay1 - y) - furo_acrilico(t) / 2 for x, y, t in BOTOES.values())
+        imas = posicoes_imas()
+        d_ima, prof_ima, r_bossa = alojamento_ima()
+        relatorio["acrilico"] = {
+            "espessura_mm": ACRILICO_ESP, "contorno_mm": [round(ax1 - ax0, 1), round(ay1 - ay0, 1)],
+            "menor_ponte_entre_furos_mm": round(ponte[0], 2), "par": ponte[1:],
+            "menor_borda_mm": round(borda, 2), "imas": len(imas),
+            "alojamento_ima_mm": [d_ima, round(prof_ima, 2)],
+            "fundo_do_alojamento_mm": PAREDE,
+            "posicoes_imas_mm": [list(p) for p in imas],
+            "altura_total_com_acrilico_mm": round(FUNDO + ALTURA_INTERNA + TAMPO + ACRILICO_ESP, 1)}
+        if len(imas) != IMA_QTD:
+            falhas.append(f"só {len(imas)} de {IMA_QTD} ímãs couberam")
+        if ponte[0] < ACRILICO_PONTE_MIN:
+            falhas.append(f"ponte de acrílico de {ponte[0]:.2f} mm entre {ponte[1]} e {ponte[2]}")
+        if borda < PAREDE:
+            falhas.append("furo do acrílico perto demais da borda")
+
     relatorio["ressaltos"] = [[round(x, 1), round(y, 1)] for x, y in RESSALTOS]
     relatorio["altura_total_mm"] = round(FUNDO + ALTURA_INTERNA + TAMPO, 1)
+    relatorio["altura_total_com_pes_mm"] = round(FUNDO + ALTURA_INTERNA + TAMPO + PE_SAPATA_ALT, 1)
     relatorio["centro_usb_acima_do_fundo_mm"] = round(Z_USB, 1)
     return relatorio, falhas
+
+
+def verificar_metades(base, tampo, partes: dict, info: dict):
+    """Metades sem sobreposição, cada uma num sólido só, cabendo na mesa, e a
+    soma dos volumes igual ao original menos as folgas dos encaixes."""
+    falhas = []
+    for nome, inteira in (("base", base), ("tampo", tampo)):
+        esq, dir_ = partes[f"{nome}_esq"], partes[f"{nome}_dir"]
+        sobrepoe = vol(esq, dir_)
+        v0, v1, v2 = inteira.val().Volume(), esq.val().Volume(), dir_.val().Volume()
+        perda = v0 - v1 - v2
+        info[f"{nome}_sobreposicao_mm3"] = round(sobrepoe, 3)
+        info[f"{nome}_volume_perdido_nas_folgas_mm3"] = round(perda, 1)
+        if sobrepoe > 0.01:
+            falhas.append(f"metades da {nome} se sobrepõem ({sobrepoe:.2f} mm³)")
+        if not 0 <= perda < 0.02 * v0:
+            falhas.append(f"volume das metades da {nome} não fecha ({perda:.1f} mm³)")
+        for lado, p in (("esq", esq), ("dir", dir_)):
+            n = len(p.solids().vals())
+            bb = p.val().BoundingBox()
+            info[f"{nome}_{lado}_mm"] = [round(bb.xlen, 1), round(bb.ylen, 1), round(bb.zlen, 1)]
+            if n != 1:
+                falhas.append(f"{nome}_{lado} tem {n} sólidos")
+            if bb.xlen > MESA[0] - MARGEM_MESA or bb.ylen > MESA[1] - MARGEM_MESA:
+                falhas.append(f"{nome}_{lado} não cabe na mesa {MESA}")
+    info["mesa_minima_mm"] = round(max(max(v[0], v[1]) for k, v in info.items()
+                                       if k.endswith("_esq_mm") or k.endswith("_dir_mm")) + MARGEM_MESA, 1)
+    return falhas
+
+
+def ler_3mf(arq):
+    """Lê o 3MF direto do XML (o leitor do trimesh pede o networkx)."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+
+    import numpy as np
+    import trimesh
+
+    with zipfile.ZipFile(arq) as z:
+        nome = next(n for n in z.namelist() if n.lower().endswith(".model"))
+        raiz = ET.fromstring(z.read(nome))
+    vs, fs, base = [], [], 0
+    for malha in raiz.iter():
+        if not malha.tag.endswith("}mesh"):
+            continue
+        v = [(float(e.get("x")), float(e.get("y")), float(e.get("z")))
+             for e in malha.iter() if e.tag.endswith("}vertex")]
+        f = [(int(e.get("v1")), int(e.get("v2")), int(e.get("v3")))
+             for e in malha.iter() if e.tag.endswith("}triangle")]
+        vs.append(np.array(v)); fs.append(np.array(f) + base); base += len(v)
+    return trimesh.Trimesh(np.vstack(vs), np.vstack(fs), process=True)
+
+
+def checar_malhas(arquivos) -> tuple[dict, list]:
+    """Cada STL/3MF exportado tem que ser uma malha fechada (estanque),
+    com orientação consistente e volume positivo."""
+    import trimesh
+
+    res, falhas = {}, []
+    for arq in arquivos:
+        m = ler_3mf(arq) if arq.suffix == ".3mf" else trimesh.load(arq, force="mesh")
+        ok = bool(m.is_watertight and m.is_winding_consistent and m.volume > 0)
+        res[arq.name] = "estanque" if ok else "ABERTA"
+        if not ok:
+            falhas.append(f"malha não estanque: {arq.name}")
+    return res, falhas
 
 
 # =============================================================================
@@ -434,13 +1097,58 @@ def verificar(base, tampo, botoes, eletronica):
 # =============================================================================
 
 
-def exportar(nome, peca, tol=0.05):
-    for ext in ("step", "stl", "3mf"):
-        cq.exporters.export(peca, str(SAIDA / f"{nome}.{ext}"), tolerance=tol, angularTolerance=0.1) \
-            if ext != "step" else cq.exporters.export(peca, str(SAIDA / f"{nome}.{ext}"))
+def exportar_3mf(arq_stl: pathlib.Path, arq: pathlib.Path):
+    """3MF escrito a partir da malha do STL, com vértices compartilhados.
+    O exportador 3MF do CadQuery grava vértices por face, que no texto da
+    peça de teste não coincidem (bordas abertas), e grava a data de criação;
+    este sai fechado e idêntico a cada execução."""
+    import zipfile
+
+    import trimesh
+
+    m = trimesh.load(arq_stl, force="mesh")
+    vs = "".join(f'<vertex x="{x:.6f}" y="{y:.6f}" z="{z:.6f}"/>' for x, y, z in m.vertices)
+    ts = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in m.faces)
+    modelo = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" '
+              'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+              '<metadata name="Application">gerar_case.py</metadata><resources>'
+              f'<object id="1" name="{arq.stem}" type="model"><mesh><vertices>{vs}</vertices>'
+              f'<triangles>{ts}</triangles></mesh></object></resources><build><item objectid="1"/></build></model>')
+    tipos = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+             'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+             'relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.'
+             '3dmanufacturing-3dmodel+xml"/></Types>')
+    rels = ('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/'
+            'package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" '
+            'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+    with zipfile.ZipFile(arq, "w", zipfile.ZIP_DEFLATED) as z:
+        for nome, texto in (("[Content_Types].xml", tipos), ("_rels/.rels", rels), ("3D/3dmodel.model", modelo)):
+            info = zipfile.ZipInfo(nome, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, texto)
 
 
-def renderizar(nome, partes, elev, azim, tamanho=(1100, 800), ss=2):
+def exportar(nome, peca, tol=0.05, exts=("step", "stl", "3mf"), pasta=None) -> list:
+    """Exporta e devolve os arquivos de malha (para a checagem de estanqueidade)."""
+    pasta = pasta or SAIDA
+    malhas = []
+    stl = pasta / f"{nome}.stl"
+    for ext in exts:
+        arq = pasta / f"{nome}.{ext}"
+        if ext == "step":
+            cq.exporters.export(peca, str(arq))
+        elif ext == "stl":
+            cq.exporters.export(peca, str(arq), tolerance=tol, angularTolerance=0.1)
+            malhas.append(arq)
+        else:
+            if not stl.exists() or "stl" not in exts:
+                cq.exporters.export(peca, str(stl), tolerance=tol, angularTolerance=0.1)
+            exportar_3mf(stl, arq)
+            malhas.append(arq)
+    return malhas
+
+
+def renderizar(nome, partes, elev, azim, tamanho=(1100, 800), ss=2, pasta=None):
     """PNG sombreado sem placa de vídeo: rasterizador com z-buffer em numpy.
     partes = [(peça, cor_rgb)]; elev/azim em graus (câmera ortográfica)."""
     import numpy as np
@@ -498,7 +1206,7 @@ def renderizar(nome, partes, elev, azim, tamanho=(1100, 800), ss=2):
         sub[m] = zz[m]
         img[y0:y1 + 1, x0:x1 + 1][m] = cor[i]
     im = Image.fromarray((np.clip(img, 0, 1) * 255).astype("uint8"))
-    im.resize(tamanho, Image.LANCZOS).save(SAIDA / f"{nome}.png")
+    im.resize(tamanho, Image.LANCZOS).save((pasta or SAIDA) / f"{nome}.png")
 
 
 
@@ -683,13 +1391,19 @@ def gerar_esquema_svg(destino: pathlib.Path):
 VISUALIZADOR = AQUI.parent / "docs" / "visualizador"
 
 
-def exportar_web(base, tampo):
+def com_pes(base, pes):
+    """Base e pés num só objeto (sem fundir), para a visualização."""
+    return cq.Workplane(obj=cq.Compound.makeCompound([base.val(), *pes.vals()]))
+
+
+def exportar_web(base, tampo, pes):
     from glb_web import exportar_glb
 
     grafite, cinza = (0.16, 0.17, 0.19), (0.30, 0.32, 0.36)
     cores_grupo = {"direcionais": (0.93, 0.93, 0.92), "ataque": (0.80, 0.12, 0.12),
                    "auxiliares": (0.95, 0.70, 0.10)}
-    partes = [("base", base, grafite, 0.0, 0.7), ("tampo", tampo, cinza, 0.0, 0.55)]
+    # Os pés vão junto da base: o visualizador separa as camadas pelo nome.
+    partes = [("base", com_pes(base, pes), grafite, 0.0, 0.7), ("tampo", tampo, cinza, 0.0, 0.55)]
     for grupo, nomes in GRUPOS_BOTOES.items():
         partes.append((f"botoes_{grupo}", gerar_botoes(nomes), cores_grupo[grupo], 0.0, 0.35))
     cores_el = {"placa_expansao": ((0.08, 0.08, 0.09), 0.0, 0.6),
@@ -707,54 +1421,138 @@ def exportar_web(base, tampo):
           round((VISUALIZADOR / "leverless.glb.gz").stat().st_size / 1e6, 2), "MB comprimido")
 
 
+CINZA, CLARO, VERM, VERDE = (0.30, 0.32, 0.36), (0.88, 0.89, 0.91), (0.85, 0.18, 0.18), (0.15, 0.55, 0.30)
+GRAFITE, BRANCO, AMARELO = (0.17, 0.18, 0.20), (0.93, 0.93, 0.92), (0.95, 0.72, 0.12)
+TPU, ACRILICO_COR = (0.08, 0.08, 0.09), (0.70, 0.82, 0.92)
+
+
+def botoes_coloridos():
+    return [(gerar_botoes(GRUPOS_BOTOES["direcionais"]), BRANCO),
+            (gerar_botoes(GRUPOS_BOTOES["ataque"]), VERM),
+            (gerar_botoes(GRUPOS_BOTOES["auxiliares"]), AMARELO)]
+
+
+def concluir(relatorio, falhas, pasta):
+    (pasta / "relatorio.json").write_text(json.dumps(relatorio, indent=2, ensure_ascii=False) + "\n")
+    print(json.dumps(relatorio, indent=2, ensure_ascii=False))
+    if falhas:
+        print("FALHAS:\n  " + "\n  ".join(falhas))
+        sys.exit(1)
+    print(f"ok: todas as verificações passaram ({pasta.relative_to(AQUI)})")
+
+
+FLAGS_VARIANTE = ("--acrilico", "--usb-painel", "--duas-metades", "--espacamento-31")
+
+
+def gerar_variante(flags):
+    """Gera só as peças que a variante muda, em saida/variantes/<nome>/.
+    STL e 3MF (sem STEP); o STEP sai de novo rodando o gerador."""
+    nome = "_".join(f.lstrip("-").replace("-", "_") for f in FLAGS_VARIANTE if f in flags)
+    pasta = SAIDA / "variantes" / nome
+    pasta.mkdir(parents=True, exist_ok=True)
+    acr, usb = "--acrilico" in flags, "--usb-painel" in flags
+    esp, met = "--espacamento-31" in flags, "--duas-metades" in flags
+    if esp:
+        aplicar_espacamento(PASSO_VARIANTE)
+    print(f"variante {nome}: gerando peças...")
+    base, tampo = gerar_base(usb), gerar_tampo(acr)
+    botoes, eletronica = gerar_visualizacao()
+    pes = pes_montados()
+    extras = {"pes": pes}
+    if acr:
+        extras["acrilico"] = gerar_acrilico()
+    relatorio, falhas = verificar(base, tampo, botoes, eletronica, extras, usb_painel=usb, metades=met)
+    relatorio["variante"] = nome
+    malhas = []
+    if met:
+        partes, info = dividir_case(base, tampo, usb, acr)
+        falhas += verificar_metades(base, tampo, partes, info)
+        relatorio["duas_metades"] = info
+        for n, p in partes.items():
+            malhas += exportar(n, p, exts=("stl", "3mf"), pasta=pasta)
+    else:
+        if usb or esp:
+            malhas += exportar("base", base, exts=("stl", "3mf"), pasta=pasta)
+        if acr or esp:
+            malhas += exportar("tampo", tampo, exts=("stl", "3mf"), pasta=pasta)
+    if acr:
+        relatorio["gabarito_acrilico"] = exportar_gabarito_acrilico(pasta)
+    relatorio["malhas"], f = checar_malhas(malhas)
+    falhas += f
+
+    print("renderizando prévia...")
+    if met:
+        sep = 12.0
+        partes_r = [(partes["base_esq"], GRAFITE), (partes["base_dir"].translate((sep, 0, 0)), CINZA),
+                    (partes["tampo_esq"].translate((0, 0, 40)), CLARO),
+                    (partes["tampo_dir"].translate((sep, 0, 40)), (0.70, 0.72, 0.76))]
+        renderizar("previa", partes_r, 40, -60, pasta=pasta)
+    elif acr:
+        renderizar("previa", [(tampo, CINZA), (extras["acrilico"], ACRILICO_COR)] + botoes_coloridos(),
+                   40, -60, pasta=pasta)
+        renderizar("previa_tampo_baixo", [(tampo, CLARO)], -60, -60, pasta=pasta)
+    elif usb:
+        renderizar("previa", [(base, CINZA), (eletronica, VERDE)], 30, -150, pasta=pasta)
+    elif esp:
+        renderizar("previa", [(base, GRAFITE), (tampo, CINZA)] + botoes_coloridos(), 35, -60, pasta=pasta)
+    concluir(relatorio, falhas, pasta)
+
+
 def main():
     SAIDA.mkdir(exist_ok=True)
-    if "--so-web" in sys.argv:
-        exportar_web(gerar_base(), gerar_tampo())
+    args = sys.argv[1:]
+    if "--variantes" in args:
+        for f in FLAGS_VARIANTE:
+            r = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), f], cwd=AQUI)
+            if r.returncode:
+                sys.exit(r.returncode)
+        return
+    flags = [a for a in args if a in FLAGS_VARIANTE]
+    if flags:
+        gerar_variante(flags)
+        return
+    if "--so-web" in args:
+        exportar_web(gerar_base(), gerar_tampo(), pes_montados())
         return
     gerar_esquema_svg(AQUI.parent / "docs" / "esquema_ligacao.svg")
-    if "--so-esquema" in sys.argv:
+    if "--so-esquema" in args:
         print("esquema gerado em docs/esquema_ligacao.svg")
         return
     print("gerando peças...")
     base, tampo, teste = gerar_base(), gerar_tampo(), gerar_teste_encaixe()
+    pes, pes_imp = pes_montados(), gerar_pes_impressao()
     botoes, eletronica = gerar_visualizacao()
 
-    relatorio, falhas = verificar(base, tampo, botoes, eletronica)
+    relatorio, falhas = verificar(base, tampo, botoes, eletronica, {"pes": pes})
 
-    exportar("base", base)
-    exportar("tampo", tampo)
-    exportar("teste_encaixe", teste)
+    malhas = exportar("base", base)
+    malhas += exportar("tampo", tampo)
+    malhas += exportar("teste_encaixe", teste)
+    malhas += exportar("pes_tpu", pes_imp, exts=("stl", "3mf"))
     montagem = (cq.Assembly(name="leverless")
                 .add(base, name="base", color=cq.Color(0.20, 0.22, 0.26))
+                .add(pes, name="pes_tpu", color=cq.Color(0.08, 0.08, 0.09))
                 .add(tampo, name="tampo", color=cq.Color(0.85, 0.86, 0.88))
                 .add(botoes, name="botoes", color=cq.Color(0.85, 0.15, 0.15))
                 .add(eletronica, name="eletronica", color=cq.Color(0.10, 0.45, 0.25)))
     montagem.save(str(SAIDA / "montagem.step"))
     montagem.save(str(SAIDA / "montagem.glb"), "GLTF")
-    vis = base.union(tampo).union(botoes).union(eletronica)
+    vis = base.union(pes).union(tampo).union(botoes).union(eletronica)
     cq.exporters.export(vis, str(SAIDA / "montagem_visualizacao.stl"), tolerance=0.1, angularTolerance=0.2)
+    relatorio["malhas"], f = checar_malhas(malhas)
+    falhas += f
 
-    exportar_web(base, tampo)
+    exportar_web(base, tampo, pes)
     print("renderizando prévias...")
-    cinza, claro, verm, verde = (0.30, 0.32, 0.36), (0.88, 0.89, 0.91), (0.85, 0.18, 0.18), (0.15, 0.55, 0.30)
-    grafite, branco, amarelo = (0.17, 0.18, 0.20), (0.93, 0.93, 0.92), (0.95, 0.72, 0.12)
-    grupos = [(gerar_botoes(GRUPOS_BOTOES["direcionais"]), branco),
-              (gerar_botoes(GRUPOS_BOTOES["ataque"]), verm),
-              (gerar_botoes(GRUPOS_BOTOES["auxiliares"]), amarelo)]
-    renderizar("previa_montagem", [(base, grafite), (tampo, cinza)] + grupos, 35, -60)
-    renderizar("previa_montagem_frente", [(base, grafite), (tampo, cinza)] + grupos, 22, -100)
-    renderizar("previa_tampo_cima", [(tampo, claro)], 90, -90)
-    renderizar("previa_tampo_baixo", [(tampo, claro)], -60, -60)
-    renderizar("previa_base", [(base, cinza), (eletronica, verde)], 55, -55)
-    renderizar("previa_teste_encaixe", [(teste, claro)], -45, -60, (900, 450))
-
-    (SAIDA / "relatorio.json").write_text(json.dumps(relatorio, indent=2, ensure_ascii=False) + "\n")
-    print(json.dumps(relatorio, indent=2, ensure_ascii=False))
-    if falhas:
-        print("FALHAS:\n  " + "\n  ".join(falhas))
-        sys.exit(1)
-    print("ok: todas as verificações passaram")
+    grupos = botoes_coloridos()
+    renderizar("previa_montagem", [(base, GRAFITE), (pes, TPU), (tampo, CINZA)] + grupos, 35, -60)
+    renderizar("previa_montagem_frente", [(base, GRAFITE), (pes, TPU), (tampo, CINZA)] + grupos, 22, -100)
+    renderizar("previa_tampo_cima", [(tampo, CLARO)], 90, -90)
+    renderizar("previa_tampo_baixo", [(tampo, CLARO)], -60, -60)
+    renderizar("previa_base", [(base, CINZA), (eletronica, VERDE)], 55, -55)
+    renderizar("previa_teste_encaixe", [(teste, CLARO)], -45, -60, (900, 450))
+    renderizar("previa_pes_tpu", [(pes_imp, (0.25, 0.25, 0.27))], 45, -60, (600, 450))
+    concluir(relatorio, falhas, SAIDA)
 
 
 if __name__ == "__main__":
