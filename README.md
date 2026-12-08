@@ -85,12 +85,12 @@ Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` r
 - **Atalhos com o controle ligado** (Select+Start): trocar SOCD, perfil, D-pad e trava sem reconectar.
 - **Trava de Select/Start/Home** contra pausa acidental (no Tekken World Tour, pausar custa o round).
 - **Configuração pelo navegador** (WebHID, Chrome/Edge), pelo cabo USB, sem instalar nada, com backup em JSON.
-- **Página própria no controle, pelo Wi-Fi** (modo configuração, segurando `S2` ao conectar): funciona no celular, sem internet e sem app, com os botões ao vivo, telemetria (leituras por segundo, temperatura, apertos e repiques por botão), toda a configuração e atualização do firmware. O Wi-Fi só liga nesse modo; jogando, o rádio fica desligado.
+- **Página própria no controle, pelo Wi-Fi** (modo configuração, segurando `S2` ao conectar): funciona no celular, sem internet e sem app, com os botões ao vivo, telemetria (leituras por segundo, temperatura, apertos e repiques por botão) e toda a configuração. Ela só configura: o firmware é atualizado sempre pela USB. O Wi-Fi só liga nesse modo; jogando, o rádio fica desligado.
 - **Sem turbo nem macros, de propósito**: são proibidos pela EVO, Capcom Pro Tour, Tekken World Tour e Combo Breaker. Cada botão físico aciona no máximo um botão do jogo.
 - **Debounce sem atraso**: o toque vale na hora; só as trepidações dos 3 ms seguintes são ignoradas.
 - Leitura de todos os botões com **uma única leitura de registrador**; o relatório USB só sai quando algo muda.
 - **Extras opcionais**, sem biblioteca externa: LED RGB da DevKit mostrando o modo, fita WS2812 com um LED por botão (RMT), display OLED SSD1306 com modo, SOCD, perfil e botões apertados (numa tarefa separada, sem atrasar a leitura), e pulso de medição de latência.
-- **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritores próprios, driver de classe XInput próprio, `nvs_*`, `gpio_config`, `esp_timer`, RMT, `Wire` e, só no modo configuração, `esp_wifi`, `esp_http_server` e `esp_ota_*`). O log sai pela classe `Serial` na porta `UART`, a 115200.
+- **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritores próprios, driver de classe XInput próprio, `nvs_*`, `gpio_config`, `esp_timer`, RMT, `Wire` e, só no modo configuração, `esp_wifi` e `esp_http_server`). O log sai pela classe `Serial` na porta `UART`, a 115200.
 
 ## Ligação
 
@@ -152,14 +152,13 @@ O controle guarda uma página própria e cria uma rede Wi-Fi só para ela. Não 
 Na página:
 
 - **Botões ao vivo:** o desenho do controle acende o botão apertado e marca com um anel o que sairia para o jogo, depois do remapeamento, da trava e do SOCD. Com SOCD Neutro, por exemplo, Esquerda + Direita acendem sem anel.
-- **Telemetria:** tempo ligado, temperatura do chip, leituras por segundo, maior intervalo entre leituras, aparelhos conectados e partição em uso. Uma tabela mostra o GPIO de cada botão, quantos apertos e quantos **repiques** ele teve. Repique é quando o contato trepida e o debounce segura; um botão com muitos repiques fica em vermelho, sinal de microswitch gasto ou terminal frouxo.
+- **Telemetria:** tempo ligado, temperatura do chip, leituras por segundo, maior intervalo entre leituras, e aparelhos conectados. Uma tabela mostra o GPIO de cada botão, quantos apertos e quantos **repiques** ele teve. Repique é quando o contato trepida e o debounce segura; um botão com muitos repiques fica em vermelho, sinal de microswitch gasto ou terminal frouxo.
 - **Configuração:** a mesma da página por cabo (modo USB, trava, perfis, SOCD, direções, remapeamento, backup em JSON).
 - **Senha da rede:** troque a senha padrão por uma sua (8 a 63 caracteres, sem acento). Ela vale a partir da próxima vez que entrar no modo. Se esquecer, o padrão de fábrica (`S1` + `S2` + `A1` ao conectar) volta a senha para `leverless`.
-- **Atualizar o firmware:** envie o arquivo `leverless-esp32s3-…-app.bin` da [página de releases](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/releases) (não o `-merged.bin`). O firmware novo é gravado na outra partição e só passa a valer se chegar inteiro e válido; se algo falhar, o atual continua. O controle confere se o arquivo é um app para ESP32-S3 antes de gravar.
 
 Para sair, use o botão *Sair* da página, desconecte o cabo ou deixe 10 minutos sem a página aberta: o controle reinicia no modo normal. O Wi-Fi **só existe nesse modo**; jogando, o rádio fica desligado, então a latência não muda.
 
-> Segurança: a rede usa WPA2 e aceita até 2 aparelhos. As ações que mudam algo (salvar, senha, firmware) só são aceitas vindas da própria página. Troque a senha padrão se for usar o modo perto de outras pessoas.
+> Segurança: a rede usa WPA2 e aceita até 2 aparelhos. As ações que mudam algo (salvar, senha, padrão de fábrica) só são aceitas vindas da própria página. A página **não atualiza o firmware**, de propósito: toda gravação é pela USB ([Como gravar](#como-gravar)), então ninguém na rede consegue trocar o firmware do controle. Troque a senha padrão se for usar o modo perto de outras pessoas.
 
 ### Pelo navegador, com cabo (WebHID)
 

@@ -124,15 +124,13 @@ size_t formatStatusJson(char* out, size_t cap, const WebStatus& s) {
 }
 
 size_t formatInfoJson(char* out, size_t cap, const char* version, const char* ssid,
-                      const char* partition, const int8_t gpioByBit[kButtons]) {
+                      const int8_t gpioByBit[kButtons]) {
   if (out == nullptr || cap == 0) return 0;
   JsonOut j(out, cap);
   j.add("{\"versao\":");
   j.str(version);
   j.add(",\"rede\":");
   j.str(ssid);
-  j.add(",\"particao\":");
-  j.str(partition);
   j.add(",\"perfis\":%u,\"botoes\":%u,\"gpio\":[", kProfiles, kButtons);
   for (uint8_t i = 0; i < kButtons; ++i) j.add(i ? ",%d" : "%d", gpioByBit[i]);
   j.add("]}");

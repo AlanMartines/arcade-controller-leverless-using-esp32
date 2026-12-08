@@ -23,7 +23,7 @@
         <li><span class="amostra cheio"></span> apertado</li>
         <li><span class="amostra anel"></span> o que sai para o jogo (depois do remapeamento, da trava e do SOCD)</li>
       </ul>
-      <p class="nota">Nada vai para o jogo neste modo: o controle só mostra o que enviaria.</p>
+      <p class="nota">Nada vai para o jogo neste modo: o controle só mostra o que enviaria. Esta página só configura; o firmware é atualizado sempre pela USB.</p>
     </section>
 
     <section class="cartao" aria-labelledby="t-tele">
@@ -34,7 +34,6 @@
         <div><dt>Leituras por segundo</dt><dd id="voltas">–</dd></div>
         <div><dt>Maior intervalo entre leituras</dt><dd id="intervalo">–</dd></div>
         <div><dt>Aparelhos na rede</dt><dd id="clientes">–</dd></div>
-        <div><dt>Partição em uso</dt><dd id="particao">–</dd></div>
       </dl>
       <details open>
         <summary>Apertos e repiques por botão</summary>
@@ -109,17 +108,6 @@
         <button type="submit" class="botao secundario">Trocar senha</button>
       </form>
       <p id="msg-senha" class="estado" role="status"></p>
-    </section>
-
-    <section class="cartao" aria-labelledby="t-fw">
-      <h2 id="t-fw">Atualizar o firmware</h2>
-      <p class="nota">Use o arquivo <code>leverless-esp32s3-…-app.bin</code> da página de releases (não o <code>-merged.bin</code>). A versão nova vai para a outra partição; se o envio falhar, o firmware atual continua.</p>
-      <form id="form-fw" class="linha">
-        <input id="arquivo-fw" type="file" accept=".bin,application/octet-stream" aria-label="Arquivo do firmware">
-        <button type="submit" class="botao secundario">Enviar</button>
-      </form>
-      <progress id="progresso" max="100" value="0" hidden></progress>
-      <p id="msg-fw" class="estado" role="status"></p>
     </section>
 
     <section class="cartao">

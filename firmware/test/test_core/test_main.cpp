@@ -459,11 +459,12 @@ void test_info_json_escapes() {
   for (uint8_t i = 0; i < kButtons; ++i) gpio[i] = static_cast<int8_t>(i);
   gpio[16] = -1;
   char out[256];
-  const size_t n = formatInfoJson(out, sizeof(out), "2.1.0", "Rede \"x\"", "app1", gpio);
+  const size_t n = formatInfoJson(out, sizeof(out), "2.1.0", "Rede \"x\"", gpio);
   TEST_ASSERT_GREATER_THAN(0, n);
   TEST_ASSERT_NOT_NULL(strstr(out, "\"rede\":\"Rede \\\"x\\\"\""));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"gpio\":[0,1,"));
   TEST_ASSERT_NOT_NULL(strstr(out, ",15,-1]}"));
+  TEST_ASSERT_NULL(strstr(out, "particao"));
 }
 
 int main() {

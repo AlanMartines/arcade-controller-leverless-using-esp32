@@ -59,8 +59,6 @@ details { margin: 0.6em 0; }
 summary { cursor: pointer; font-weight: 600; }
 .linha { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .linha input[type="password"] { flex: 1 1 12rem; }
-.linha input[type="file"] { flex: 1 1 12rem; min-width: 0; }
-progress { width: 100%; margin-top: 0.5rem; }
 .acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .botao { font: inherit; font-weight: 600; padding: 0.5rem 1rem; border-radius: 8px; border: 0; background: var(--destaque); color: #fff; cursor: pointer; }
 .botao.secundario { background: #fff; color: var(--texto); border: 1px solid var(--borda); }

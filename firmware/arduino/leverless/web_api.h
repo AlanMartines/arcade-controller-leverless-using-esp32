@@ -46,7 +46,7 @@ struct WebStatus {
 // JSON de /api/estado. Devolve o tamanho escrito, ou 0 se não couber.
 size_t formatStatusJson(char* out, size_t cap, const WebStatus& s);
 
-// JSON de /api/info: versão, nome da rede, partição em uso e o GPIO de cada
-// botão (índice = bit de buttons.h; -1 = sem pino). 0 se não couber.
+// JSON de /api/info: versão, nome da rede e o GPIO de cada botão (índice =
+// bit de buttons.h; -1 = sem pino). 0 se não couber.
 size_t formatInfoJson(char* out, size_t cap, const char* version, const char* ssid,
-                      const char* partition, const int8_t gpioByBit[kButtons]);
+                      const int8_t gpioByBit[kButtons]);

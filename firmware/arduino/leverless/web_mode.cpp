@@ -3,7 +3,6 @@
 #include <Arduino.h>  // temperatureRead()
 #include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -11,9 +10,6 @@
 #include "esp_http_server.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
-#include "esp_app_desc.h"
-#include "esp_app_format.h"
-#include "esp_ota_ops.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -100,10 +96,8 @@ esp_err_t webInfo(httpd_req_t* r) {
   int8_t gpio[kButtons];
   for (uint8_t i = 0; i < kButtons; ++i) gpio[i] = -1;
   for (const auto& p : pins::kMap) gpio[__builtin_ctz(p.button)] = static_cast<int8_t>(p.gpio);
-  const esp_partition_t* part = esp_ota_get_running_partition();
   char out[256];
-  const size_t n = formatInfoJson(out, sizeof(out), FW_VERSION_STRING, gWebSsidBuf,
-                                  part ? part->label : "?", gpio);
+  const size_t n = formatInfoJson(out, sizeof(out), FW_VERSION_STRING, gWebSsidBuf, gpio);
   if (n == 0) return httpd_resp_send_500(r);
   httpd_resp_set_type(r, "application/json");
   webCommonHeaders(r);
@@ -183,62 +177,6 @@ esp_err_t webPostCommand(httpd_req_t* r) {
   return webSendNoContent(r);
 }
 
-// Atualização OTA: grava na outra partição de app e só troca o boot se a
-// imagem inteira chegar e for válida (esp_ota_end confere o cabeçalho e o
-// SHA-256). Se algo falhar, o firmware atual continua.
-esp_err_t webPostFirmware(httpd_req_t* r) {
-  if (!webTrusted(r)) return ESP_OK;
-  const esp_partition_t* part = esp_ota_get_next_update_partition(nullptr);
-  if (part == nullptr) return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "sem particao de atualizacao");
-  if (r->content_len == 0 || r->content_len > part->size)
-    return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "arquivo vazio ou maior que a particao");
-
-  esp_ota_handle_t ota = 0;
-  if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK)
-    return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "falha ao iniciar a gravacao");
-
-  constexpr size_t kChunk = 4096;
-  char* buf = static_cast<char*>(malloc(kChunk));
-  bool ok = buf != nullptr;
-  size_t left = r->content_len;
-  // Confere o começo antes de gravar: imagem de app (0xE9), do ESP32-S3, com
-  // o descritor de app logo depois do 1º segmento. O binário unificado do
-  // gravador web começa pelo bootloader e cai aqui.
-  constexpr size_t kHead = 36;
-  if (ok && left >= kHead && webRecvAll(r, buf, kHead)) {
-    const auto* b = reinterpret_cast<const uint8_t*>(buf);
-    const uint16_t chip = b[12] | (b[13] << 8);
-    const uint32_t magic = b[32] | (b[33] << 8) | (b[34] << 16) | (static_cast<uint32_t>(b[35]) << 24);
-    ok = b[0] == 0xE9 && chip == ESP_CHIP_ID_ESP32S3 && magic == ESP_APP_DESC_MAGIC_WORD &&
-         esp_ota_write(ota, buf, kHead) == ESP_OK;
-    left -= kHead;
-  } else {
-    ok = false;
-  }
-  while (ok && left > 0) {
-    gWebLastUseUs = webNowUs();
-    const int n = httpd_req_recv(r, buf, left < kChunk ? left : kChunk);
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
-    if (n <= 0) {
-      ok = false;
-      break;
-    }
-    ok = esp_ota_write(ota, buf, static_cast<size_t>(n)) == ESP_OK;
-    left -= static_cast<size_t>(n);
-  }
-  free(buf);
-  if (!ok) {
-    esp_ota_abort(ota);
-    return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST,
-                               "envio interrompido ou arquivo nao e o .bin do app (firmware.bin)");
-  }
-  if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(part) != ESP_OK)
-    return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "imagem invalida; o firmware atual foi mantido");
-  webSendNoContent(r);
-  webSetCommand(WebCommand::Restart);
-  return ESP_OK;
-}
-
 // Portal cativo: qualquer outro endereço leva à página.
 esp_err_t webRedirect(httpd_req_t* r) {
   gWebLastUseUs = webNowUs();
@@ -272,7 +210,6 @@ bool webStartServer() {
   add("/api/config", HTTP_GET, webGetConfig);
   add("/api/config", HTTP_POST, webPostConfig);
   add("/api/senha", HTTP_POST, webPostPassword);
-  add("/api/firmware", HTTP_POST, webPostFirmware);
   add("/api/zerar", HTTP_POST, webPostCommand,
       reinterpret_cast<void*>(static_cast<uintptr_t>(WebCommand::ResetCounters)));
   add("/api/fabrica", HTTP_POST, webPostCommand,

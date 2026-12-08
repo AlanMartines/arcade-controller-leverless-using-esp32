@@ -13,7 +13,8 @@
 //   POST /api/senha     nova senha da rede (texto, 8 a 63 ASCII; vale no próximo boot)
 //   POST /api/zerar     zera os contadores   POST /api/sair    reinicia no modo normal
 //   POST /api/fabrica   padrão de fábrica (inclui a senha) e reinicia
-//   POST /api/firmware  atualização: corpo = .bin do app (não o unificado do gravador web)
+// Só configuração: o firmware NÃO é atualizado por aqui, de propósito. Toda
+// gravação de firmware é pela USB (gravador web, PlatformIO ou Arduino IDE).
 // Qualquer outro endereço redireciona para a página (portal cativo).
 #pragma once
 

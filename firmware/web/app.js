@@ -1,7 +1,8 @@
 // Página do modo configuração por Wi-Fi, servida pelo próprio controle
 // (firmware/src/web_mode.cpp). API na mesma origem:
 //   GET  /api/info, /api/estado (JSON), /api/config (binário, formato v1)
-//   POST /api/config, /api/senha, /api/zerar, /api/sair, /api/fabrica, /api/firmware
+//   POST /api/config, /api/senha, /api/zerar, /api/sair, /api/fabrica
+// Só configuração: o firmware é atualizado sempre pela USB, nunca por aqui.
 // Os POST levam o cabeçalho X-Leverless: 1 (o firmware recusa sem ele).
 //
 // Formato v1 (firmware/lib/core/src/config.h):
@@ -257,36 +258,6 @@ async function comando(caminho, aviso) {
   }
 }
 
-// ----------------------------------------------------------- firmware --
-
-function enviarFirmware(ev) {
-  ev.preventDefault();
-  const arq = $("arquivo-fw").files[0];
-  if (!arq) return;
-  if (/merged/i.test(arq.name)) {
-    mensagem("msg-fw", "Esse é o binário unificado (merged). Use o arquivo que termina em -app.bin.", true);
-    return;
-  }
-  const x = new XMLHttpRequest();
-  x.open("POST", "/api/firmware");
-  x.setRequestHeader("X-Leverless", "1");
-  x.setRequestHeader("Content-Type", "application/octet-stream");
-  $("progresso").hidden = false;
-  x.upload.onprogress = (e) => {
-    if (e.lengthComputable) $("progresso").value = Math.round((100 * e.loaded) / e.total);
-  };
-  x.onload = () => {
-    if (x.status >= 200 && x.status < 300) {
-      mensagem("msg-fw", "Firmware novo gravado. O controle está reiniciando no modo normal.");
-    } else {
-      mensagem("msg-fw", `Não gravou: ${x.responseText || x.status}`, true);
-    }
-  };
-  x.onerror = () => mensagem("msg-fw", "A conexão caiu durante o envio. O firmware atual continua.", true);
-  mensagem("msg-fw", "Enviando… não desligue o controle.");
-  x.send(arq);
-}
-
 // --------------------------------------------------------------- início --
 
 async function iniciar() {
@@ -296,7 +267,6 @@ async function iniciar() {
     const info = await (await fetch("/api/info", { cache: "no-store" })).json();
     $("rede").textContent = info.rede;
     $("versao").textContent = info.versao;
-    $("particao").textContent = info.particao;
     montarContadores(info.gpio);
     cfg = decodificar(await (await fetch("/api/config", { cache: "no-store" })).arrayBuffer());
     mostrarConfig();
@@ -321,7 +291,6 @@ $("identidade").addEventListener("click", () => {
   mostrarPerfil();
 });
 $("form-senha").addEventListener("submit", trocarSenha);
-$("form-fw").addEventListener("submit", enviarFirmware);
 $("zerar").addEventListener("click", () => comando("/api/zerar"));
 $("sair").addEventListener("click", () =>
   comando("/api/sair", "O controle está reiniciando no modo normal. Pode fechar esta página."));
