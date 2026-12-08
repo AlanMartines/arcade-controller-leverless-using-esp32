@@ -134,3 +134,9 @@ pio test -e native
 - [Hall effect custom leverless (r/fightsticks)](https://www.reddit.com/r/fightsticks/comments/1m9za5s/hall_effect_custom_leverless/)
 - [Modular arcade controller (frankylau5)](https://frankylau5.wordpress.com/2025/06/18/modular-arcade-controller/)
 - [ESP32 button display controller (schematik.io)](http://schematik.io/projects/esp32-button-display-controller-9eys)
+
+## Licença
+
+Este projeto usa a [licença MIT](LICENSE). Ela cobre o firmware, a PCB (KiCad), o case 3D, os scripts geradores, a documentação e as imagens. Você pode usar, copiar, modificar, distribuir e vender, inclusive em projetos fechados, desde que mantenha o aviso de copyright e o texto da licença. O projeto é fornecido "no estado em que se encontra", sem garantia.
+
+Componentes de terceiros mantêm as próprias licenças: o Three.js em [docs/visualizador/vendor/](docs/visualizador/vendor/) também é MIT ([LICENSE-three.txt](docs/visualizador/vendor/LICENSE-three.txt)). Os nomes Sanwa, Seimitsu, Qanba, Espressif e Hit Box citados na documentação pertencem aos respectivos donos.
