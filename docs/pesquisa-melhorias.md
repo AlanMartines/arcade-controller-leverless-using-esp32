@@ -68,7 +68,7 @@ Detalhes em [case-variantes.md](case-variantes.md).
 | 17 | Tampo de acrílico com arte, preso com ímãs (8 × 10×3 mm) | **Feito** (variante `--acrilico`) |
 | 18 | Contra empenamento do PETG: brim de 5–8 mm; opção de case em duas metades com cauda de andorinha, para mesas com menos de 250 mm | **Feito** (variante `--duas-metades`; brim nas recomendações de impressão) |
 | 19 | Conector USB-C de painel com alívio de tensão | **Feito** (variante `--usb-painel`) |
-| 20 | Variante com espaçamento de 30–31 mm e outra com os lados inclinados em sentidos opostos | **Parcial**: 31 mm feito (`--espacamento-31`); **lados inclinados pendentes**. O ângulo de 10–15° é estimativa **(não verificado)** |
+| 20 | Variante com espaçamento de 30–31 mm e outra com os lados inclinados em sentidos opostos | **Feito**: `--espacamento-31` e `--lados-inclinados` (12°, escolha de projeto). O ângulo de 10–15° é estimativa **(não verificado)** |
 
 Falta também imprimir o case e conferir os encaixes na peça real.
 
@@ -89,7 +89,7 @@ Falta também imprimir o case e conferir os encaixes na peça real.
 3. Imprimir o case e conferir os encaixes.
 4. Fotos da montagem, preços conferidos e lista de placas testadas.
 5. Criar a tag v2.0.0.
-6. Variante com os lados inclinados, Choc v2 e Hall effect.
+6. Choc v2 e Hall effect.
 
 ## Regras de torneio (resumo)
 

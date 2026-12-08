@@ -2,6 +2,11 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). As versões seguem [SemVer](https://semver.org/lang/pt-BR/) e valem para o firmware ([firmware/VERSION](firmware/VERSION)).
 
+## [Não lançado]
+
+### Adicionado
+- **Variante de case `--lados-inclinados`**: o grupo da mão esquerda gira 12° no sentido horário e o da direita 12° no anti-horário, com a mesma folga entre abas do layout padrão. Não combina com `--duas-metades`.
+
 ## [2.0.0] - 2026-12-08
 
 ### Adicionado

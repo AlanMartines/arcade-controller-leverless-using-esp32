@@ -42,11 +42,11 @@ Arquivos do modelo:
 | [leverless.glb.gz](docs/visualizador/leverless.glb.gz) | A mesma montagem comprimida, usada pela página |
 | [tampo.stl](case/saida/tampo.stl), [base.stl](case/saida/base.stl), [teste_encaixe.stl](case/saida/teste_encaixe.stl) | Peças para imprimir. Clique no arquivo para girá-lo no visualizador 3D do próprio GitHub |
 | [pes_tpu.stl](case/saida/pes_tpu.stl) | 4 pés antiderrapantes, para imprimir em TPU 95A |
-| [case/saida/variantes/](case/saida/variantes/) | Variantes: tampo de acrílico com ímãs (com gabarito DXF/SVG), USB-C de painel, case em duas metades e espaçamento de 31 mm |
+| [case/saida/variantes/](case/saida/variantes/) | Variantes: tampo de acrílico com ímãs (com gabarito DXF/SVG), USB-C de painel, case em duas metades, espaçamento de 31 mm e lados inclinados |
 | [montagem_visualizacao.stl](case/saida/montagem_visualizacao.stl) | Montagem inteira em um STL só, para ver no GitHub |
 | [case/saida/](case/saida/) | Todos os formatos: STL, 3MF, STEP e GLB |
 
-O tampo tem uma grade de nervuras por baixo, e a base tem uma moldura para lastro (chapa de aço de até 89 × 69 × 3 mm) e encaixes para os pés de TPU. Com flags, o gerador cria as variantes: tampo de acrílico preso por ímãs, conector USB-C de painel com alívio de tensão, case em duas metades com encaixe tipo cauda de andorinha (para mesas a partir de 203 mm) e espaçamento de 31 mm. Detalhes e recomendações de impressão em [docs/case-variantes.md](docs/case-variantes.md). O modelo ainda não foi impresso nem montado.
+O tampo tem uma grade de nervuras por baixo, e a base tem uma moldura para lastro (chapa de aço de até 89 × 69 × 3 mm) e encaixes para os pés de TPU. Com flags, o gerador cria as variantes: tampo de acrílico preso por ímãs, conector USB-C de painel com alívio de tensão, case em duas metades com encaixe tipo cauda de andorinha (para mesas a partir de 203 mm), espaçamento de 31 mm e grupos das mãos girados 12° em sentidos opostos. Detalhes e recomendações de impressão em [docs/case-variantes.md](docs/case-variantes.md). O modelo ainda não foi impresso nem montado.
 
 Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` reconstrói as peças, as prévias, o GLB e a cópia `.glb.gz` do visualizador. Com `--so-web`, regera só o GLB e a cópia comprimida. O visualizador ([docs/visualizador/](docs/visualizador/)) usa o Three.js copiado na própria pasta, um leitor de GLB próprio e uma câmera orbital própria, sem CDN.
 

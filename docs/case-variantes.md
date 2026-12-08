@@ -17,7 +17,7 @@ Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) implementadas no 
 ```bash
 cd case
 ../.venv-cad/bin/python gerar_case.py                  # case padrão
-../.venv-cad/bin/python gerar_case.py --variantes      # as 4 variantes, uma por vez
+../.venv-cad/bin/python gerar_case.py --variantes      # as 5 variantes, uma por vez
 ../.venv-cad/bin/python gerar_case.py --duas-metades --acrilico   # dá para combinar
 ```
 
@@ -52,6 +52,15 @@ Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/
 - A base também sai de novo, porque as posições dos ressaltos e a cavidade do lastro dependem da posição dos botões.
 - Resultados completos em `case/saida/variantes/espacamento_31/relatorio.json`.
 - Menor folga entre abas: 3,13 mm (era 1,16 mm). Nervuras com passo de 50 mm nas duas direções. Os ressaltos ficaram nos mesmos lugares. A cavidade do lastro cai para 89 × 64,1 mm, porque o B1 desceu.
+
+### `--lados-inclinados`: grupos das mãos girados em sentidos opostos
+
+- O grupo da mão esquerda (LEFT, DOWN, RIGHT) gira **12° no sentido horário** e o da direita (B1–B4, R1, R2, L1, L2) gira **12° no anti-horário**, cada um em torno do próprio centro. A ideia é acompanhar o ângulo dos antebraços, que chegam ao controle vindo de fora para dentro, como no Bishop Maestro. O UP e a fileira de cima não mudam.
+- O ângulo fica em `ANGULO_LADOS` e aceita de 0 a 15°. A faixa de 10–15° citada na pesquisa é estimativa **(não verificada)**; 12° é escolha de projeto. Vale imprimir só o tampo e testar com as mãos antes de imprimir a base.
+- Depois do giro, o gerador desloca cada grupo o mínimo possível, em passos de 0,5 mm, para que a folga entre abas não fique menor que a do layout padrão (1,16 mm) e para que o espaço dos fios sob os botões não pegue os suportes da placa de expansão. Com 12°: esquerda +2,0 / +4,5 mm e direita +4,0 / −1,0 mm (x / y).
+- A base também sai de novo: a cavidade do lastro cai para 77,3 × 69 mm, porque o B1 foi para a direita. Os ressaltos ficaram nos mesmos lugares.
+- Combina com `--acrilico`, `--usb-painel` e `--espacamento-31`. **Não combina com `--duas-metades`:** com os grupos girados, nenhuma linha de corte passa a mais de 2 mm de todos os furos, e o gerador para com "não há lugar para a emenda das metades".
+- Resultados completos em `case/saida/variantes/lados_inclinados/relatorio.json`.
 
 ## Verificações automáticas
 

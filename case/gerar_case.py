@@ -17,6 +17,8 @@ Variantes opcionais (saem em saida/variantes/<nome>/, ver docs/case-variantes.md
                    de tensão por abraçadeira, no lugar da abertura atual
   --duas-metades   base e tampo em duas metades com encaixe cauda de andorinha
   --espacamento-31 layout com 31 mm entre centros (em vez de 29)
+  --lados-inclinados  grupo da mão esquerda girado no sentido horário e o da
+                   direita no anti-horário (ANGULO_LADOS, 12° por padrão)
   --variantes      gera cada uma das variantes acima, uma por vez
 As flags podem ser combinadas (ex.: --duas-metades --acrilico).
 
@@ -216,6 +218,20 @@ FOLGA_DOVETAIL = 0.2                    # por lado (comunidade: 0.15–0.25 por 
 PASSO_PADRAO = 29.0                     # LEFT–DOWN no layout padrão
 PASSO_VARIANTE = 31.0
 
+# Lados inclinados (variante): cada grupo de mão gira em torno do próprio
+# centro, em sentidos opostos, para acompanhar o ângulo dos antebraços (como
+# no Bishop Maestro). A esquerda gira no sentido horário e a direita no
+# anti-horário. A faixa de 10–15° é estimativa da pesquisa (NÃO VERIFICADA);
+# 12° é escolha de projeto. Depois do giro, cada grupo é deslocado o mínimo
+# necessário para a folga entre abas não ficar menor que a do layout padrão e
+# para livrar os suportes da placa (busca determinística em passos de 0,5 mm).
+ANGULO_LADOS = 12.0
+ANGULO_LADOS_FAIXA = (0.0, 15.0)
+GRUPO_MAO_ESQ = ("LEFT", "DOWN", "RIGHT")
+GRUPO_MAO_DIR = ("B1", "B2", "B3", "B4", "R1", "R2", "L1", "L2")
+DESLOC_LADOS_MAX, DESLOC_LADOS_PASSO = 8.0, 0.5
+INCLINACAO = {}                         # preenchido por aplicar_inclinacao()
+
 # Contorno externo (y para cima)
 X0, X1 = -37.5, 210.5
 Y0, Y1 = -126.0, 74.0
@@ -289,6 +305,71 @@ def aplicar_espacamento(passo: float):
     f = passo / PASSO_PADRAO
     BOTOES = {n: (x * f, y * f, t) for n, (x, y, t) in BOTOES.items()}
     RESSALTOS = posicoes_ressaltos()
+
+
+def menor_folga_abas(botoes) -> float:
+    return min(math.dist(p[:2], q[:2]) - (BOTAO[p[2]]["aba"] + BOTAO[q[2]]["aba"]) / 2
+               for p, q in itertools.combinations(botoes.values(), 2))
+
+
+def aplicar_inclinacao(angulo: float):
+    """Variante: gira o grupo da mão esquerda `angulo` graus no sentido
+    horário e o da direita no anti-horário, cada um em torno do próprio
+    centro. Depois desloca cada grupo (primeiro o da esquerda) o mínimo
+    possível para que: a folga entre abas fique pelo menos igual à do layout
+    de antes do giro; todos os botões continuem longe das paredes; e o espaço
+    dos fios sob cada botão não pegue um suporte da placa de expansão."""
+    global BOTOES, RESSALTOS
+    if not ANGULO_LADOS_FAIXA[0] <= angulo <= ANGULO_LADOS_FAIXA[1]:
+        raise ValueError(f"ângulo {angulo} fora de {ANGULO_LADOS_FAIXA}")
+    alvo = menor_folga_abas(BOTOES)
+    suportes = [adapt_para_caso(*f) for f in ADAPT_FUROS]
+
+    def girar(b, nomes, graus):
+        cx = sum(b[n][0] for n in nomes) / len(nomes)
+        cy = sum(b[n][1] for n in nomes) / len(nomes)
+        c, s = math.cos(math.radians(graus)), math.sin(math.radians(graus))
+        for n in nomes:
+            x, y, t = b[n]
+            b[n] = (cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c, t)
+
+    def valido(b, nomes):
+        for n in nomes:
+            x, y, t = b[n]
+            r = REBAIXO_DIAM[t] / 2 + 1
+            if not (XI0 + r < x < XI1 - r and YI0 + r < y < YI1 - r):
+                return False
+            if any(math.dist((x, y), p) < BOTAO[t]["aba"] / 2 + SUPORTE_PCB_DIAM / 2 + 1 for p in suportes):
+                return False
+            for m, (u, v, tu) in b.items():
+                if m != n and math.dist((x, y), (u, v)) - (BOTAO[t]["aba"] + BOTAO[tu]["aba"]) / 2 < alvo - 1e-9:
+                    return False
+        return True
+
+    b = dict(BOTOES)
+    girar(b, GRUPO_MAO_ESQ, -angulo)
+    girar(b, GRUPO_MAO_DIR, angulo)
+    n = int(DESLOC_LADOS_MAX / DESLOC_LADOS_PASSO)
+    passos = [i * DESLOC_LADOS_PASSO for i in range(-n, n + 1)]
+    ordem = sorted(itertools.product(passos, passos), key=lambda d: (math.hypot(*d), d))
+    desloc = {}
+    for lado, nomes in (("mao_esquerda", GRUPO_MAO_ESQ), ("mao_direita", GRUPO_MAO_DIR)):
+        for dx, dy in ordem:
+            c = dict(b)
+            for nome in nomes:
+                x, y, t = c[nome]
+                c[nome] = (x + dx, y + dy, t)
+            if valido(c, nomes):
+                b, desloc[lado] = c, [dx, dy]
+                break
+        else:
+            raise ValueError(f"{angulo}°: nenhum deslocamento de até {DESLOC_LADOS_MAX} mm serve para {lado}")
+    BOTOES = b
+    RESSALTOS = posicoes_ressaltos()
+    INCLINACAO.update({"angulo_graus": angulo, "mao_esquerda": "horário", "mao_direita": "anti-horário",
+                       "deslocamento_mm": desloc,
+                       "folga_alvo_entre_abas_mm": round(alvo, 2),
+                       "posicoes_mm": {k: [round(x, 2), round(y, 2)] for k, (x, y, _) in BOTOES.items()}})
 
 
 def cilindro_x(x0, x1, y, z, d):
@@ -1433,7 +1514,7 @@ def concluir(relatorio, falhas, pasta):
     print(f"ok: todas as verificações passaram ({pasta.relative_to(AQUI)})")
 
 
-FLAGS_VARIANTE = ("--acrilico", "--usb-painel", "--duas-metades", "--espacamento-31")
+FLAGS_VARIANTE = ("--acrilico", "--usb-painel", "--duas-metades", "--espacamento-31", "--lados-inclinados")
 
 
 def gerar_variante(flags):
@@ -1444,8 +1525,11 @@ def gerar_variante(flags):
     pasta.mkdir(parents=True, exist_ok=True)
     acr, usb = "--acrilico" in flags, "--usb-painel" in flags
     esp, met = "--espacamento-31" in flags, "--duas-metades" in flags
+    inc = "--lados-inclinados" in flags
     if esp:
         aplicar_espacamento(PASSO_VARIANTE)
+    if inc:
+        aplicar_inclinacao(ANGULO_LADOS)
     print(f"variante {nome}: gerando peças...")
     base, tampo = gerar_base(usb), gerar_tampo(acr)
     botoes, eletronica = gerar_visualizacao()
@@ -1455,6 +1539,8 @@ def gerar_variante(flags):
         extras["acrilico"] = gerar_acrilico()
     relatorio, falhas = verificar(base, tampo, botoes, eletronica, extras, usb_painel=usb, metades=met)
     relatorio["variante"] = nome
+    if inc:
+        relatorio["lados_inclinados"] = INCLINACAO
     malhas = []
     if met:
         partes, info = dividir_case(base, tampo, usb, acr)
@@ -1463,9 +1549,9 @@ def gerar_variante(flags):
         for n, p in partes.items():
             malhas += exportar(n, p, exts=("stl", "3mf"), pasta=pasta)
     else:
-        if usb or esp:
+        if usb or esp or inc:
             malhas += exportar("base", base, exts=("stl", "3mf"), pasta=pasta)
-        if acr or esp:
+        if acr or esp or inc:
             malhas += exportar("tampo", tampo, exts=("stl", "3mf"), pasta=pasta)
     if acr:
         relatorio["gabarito_acrilico"] = exportar_gabarito_acrilico(pasta)
@@ -1485,7 +1571,9 @@ def gerar_variante(flags):
         renderizar("previa_tampo_baixo", [(tampo, CLARO)], -60, -60, pasta=pasta)
     elif usb:
         renderizar("previa", [(base, CINZA), (eletronica, VERDE)], 30, -150, pasta=pasta)
-    elif esp:
+    elif esp or inc:
+        if inc:
+            renderizar("previa_tampo_cima", [(tampo, CLARO)], 90, -90, pasta=pasta)
         renderizar("previa", [(base, GRAFITE), (tampo, CINZA)] + botoes_coloridos(), 35, -60, pasta=pasta)
     concluir(relatorio, falhas, pasta)
 
