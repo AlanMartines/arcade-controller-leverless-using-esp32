@@ -23,56 +23,73 @@ Itens marcados com **(não verificado)** vieram de busca ou de dedução e não 
 
 Comparado com os projetos ESP32 e RP2040 encontrados (tabela no fim):
 
-- **SOCD:** 3 modos, salvos na NVS. Os outros projetos com ESP32 têm um modo fixo ou não permitem trocar.
+- **SOCD:** 5 modos, salvos na NVS e trocáveis por atalho. Os outros projetos com ESP32 têm um modo fixo ou não permitem trocar.
 - **Case:** paramétrico em CadQuery e conferido automaticamente. Os outros publicam STL ou CAD fixo.
 - **Visualizador 3D na web:** não achei nada parecido em outro projeto.
 - **Montagem sem solda:** placa de expansão com bornes.
 - **Documentação em português:** não existe guia em PT-BR para montar um leverless com ESP32-S3.
 
-## O que falta, em ordem de prioridade
+## Lista original de prioridades
+
+Esta é a lista da pesquisa, escrita antes do firmware 2.0.0. A coluna **Situação** mostra o estado atual. "Sem teste em hardware" quer dizer que o código compila e a lógica foi testada no PC, mas ainda não rodou numa placa real nem num console.
 
 ### P1 — necessário para competir
 
-| # | Item | Por quê | Esforço |
+| # | Item | Por quê | Situação |
 |---|---|---|---|
-| 1 | **SOCD padrão = Neutro nos dois eixos** (hoje é Up-priority) | EVO e Combo Breaker proíbem mandar direções opostas no mesmo frame. A regra da Capcom para leverless (só lida em matéria de imprensa) aponta para neutro. Neutro é a opção mais segura | baixo |
-| 2 | Modos SOCD extras: First Input, Second Input e Bypass | Hit Box, Brook e GP2040-CE oferecem esses modos. Bypass serve para jogos que tratam SOCD sozinhos | baixo |
-| 3 | **XInput** (Xbox 360 no PC) e troca de modo segurando um botão no boot, no padrão do GP2040-CE: B1 = Switch, B2 = XInput, B3 = DInput | É o modo padrão do PC e o que mais falta. Referência: o exemplo XInput do componente `espp/usb_device`, para ESP32-S3 com TinyUSB | médio (1–2 semanas) |
-| 4 | Trocar o SOCD por atalho com o controle ligado, sem reiniciar | GP2040-CE e Brook fazem isso | baixo |
-| 5 | Trava do Start/Home | No Tekken World Tour, pausar sem querer custa o round | baixo |
-| 6 | Garantir as regras de torneio: sem turbo e sem macros, e cada botão envia um único comando | Proibido pela EVO, pelo Combo Breaker, pelo Tekken World Tour e pelo 2XKO | já atendido; documentar |
+| 1 | SOCD padrão = Neutro nos dois eixos (antes era Up-priority) | EVO e Combo Breaker proíbem mandar direções opostas no mesmo frame. A regra da Capcom para leverless (só lida em matéria de imprensa) aponta para neutro | **Feito** |
+| 2 | Modos SOCD extras: First Input, Second Input e Bypass | Hit Box, Brook e GP2040-CE oferecem esses modos. Bypass serve para jogos que tratam SOCD sozinhos | **Feito** (Second Input se chama Last Win no firmware) |
+| 3 | XInput (Xbox 360 no PC) e troca de modo segurando um botão ao conectar, no padrão do GP2040-CE | É o modo padrão do PC | **Feito**; sem teste em hardware |
+| 4 | Trocar o SOCD por atalho com o controle ligado, sem reiniciar | GP2040-CE e Brook fazem isso | **Feito** (S1+S2) |
+| 5 | Trava do Start/Home | No Tekken World Tour, pausar sem querer custa o round | **Feito** |
+| 6 | Sem turbo e sem macros; cada botão envia um único comando | Proibido pela EVO, pelo Combo Breaker, pelo Tekken World Tour e pelo 2XKO | **Feito** e documentado no README |
 
 ### P2 — facilidade de uso
 
-| # | Item | Observação |
+| # | Item | Situação |
 |---|---|---|
-| 7 | **CI no GitHub Actions** | `pio run`, `pio test -e native`, ERC/DRC com `kicad-cli` (imagem `kicad/kicad` com versão fixada) e geração dos STL. Mais o badge de CI |
-| 8 | **Release automática por tag `v*`** | Os `.bin` mais um `merged-flash.bin`, montado com `esptool --chip esp32s3 merge-bin`. No S3 o bootloader fica no offset 0x0, não 0x1000 |
-| 9 | **Gravar pelo navegador** com o ESP Web Tools, usando os JS do próprio repositório (sem CDN, compatível com a CSP) | Funciona no Chrome e no Edge, desktop e Android; não funciona no iOS. Usar `serialType` = `cdc` para a USB nativa |
-| 10 | Nintendo Switch (como o controle Pokken/HORIPAD, VID 0x0F0D) | 2–4 semanas, com teste em console de verdade |
-| 11 | Remapeamento de botões e perfis salvos na NVS | Sem custo de latência |
-| 12 | Configuração pelo navegador via **WebHID** (Chrome/Edge), sem Wi-Fi | O Wi-Fi divide o rádio e não há medição publicada do impacto na latência |
-| 13 | **Medir e publicar a latência** | LED mais câmera de 240 fps ou mais, comparando com o GP2040-CE no mesmo equipamento. Hoje não existe número independente para nenhum controle; o GP2040-CE declara 0,76 ms (XInput), e esse número é dele mesmo |
-| 14 | CHANGELOG, CONTRIBUTING, guia de montagem com fotos, BOM com links e preços em R$, lista de placas testadas | — |
+| 7 | CI no GitHub Actions: firmware, testes no PC, ERC/DRC do KiCad e geração do case | **Feito** |
+| 8 | Release automática por tag `v*`, com os `.bin` e um `merged-flash.bin` (no S3 o bootloader fica no offset 0x0) | **Feito**; **falta criar a tag v2.0.0** |
+| 9 | Gravar pelo navegador com o ESP Web Tools, com os JS no próprio repositório (sem CDN) | **Feito**; sem teste com placa |
+| 10 | Nintendo Switch (como o controle HORIPAD, VID 0x0F0D) | **Feito**; sem teste em console |
+| 11 | Remapeamento de botões e perfis salvos na NVS | **Feito** (4 perfis) |
+| 12 | Configuração pelo navegador via WebHID (Chrome/Edge), sem Wi-Fi | **Feito**; sem teste com placa |
+| 13 | Medir e publicar a latência, com LED e câmera de 240 fps ou mais, comparando com o GP2040-CE no mesmo equipamento | **Pendente**: método e instrumentação prontos ([latencia.md](latencia.md)), falta medir. O GP2040-CE declara 0,76 ms (XInput); esse número é dele mesmo |
+| 14 | CHANGELOG, CONTRIBUTING, guia de montagem com fotos, BOM com links e preços em R$, lista de placas testadas | **Parcial**: CHANGELOG, CONTRIBUTING e guia feitos; **faltam as fotos, os preços conferidos e a lista de placas testadas** |
 
 ### P3 — case e ergonomia
 
-| # | Item | Observação |
+Detalhes em [case-variantes.md](case-variantes.md).
+
+| # | Item | Situação |
 |---|---|---|
-| 15 | **Reforçar o tampo** com nervuras por baixo | *Correção:* a conta "4 mm − 2,5 mm = 1,5 mm de piso" estava errada. O rebaixo tem 1,5 mm de profundidade e a chapa na trava tem 2,5 mm (ver [case-variantes.md](case-variantes.md)). As nervuras foram feitas assim mesmo, para dar rigidez |
-| 16 | Bolso para lastro (chapa de aço de 2–3 mm ou moedas) e pés de TPU 95A | Para não escorregar no colo nem na mesa |
-| 17 | Tampo de acrílico com arte, preso com ímãs (8 × 10×3 mm, como na Slimbox) ou com 2 parafusos | Trocar a arte sem desmontar |
-| 18 | Contra empenamento do PETG: brim de 5–8 mm e cantos arredondados. Opção de case em duas metades com encaixe tipo cauda de andorinha (dovetail), para mesas com menos de 250 mm | — |
-| 19 | Conector USB-C de painel com alívio de tensão | — |
-| 20 | Variante com espaçamento de 30–31 mm entre botões e outra com os lados inclinados em sentidos opostos | Opcionais. O espaçamento atual de 29 mm é o padrão da comunidade. O ângulo de 10–15° é estimativa **(não verificado)** |
+| 15 | Reforçar o tampo com nervuras por baixo | **Feito**. *Correção:* a conta "4 mm − 2,5 mm = 1,5 mm de piso" estava errada; o rebaixo tem 1,5 mm de profundidade e a chapa na trava tem 2,5 mm. As nervuras foram feitas assim mesmo, para dar rigidez |
+| 16 | Bolso para lastro (chapa de aço de 2–3 mm ou moedas) e pés de TPU 95A | **Feito** |
+| 17 | Tampo de acrílico com arte, preso com ímãs (8 × 10×3 mm) | **Feito** (variante `--acrilico`) |
+| 18 | Contra empenamento do PETG: brim de 5–8 mm; opção de case em duas metades com cauda de andorinha, para mesas com menos de 250 mm | **Feito** (variante `--duas-metades`; brim nas recomendações de impressão) |
+| 19 | Conector USB-C de painel com alívio de tensão | **Feito** (variante `--usb-painel`) |
+| 20 | Variante com espaçamento de 30–31 mm e outra com os lados inclinados em sentidos opostos | **Parcial**: 31 mm feito (`--espacamento-31`); **lados inclinados pendentes**. O ângulo de 10–15° é estimativa **(não verificado)** |
+
+Falta também imprimir o case e conferir os encaixes na peça real.
 
 ### P4 — extras
 
-- LEDs WS2812 por botão, controlados pelo periférico RMT, sem biblioteca. O exemplo oficial é `peripherals/rmt/led_strip`.
-- Display OLED SSD1306 por `Wire`, com framebuffer próprio.
-- Botões de baixo perfil (Kailh Choc v2) numa placa separada.
-- Botões Hall effect (rapid trigger). O ESP32-S3 tem 20 canais de ADC, o que dá para 17 sensores sem multiplexador. A velocidade de leitura de 17 canais a 1 kHz ainda precisa ser medida.
-- PS4/PS5: **fora do escopo**. Sem chip licenciado o PS4 desconecta depois de uns 8 minutos. Repassar a autenticação de um controle original exigiria uma segunda porta USB host, e o ESP32-S3 só tem uma porta OTG. Extrair chaves de controle original está descartado.
+| Item | Situação |
+|---|---|
+| LEDs WS2812 por botão, pelo periférico RMT, sem biblioteca | **Feito**; sem teste em hardware |
+| Display OLED SSD1306 por `Wire`, com framebuffer próprio | **Feito**; sem teste em hardware |
+| Botões de baixo perfil (Kailh Choc v2) numa placa separada | **Pendente** |
+| Botões Hall effect (rapid trigger). O ESP32-S3 tem 20 canais de ADC, o que dá para 17 sensores sem multiplexador | **Pendente**; antes é preciso medir a leitura de 17 canais a 1 kHz |
+| PS4/PS5 | **Fora do escopo**. Sem chip licenciado o PS4 desconecta depois de uns 8 minutos. Repassar a autenticação de um controle original exigiria uma segunda porta USB host, e o ESP32-S3 só tem uma porta OTG. Extrair chaves de controle original está descartado |
+
+### O que falta, em resumo
+
+1. Testar numa placa real e num console: XInput, Switch, WebHID, gravação pelo navegador, LEDs e OLED.
+2. Medir e publicar a latência.
+3. Imprimir o case e conferir os encaixes.
+4. Fotos da montagem, preços conferidos e lista de placas testadas.
+5. Criar a tag v2.0.0.
+6. Variante com os lados inclinados, Choc v2 e Hall effect.
 
 ## Regras de torneio (resumo)
 
