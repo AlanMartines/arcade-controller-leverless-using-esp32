@@ -1,6 +1,16 @@
 # Leverless Arcade Controller — ESP32-S3
 
 [![Licença: MIT](https://img.shields.io/github/license/AlanMartines/arcade-controller-leverless-using-esp32?label=licen%C3%A7a)](LICENSE)
+[![GitHub Pages](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/actions/workflows/pages/pages-build-deployment)
+[![Último commit](https://img.shields.io/github/last-commit/AlanMartines/arcade-controller-leverless-using-esp32?label=%C3%BAltimo%20commit)](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/commits/main)
+[![Modelo 3D](https://img.shields.io/badge/modelo%203D-abrir%20no%20navegador-6f42c1?logo=threedotjs&logoColor=white)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)
+
+[![ESP32-S3](https://img.shields.io/badge/ESP32--S3-USB%20HID-E7352C?logo=espressif&logoColor=white)](docs/pinout.md)
+[![PlatformIO](https://img.shields.io/badge/PlatformIO-firmware-F5822A?logo=platformio&logoColor=white)](firmware/)
+[![Arduino IDE](https://img.shields.io/badge/Arduino%20IDE-.ino-00878F?logo=arduino&logoColor=white)](firmware/arduino/)
+[![KiCad 9](https://img.shields.io/badge/KiCad-9-314CB0?logo=kicad&logoColor=white)](hardware/)
+[![CadQuery](https://img.shields.io/badge/CadQuery-case%203D-1f6feb?logo=python&logoColor=white)](case/)
+[![Three.js](https://img.shields.io/badge/Three.js-r187-000000?logo=threedotjs&logoColor=white)](docs/visualizador/)
 
 **[🎮 Ver o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** · [Modelo aberto, com a eletrônica](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1)
 
