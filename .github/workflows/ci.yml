@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Firmware (testes nativos + build ESP32-S3)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Cache do PlatformIO
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+      - name: Instalar PlatformIO
+        run: pip install --upgrade platformio
+      - name: Testes da lógica (Unity, no PC)
+        run: pio test -e native
+      - name: Build do firmware
+        run: pio run -e esp32s3
+      - name: Script do binário web (sintaxe)
+        run: bash -n tools/gerar_bin_web.sh
+
+  kicad:
+    name: KiCad (ERC + DRC)
+    runs-on: ubuntu-24.04
+    container:
+      image: kicad/kicad:9.0.8
+      # a imagem roda como usuário "kicad"; o checkout precisa escrever no workspace
+      options: --user root
+    defaults:
+      run:
+        working-directory: hardware
+    steps:
+      - uses: actions/checkout@v7
+      - name: ERC do esquemático
+        run: |
+          kicad-cli sch erc --exit-code-violations --format json \
+            -o "$RUNNER_TEMP/erc.json" leverless_carrier.kicad_sch
+      - name: DRC da placa (com paridade com o esquemático)
+        # As exceções de hardware/README.md (1 spoke no alívio térmico, área sem
+        # cobre sob a antena) já estão nas regras do projeto; não há filtro aqui.
+        run: |
+          kicad-cli pcb drc --exit-code-violations --schematic-parity --severity-all \
+            --format json -o "$RUNNER_TEMP/drc.json" leverless_carrier.kicad_pcb
+      - name: Relatórios
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kicad-relatorios
+          path: |
+            ${{ runner.temp }}/erc.json
+            ${{ runner.temp }}/drc.json
+          if-no-files-found: ignore
+
+  case:
+    name: Case (CadQuery + verificações)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: case/requirements.txt
+      - name: Bibliotecas do OpenCascade
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa
+      - name: Dependências (cadquery, trimesh, numpy, pillow)
+        run: pip install -r case/requirements.txt
+      - name: Gerar peças e verificar
+        # sai com código 1 se alguma verificação de verificar() falhar
+        run: python case/gerar_case.py
+      - name: STL e relatório
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: case-saida
+          path: |
+            case/saida/*.stl
+            case/saida/relatorio.json
+          if-no-files-found: ignore

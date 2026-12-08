@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Os dois hashes liberam só os atributos style fixos do diálogo "nenhuma porta escolhida" do ESP Web Tools. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-hashes' 'sha256-w68cv7ZL7DW/1c2v0g4i6aPlMi0iRw663JuMxEmNmU4=' 'sha256-2PZQPqAcY6IE7H879XiZ2Hm3cBUNVB41T1m3kjNvN6E='; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>Leverless ESP32-S3 — gravar o firmware</title>
+  <meta name="description" content="Grave o firmware do controle leverless com ESP32-S3 direto pelo navegador, sem instalar nada.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="pagina">
+    <header>
+      <h1>Gravar o firmware pelo navegador</h1>
+      <p class="sub">Leverless ESP32-S3 · versão <span id="versao">…</span></p>
+    </header>
+
+    <section class="cartao" aria-labelledby="titulo-instalar">
+      <h2 id="titulo-instalar">Instalar</h2>
+
+      <div id="instalador">
+        <esp-web-install-button manifest="manifest.json">
+          <button slot="activate" type="button" class="principal">Conectar e gravar</button>
+          <p slot="unsupported" class="aviso">
+            Este navegador não acessa a porta serial. Abra esta página no
+            <strong>Google Chrome</strong> ou no <strong>Microsoft Edge</strong>, num computador.
+          </p>
+          <p slot="not-allowed" class="aviso">
+            A gravação só funciona em páginas HTTPS (ou em <code>localhost</code>).
+          </p>
+        </esp-web-install-button>
+      </div>
+
+      <p id="status" class="aviso" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section class="cartao" aria-labelledby="titulo-passos">
+      <h2 id="titulo-passos">Passo a passo</h2>
+      <ol class="passos">
+        <li>Use o <strong>Chrome</strong> ou o <strong>Edge</strong> num computador (Windows, macOS ou Linux). Firefox e Safari não têm Web Serial.</li>
+        <li>
+          Ligue o cabo na porta USB-C marcada <strong>COM</strong> (em algumas placas, <strong>UART</strong>).
+          A outra porta, marcada <strong>USB</strong>, é a USB nativa do ESP32-S3: ela roda o controle
+          (HID) e não serve para gravar por aqui.
+        </li>
+        <li>Clique em <em>Conectar e gravar</em>, escolha a porta serial da placa na lista e confirme.</li>
+        <li>
+          Se a placa não entrar em modo de gravação (erro de conexão ou tempo esgotado):
+          segure o botão <strong>BOOT</strong>, aperte e solte <strong>RST</strong> (ou reconecte o cabo),
+          solte o BOOT e tente de novo.
+        </li>
+        <li>No fim, reconecte o cabo na porta <strong>USB</strong> para usar o controle.</li>
+      </ol>
+      <p class="nota">
+        A porta COM usa um conversor USB-serial (CH343 ou CH340). Se ela não aparecer na lista,
+        instale o driver do fabricante (no Windows e no macOS; no Linux já vem no kernel).
+      </p>
+      <p class="nota">
+        A gravação escreve um binário único a partir do endereço 0x0 (bootloader, tabela de
+        partições e aplicação). Marque <em>apagar o dispositivo</em> na primeira instalação.
+      </p>
+    </section>
+
+    <nav class="links" aria-label="Outras páginas">
+      <a href="../visualizador/">Modelo 3D do controle</a>
+      <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">Repositório no GitHub</a>
+      <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/releases">Versões (releases)</a>
+    </nav>
+
+    <footer class="rodape">
+      Gravação feita com o <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a>
+      (Apache-2.0, <a href="vendor/esp-web-tools/LICENSE-esp-web-tools.txt">licença</a>), servido por esta própria página.
+    </footer>
+  </main>
+</body>
+</html>
