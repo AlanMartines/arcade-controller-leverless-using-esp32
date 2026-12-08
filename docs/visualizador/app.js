@@ -12,8 +12,8 @@ const MODELO = 'leverless.glb.gz';
 const ABERTURA = { tampo: 0.06, botoes: 0.085 };
 // Fios (case/detalhes_web.py): abaixo de FIO_FIXO ficam presos nos bornes;
 // acima de FIO_SOBE sobem com os botões; entre os dois, esticam (metros).
-const FIO_FIXO = 0.0115;
-const FIO_SOBE = 0.0145;
+const FIO_FIXO = 0.0133;
+const FIO_SOBE = 0.0139;
 
 const tela = document.getElementById('tela');
 const status = document.getElementById('status');

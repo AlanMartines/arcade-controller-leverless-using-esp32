@@ -17,9 +17,11 @@ ILUSTRATIVOS: servem para ver como a montagem fica, não para fabricar.
 Coordenadas em mm, Z para cima (como no CAD); glb_web.py converte para glTF.
 
 Fios no modo "Abrir" do visualizador: cada vértice sobe junto com os botões
-na proporção da sua altura. Abaixo de FIO_FIXO_Z fica parado (preso nos
-bornes); acima de FIO_SOBE_Z sobe inteiro (preso nos botões); entre os dois,
-estica. O app.js usa os mesmos valores.
+conforme a sua altura. Abaixo de FIO_FIXO_Z fica parado (preso nos bornes);
+acima de FIO_SOBE_Z sobe inteiro (preso nos botões); entre os dois, estica.
+O app.js usa os mesmos valores. Para o fio não deformar, a faixa entre os dois
+só pode ser cruzada num trecho VERTICAL (os anéis do tubo ficam horizontais e
+sobem por igual): tubo() confere isso e para com erro se não for assim.
 """
 from __future__ import annotations
 
@@ -28,8 +30,8 @@ import math
 import numpy as np
 import trimesh
 
-FIO_FIXO_Z = 11.5
-FIO_SOBE_Z = 14.5
+FIO_FIXO_Z = 13.3          # acima de tudo o que fica preso na placa (entrada do borne + raio)
+FIO_SOBE_Z = 13.9          # abaixo de tudo o que fica preso nos botões
 RAIO_FIO = 0.75            # fio AWG 22–24 com isolação (~1.5 mm)
 
 # Cores sRGB 0–1 dos fios de sinal (ordem do pinout) e do GND.
@@ -115,6 +117,11 @@ def tubo(pontos, r=RAIO_FIO, n=12) -> trimesh.Trimesh:
     p = reamostrar(suavizar(pontos))
     tg = np.gradient(p, axis=0)
     tg /= np.linalg.norm(tg, axis=1)[:, None]
+    # Na faixa de esticar (com a margem do raio), só trechos verticais.
+    faixa = (p[:, 2] > FIO_FIXO_Z - r - 0.05) & (p[:, 2] < FIO_SOBE_Z + r + 0.05)
+    tortos = faixa & (np.abs(tg[:, 2]) < 0.995)
+    if tortos.any():
+        raise ValueError(f"fio cruza a faixa de esticar fora de um trecho vertical perto de {p[tortos][0].round(1)}")
     ref = np.array([0, 0, 1.0]) if abs(tg[0][2]) < 0.9 else np.array([1.0, 0, 0])
     nrm = np.cross(tg[0], ref)
     nrm /= np.linalg.norm(nrm)
@@ -209,14 +216,17 @@ def rota_ate_borne(g, inicio, rotulo, k):
     xb, yf, fora, ze = _entrada_borne(g, rotulo)
     zh = 7.6 + (k % 5) * 0.8                      # chicote entre 7.6 e 10.8 mm
     x0, y0, z0 = inicio
+    # Ponto extra logo acima da curva: o arredondamento fica embaixo da faixa
+    # de esticar e a descida do botão segue reta (vertical) até ali.
+    desce = [inicio, (x0, y0, zh + 1.0)]
     if fora > 0:
         faixa = yf + 7 + (k % 7) * 1.6
-        pts = [inicio, (x0, y0, zh), (x0, faixa, zh), (xb, faixa, zh)]
+        pts = desce + [(x0, y0, zh), (x0, faixa, zh), (xb, faixa, zh)]
     else:  # fileira TX/RX: contorna a placa por baixo (lado -y)
         _, yb0 = g.adapt_para_caso(0, 0)
         faixa = yb0 - 8 - (k % 3) * 1.6
         xs = g.adapt_para_caso(g.ADAPT_W, 0)[0] + 6 + (k % 3) * 1.6
-        pts = [inicio, (x0, y0, zh), (xs, y0, zh), (xs, faixa, zh), (xb, faixa, zh)]
+        pts = desce + [(x0, y0, zh), (xs, y0, zh), (xs, faixa, zh), (xb, faixa, zh)]
     pts += [(xb, yf + fora * 3.0, ze), (xb, yf - fora * 1.5, ze)]
     return pts
 
@@ -236,7 +246,7 @@ def fios(g):
     for a, b in zip(cadeia[:-1], cadeia[1:]):
         pa, pb = ponto_aba(g, a, -1), ponto_aba(g, b, -1)
         meio = (pa + pb) / 2
-        meio[2] = max(FIO_SOBE_Z + 0.3, min(pa[2], pb[2]) - 1.2)  # pequena barriga
+        meio[2] = max(FIO_SOBE_Z + RAIO_FIO + 0.15, min(pa[2], pb[2]) - 1.2)  # pequena barriga
         gnd.append(tubo([pa, meio, pb]))
     for nome in cadeia:
         gnd.append(luva(g, nome, -1))
