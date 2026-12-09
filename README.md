@@ -294,8 +294,8 @@ Compile com `-D MEDIR_LATENCIA` para ter um pulso no `IO47` a cada relatório US
 
 - **PS4/PS5 não são suportados, de propósito.** Sem um chip licenciado, o PS4 desconecta depois de uns 8 minutos. Usar um controle original na autenticação exigiria uma segunda porta USB host, e o ESP32-S3 só tem uma porta OTG. Extrair chaves de controle original está descartado.
 - **XInput e Switch usam IDs de outros fabricantes** (0x045E:0x028E e 0x0F0D:0x0092), como o GP2040-CE, porque o Windows e o Switch só aceitam controles que conhecem. Para uso pessoal e de hobby; um produto comercial precisaria de avaliação jurídica.
-- **Versão com alavanca sem montagem real**: o case foi conferido só no gerador, com medidas da JLF não verificadas (ver o gabarito acima).
-- **Validação em hardware pendente**: XInput, Switch, LEDs, OLED e o modo configuração por Wi-Fi foram compilados e a lógica foi testada no PC, mas ainda não foram testados numa placa real e num console.
+- **Versão com alavanca e display sem montagem real**: os cases foram conferidos só no gerador. As medidas da JLF e a furação do display não foram verificadas: imprima antes o `gabarito_alavanca` e o `gabarito_oled`.
+- **Validação em hardware pendente**: XInput, Switch, o LED de status, o OLED com o menu de ajustes, o giro das direções e o modo configuração por Wi-Fi foram compilados e a lógica foi testada no PC, mas ainda não foram testados numa placa real e num console.
 - Sem Bluetooth: o projeto usa cabo de propósito, por causa da latência.
 
 ## Próximos passos possíveis

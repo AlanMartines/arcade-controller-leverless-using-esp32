@@ -49,7 +49,7 @@ Esta é a lista da pesquisa, escrita antes do firmware 2.0.0. A coluna **Situaç
 | # | Item | Situação |
 |---|---|---|
 | 7 | CI no GitHub Actions: firmware, testes no PC, ERC/DRC do KiCad e geração do case | **Feito** |
-| 8 | Release automática por tag `v*`, com os `.bin` e um `merged-flash.bin` (no S3 o bootloader fica no offset 0x0) | **Feito**; **falta criar a tag v2.0.0** |
+| 8 | Release automática por tag `v*`, com os `.bin` e um `merged-flash.bin` (no S3 o bootloader fica no offset 0x0) | **Feito**: primeira release publicada como [v2.1.0](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/releases/tag/v2.1.0) (a 2.0.0 não chegou a ter tag) |
 | 9 | Gravar pelo navegador com o ESP Web Tools, com os JS no próprio repositório (sem CDN) | **Feito**; sem teste com placa |
 | 10 | Nintendo Switch (como o controle HORIPAD, VID 0x0F0D) | **Feito**; sem teste em console |
 | 11 | Remapeamento de botões e perfis salvos na NVS | **Feito** (4 perfis) |
@@ -84,12 +84,11 @@ Falta também imprimir o case e conferir os encaixes na peça real.
 
 ### O que falta, em resumo
 
-1. Testar numa placa real e num console: XInput, Switch, WebHID, gravação pelo navegador, LEDs e OLED.
+1. Testar numa placa real e num console: XInput, Switch, WebHID, gravação pelo navegador, modo Wi-Fi, LED de status, OLED e o menu do display.
 2. Medir e publicar a latência.
-3. Imprimir o case e conferir os encaixes.
+3. Imprimir as peças de teste (`teste_encaixe`, `gabarito_alavanca`, `gabarito_oled`), depois o case, e conferir os encaixes.
 4. Fotos da montagem, preços conferidos e lista de placas testadas.
-5. Criar a tag v2.0.0.
-6. Choc v2 e Hall effect.
+5. Choc v2 e Hall effect.
 
 ## Regras de torneio (resumo)
 
