@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>Leverless ESP32-S3 — modelo 3D</title>
-  <meta name="description" content="Modelo 3D interativo do controle leverless com ESP32-S3: case impresso, 17 botões japoneses e placa de expansão.">
+  <meta name="description" content="Modelo 3D interativo do controle com ESP32-S3, nas versões leverless (17 botões) e arcade stick (alavanca Sanwa JLF + layout Vewlix): case impresso e placa de expansão.">
   <link rel="stylesheet" href="estilo.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -21,10 +21,15 @@
   <div id="status" class="status" role="status" aria-live="polite">Carregando o modelo…</div>
 
   <aside class="painel" aria-label="Controles do modelo">
+    <nav class="versoes" aria-label="Versão">
+      <a data-versao="leverless" href="./">Leverless</a>
+      <a data-versao="alavanca" href="?versao=alavanca">Arcade stick</a>
+    </nav>
     <fieldset class="camadas">
       <legend>Mostrar</legend>
       <label><input type="checkbox" data-camada="tampo" checked> Tampo</label>
       <label><input type="checkbox" data-camada="botoes" checked> Botões</label>
+      <label data-versao="alavanca" hidden><input type="checkbox" data-camada="alavanca" checked> Alavanca</label>
       <label><input type="checkbox" data-camada="fios" checked> Fios</label>
       <label><input type="checkbox" data-camada="eletronica" checked> Eletrônica</label>
       <label><input type="checkbox" data-camada="base" checked> Base</label>
@@ -35,7 +40,16 @@
     </div>
     <details class="arquivos">
       <summary>Arquivos do modelo</summary>
-      <ul>
+      <ul data-versao="alavanca" hidden>
+        <li><a href="arcade_stick.glb.gz" download>Montagem (.glb.gz)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/variantes/alavanca/montagem_web.glb">Montagem (.glb)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/variantes/alavanca/tampo.stl">Tampo (.stl)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/variantes/alavanca/base.stl">Base (.stl)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/variantes/alavanca/gabarito_alavanca.stl">Gabarito da alavanca (.stl)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/tree/main/case/saida/variantes/alavanca">Todos (STL, 3MF)</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">Repositório</a></li>
+      </ul>
+      <ul data-versao="leverless">
         <li><a id="link-glb" href="leverless.glb.gz" download>Montagem (.glb.gz)</a></li>
         <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/montagem_web.glb">Montagem (.glb)</a></li>
         <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/case/saida/tampo.stl">Tampo (.stl)</a></li>

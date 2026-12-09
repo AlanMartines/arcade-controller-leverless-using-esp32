@@ -43,17 +43,19 @@ Na versão com alavanca (`gerar_case.py --alavanca`), as 4 direções vêm da **
           [B1]                           <- Vewlix: a 1ª coluna fica mais baixa
 ```
 
-O chicote de 5 fios da JLF tem um conector numa ponta e fios soltos na outra. Na ordem mais comum (Paradise Arcade):
+O chicote de 5 fios da JLF tem um conector numa ponta e fios soltos na outra. No desenho do vendedor da JLF-TP-8YT (Mercado Livre), a ordem no conector é esta:
 
-| Pino do conector | Cor | Função | Borne |
+| Ordem no conector | Cor | Função | Borne |
 |---|---|---|---|
-| 1 | Preto | GND | `GND` |
-| 2 | Verde | Cima | `IO4` (UP) |
-| 3 | Amarelo | Baixo | `IO5` (DOWN) |
-| 4 | Laranja | Esquerda | `IO6` (LEFT) |
-| 5 | Vermelho | Direita | `IO7` (RIGHT) |
+| 1 | Vermelho | Cima | `IO4` (UP) |
+| 2 | Laranja | Baixo | `IO5` (DOWN) |
+| 3 | Amarelo | Direita | `IO7` (RIGHT) |
+| 4 | Verde | Esquerda | `IO6` (LEFT) |
+| 5 | Preto | GND | `GND` (qualquer um; no modelo 3D, o 1º da fileira TX/RX) |
 
-- **Confira com um multímetro** em modo continuidade: as cores mudam entre fabricantes de chicote. Com o GND numa ponta, cada fio deve fechar só quando a alavanca vai para a direção dele.
+Atenção à ordem: direita vem antes da esquerda no conector, mas os bornes são `IO6` para a esquerda e `IO7` para a direita.
+
+- **Confira com um multímetro** em modo continuidade: as cores mudam entre fabricantes de chicote (a Paradise Arcade, por exemplo, usa verde para cima e vermelho para a direita). Com o GND numa ponta, cada fio deve fechar só quando a alavanca vai para a direção dele.
 - A placa da JLF vai **girada 90°** no case. Se as direções saírem trocadas, use "Girar as direções" na página de configuração (passos de 90°) em vez de refazer a ligação.
 - Os botões auxiliares e de ação seguem a tabela abaixo, sem mudança.
 

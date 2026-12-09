@@ -147,22 +147,26 @@
       0.0
     ],
     "placa_mm": [
-      53.0,
+      54.0,
       95.0,
       1.6
     ],
     "furos_entre_centros_mm": [
-      41.0,
-      83.0
+      40.0,
+      82.5
     ],
     "furo_haste_mm": 24.0,
     "rebaixo_tampo_mm": 0.0,
-    "corpo_reservado_mm": [
-      70.0,
-      70.0,
-      38.0
+    "rebaixo_arruela_mm": [
+      50.0,
+      2.0
     ],
-    "topo_da_bola_acima_do_tampo_mm": 66.0,
+    "corpo_reservado_mm": [
+      62.0,
+      65.0,
+      34.0
+    ],
+    "topo_da_bola_acima_do_tampo_mm": 65.0,
     "profundidade_case_mm": 224.0
   },
   "malhas": {

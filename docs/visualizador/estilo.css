@@ -10,6 +10,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html, body {
   margin: 0;
@@ -151,3 +152,30 @@ button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visibl
   .arquivos ul { grid-template-columns: 1fr 1fr; }
   .ajuda { display: none; }
 }
+
+.versoes {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(26, 32, 44, 0.07);
+}
+.versoes a {
+  flex: 1;
+  padding: 5px 2px;
+  border-radius: 7px;
+  text-align: center;
+  font-weight: 600;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  color: var(--suave);
+  text-decoration: none;
+}
+.versoes a:hover { color: var(--texto); }
+.versoes a[aria-current="page"] {
+  background: #fff;
+  color: var(--destaque);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.versoes a:focus-visible { outline: 2px solid var(--destaque); outline-offset: 1px; }

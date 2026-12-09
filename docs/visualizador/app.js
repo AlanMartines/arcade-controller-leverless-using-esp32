@@ -7,9 +7,25 @@ import {
 import { baixarModelo, lerGLB } from './leitor_glb.js';
 import { Orbita } from './orbita.js';
 
-const MODELO = 'leverless.glb.gz';
-// Quanto cada camada sobe no modo "Abrir" (metros).
-const ABERTURA = { tampo: 0.06, botoes: 0.085 };
+const params = new URLSearchParams(location.search);
+// Duas versões do mesmo projeto: ?versao=alavanca abre o arcade stick.
+const VERSOES = {
+  leverless: {
+    modelo: 'leverless.glb.gz',
+    titulo: 'Leverless ESP32-S3',
+    sub: 'Case impresso em 3D · 17 botões japoneses · fios até a placa de expansão de bornes',
+  },
+  alavanca: {
+    modelo: 'arcade_stick.glb.gz',
+    titulo: 'Arcade stick ESP32-S3',
+    sub: 'Alavanca Sanwa JLF · 8 botões no layout Vewlix · mesma eletrônica do leverless',
+  },
+};
+const VERSAO = params.get('versao') === 'alavanca' ? 'alavanca' : 'leverless';
+const MODELO = VERSOES[VERSAO].modelo;
+// Quanto cada camada sobe no modo "Abrir" (metros). A alavanca fica presa
+// por baixo do tampo e sobe com ele.
+const ABERTURA = { tampo: 0.06, botoes: 0.085, alavanca: 0.06 };
 // Fios (case/detalhes_web.py): abaixo de FIO_FIXO ficam presos nos bornes;
 // acima de FIO_SOBE sobem com os botões; entre os dois, esticam (metros).
 const FIO_FIXO = 0.0133;
@@ -22,6 +38,7 @@ function camadaDe(nome) {
   if (nome === 'base') return 'base';
   if (nome === 'tampo') return 'tampo';
   if (nome.startsWith('botoes')) return 'botoes';
+  if (nome.startsWith('alavanca')) return 'alavanca';
   if (nome.startsWith('fios')) return 'fios';
   return 'eletronica';
 }
@@ -63,8 +80,10 @@ function desenhar() {
 }
 
 const orbita = new Orbita(camera, tela, desenhar);
-const camadas = { tampo: [], botoes: [], fios: [], eletronica: [], base: [] };
-const fiosOriginais = new Map();  // posição original dos vértices de cada fio
+const camadas = { tampo: [], botoes: [], alavanca: [], fios: [], eletronica: [], base: [] };
+// Por fio: posição original dos vértices e quanto a ponta de cima sobe
+// (os do chicote da alavanca sobem com o tampo; os outros, com os botões).
+const fiosOriginais = new Map();
 const alturaBase = new Map();     // posição y original de cada grupo
 let abertura = 0;                 // 0 = fechado, 1 = aberto (animado)
 let aberturaAlvo = 0;
@@ -97,17 +116,18 @@ function quadro() {
   for (const [nome, sobe] of Object.entries(ABERTURA)) {
     for (const g of camadas[nome]) g.position.y = alturaBase.get(g) + sobe * abertura;
   }
-  esticarFios(ABERTURA.botoes * abertura);
+  esticarFios(abertura);
   renderer.render(cena, camera);
 }
 
 // Cada vértice do fio sobe conforme a sua altura original: a ponta presa no
-// botão acompanha o botão, a ponta presa no borne fica parada.
-let fiosSubida = -1;
-function esticarFios(subida) {
-  if (Math.abs(subida - fiosSubida) < 1e-7) return;
-  fiosSubida = subida;
-  for (const [atrib, orig] of fiosOriginais) {
+// botão (ou na alavanca) acompanha a peça, a ponta presa no borne fica parada.
+let fiosAbertura = -1;
+function esticarFios(fracao) {
+  if (Math.abs(fracao - fiosAbertura) < 1e-7) return;
+  fiosAbertura = fracao;
+  for (const [atrib, { orig, sobe }] of fiosOriginais) {
+    const subida = sobe * fracao;
     const a = atrib.array;
     for (let i = 1; i < a.length; i += 3) {
       const t = Math.min(1, Math.max(0, (orig[i] - FIO_FIXO) / (FIO_SOBE - FIO_FIXO)));
@@ -150,7 +170,8 @@ async function iniciar() {
       o.receiveShadow = true;
       if (c === 'fios') {
         const atrib = o.geometry.getAttribute('position');
-        fiosOriginais.set(atrib, atrib.array.slice());
+        const sobe = g.name.startsWith('fios_alavanca') ? ABERTURA.alavanca : ABERTURA.botoes;
+        fiosOriginais.set(atrib, { orig: atrib.array.slice(), sobe });
         o.frustumCulled = false;  // a caixa envolvente muda ao esticar
       }
     });
@@ -179,7 +200,6 @@ async function iniciar() {
 
   status.classList.add('oculto');
   // ?aberto=1 abre o modelo já com o tampo levantado.
-  const params = new URLSearchParams(location.search);
   if (params.get('aberto') === '1') alternarAbertura(true);
   // ?sem=tampo,base esconde camadas (útil para ver a montagem por dentro).
   for (const nome of (params.get('sem') || '').split(',')) {
@@ -191,6 +211,23 @@ async function iniciar() {
   }
   desenhar();
 }
+
+// Versão: título, seletor, camada da alavanca e lista de arquivos
+document.querySelector('.topo h1').textContent = VERSOES[VERSAO].titulo;
+document.querySelector('.topo .sub').textContent = VERSOES[VERSAO].sub;
+document.title = `${VERSOES[VERSAO].titulo} — modelo 3D`;
+document.querySelectorAll('[data-versao]').forEach((el) => {
+  const desta = el.dataset.versao === VERSAO;
+  if (el.tagName === 'A') {
+    if (desta) el.setAttribute('aria-current', 'page');
+    // Leva junto os outros parâmetros (?aberto, ?sem).
+    const p = new URLSearchParams(location.search);
+    if (el.dataset.versao === 'alavanca') p.set('versao', 'alavanca'); else p.delete('versao');
+    el.href = p.toString() ? `?${p}` : location.pathname;
+  } else {
+    el.hidden = !desta;
+  }
+});
 
 // Controles da página
 document.querySelectorAll('[data-camada]').forEach((caixa) => {

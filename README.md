@@ -36,7 +36,10 @@ Ver [Versão com alavanca](#versão-com-alavanca-arcade-stick).
 |---|---|---|
 | [![Modelo 3D do controle fechado](docs/visualizador/capturas/visualizador_1280.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/) | [![Montagem por dentro: botões, fios e placa](docs/visualizador/capturas/visualizador_1280_dentro.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?sem=tampo) | [![Detalhe da DevKit, dos bornes e dos fios](docs/visualizador/capturas/visualizador_1280_detalhe.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?sem=tampo) |
 
-**[Abrir o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)**: gire, dê zoom, esconda o tampo ou use "Abrir" para ver a eletrônica por dentro. Funciona no celular. A montagem aparece por dentro, ilustrada:
+| **Arcade stick** | **Por dentro (sem o tampo)** | |
+| [![Modelo 3D do arcade stick](docs/visualizador/capturas/visualizador_1280_alavanca.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?versao=alavanca) | [![Arcade stick por dentro: alavanca, chicote e placa](docs/visualizador/capturas/visualizador_1280_alavanca_dentro.png)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?versao=alavanca&sem=tampo) | |
+
+**[Abrir o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** (o seletor no painel troca entre leverless e [arcade stick](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?versao=alavanca)): gire, dê zoom, esconda o tampo ou use "Abrir" para ver a eletrônica por dentro. Funciona no celular. A montagem aparece por dentro, ilustrada:
 - cada botão com o microswitch e os terminais crimpados;
 - um fio colorido por botão, do terminal até o borne do GPIO dele, seguindo a tabela de [docs/pinout.md](docs/pinout.md);
 - o GND preto passando de botão em botão;
@@ -51,6 +54,7 @@ Arquivos do modelo:
 |---------|----------|
 | [montagem_web.glb](case/saida/montagem_web.glb) | Montagem colorida (case, botões, placa de expansão, DevKit), para visualizadores 3D |
 | [leverless.glb.gz](docs/visualizador/leverless.glb.gz) | A mesma montagem comprimida, usada pela página |
+| [arcade_stick.glb.gz](docs/visualizador/arcade_stick.glb.gz) | A montagem do arcade stick, com a alavanca e o chicote (o `.glb` sem compressão fica em [case/saida/variantes/alavanca/](case/saida/variantes/alavanca/montagem_web.glb)) |
 | [tampo.stl](case/saida/tampo.stl), [base.stl](case/saida/base.stl), [teste_encaixe.stl](case/saida/teste_encaixe.stl) | Peças para imprimir. Clique no arquivo para girá-lo no visualizador 3D do próprio GitHub |
 | [pes_tpu.stl](case/saida/pes_tpu.stl) | 4 pés antiderrapantes, para imprimir em TPU 95A |
 | [case/saida/variantes/](case/saida/variantes/) | Variantes: tampo de acrílico com ímãs (com gabarito DXF/SVG), USB-C de painel, case em duas metades, espaçamento de 31 mm e lados inclinados |
@@ -132,10 +136,11 @@ cd case
 ```
 
 - **Alavanca Sanwa JLF-TP-8YT** à esquerda e **8 botões de 30 mm no layout Vewlix** à direita; Select, Start, Home, L3 e R3 (24 mm) numa fileira atrás. Os 4 botões de direção saem do tampo.
+- **Modelo 3D:** [abrir a versão com alavanca no visualizador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?versao=alavanca).
 - **Ligação:** o chicote de 5 fios da JLF vai nos mesmos bornes das direções: GND no `GND`, e cima, baixo, esquerda e direita em `IO4`, `IO5`, `IO6` e `IO7`. O firmware não muda. Detalhes em [docs/wiring.md](docs/wiring.md#com-alavanca-arcade-stick).
 - **Direções trocadas?** A placa da JLF vai girada 90° no case. Se o ↑ sair como → (ou outra direção), escolha o giro em "Girar as direções" na página de configuração. Fica salvo no controle.
 - **SOCD:** a alavanca não aperta direções opostas juntas, então o modo SOCD não muda nada nela.
-- **Medidas da JLF não verificadas.** A Sanwa não publica desenho; furação, folga e altura vêm de revendedores e da comunidade. **Imprima primeiro o `gabarito_alavanca`** e confira com a sua alavanca antes de imprimir o tampo. Ver [docs/case-variantes.md](docs/case-variantes.md#--alavanca-arcade-stick-com-sanwa-jlf-e-layout-vewlix).
+- **Medidas da JLF não verificadas.** A Sanwa não publica desenho; furação, corpo e altura vêm dos desenhos do vendedor, e o rebaixo da arruela de poeira é estimativa. **Imprima primeiro o `gabarito_alavanca`** e confira com a sua alavanca antes de imprimir o tampo. Ver [docs/case-variantes.md](docs/case-variantes.md#--alavanca-arcade-stick-com-sanwa-jlf-e-layout-vewlix).
 
 ## Configuração
 

@@ -203,8 +203,12 @@ def luva(g, nome, lado):
 # ----------------------------------------------------------------- fios ----
 
 def _entrada_borne(g, rotulo):
-    """(x, y_face, sentido para fora, z) da entrada do fio no borne."""
-    fileira, _, xb, yb = g.posicao_borne(rotulo)
+    """(x, y_face, sentido para fora, z) da entrada do fio no borne.
+    `rotulo`: nome do borne (1ª ocorrência) ou (fileira, índice)."""
+    if isinstance(rotulo, tuple):
+        fileira, (xb, yb) = rotulo[0], g.xy_borne(*rotulo)
+    else:
+        fileira, _, xb, yb = g.posicao_borne(rotulo)
     meia = (g.ADAPT_BORNES_Y[0][1] - g.ADAPT_BORNES_Y[0][0]) / 2
     fora = 1 if fileira == "IO" else -1     # fileira IO abre para +y, TX/RX para -y
     return xb, yb + fora * meia, fora, g.Z_PCB + g.ADAPT_T + 3.2
@@ -253,6 +257,87 @@ def fios(g):
     gnd.append(tubo(rota_ate_borne(g, ponto_aba(g, cadeia[-1], -1), "GND", 0)))
     por_cor["gnd"] = gnd
     return {c: juntar(m) for c, m in por_cor.items()}
+
+
+# --------------------------------------------------------------- alavanca ----
+
+# Chicote de 5 fios da JLF, na ordem do conector, como no desenho do
+# vendedor: função, cor do fio e borne. As cores mudam entre fabricantes.
+CHICOTE_JLF = [("UP", "vermelho", None), ("DOWN", "laranja", None), ("RIGHT", "amarelo", None),
+               ("LEFT", "verde", None), ("GND", "preto", ("TX/RX", 0))]
+CORES_CHICOTE = {"preto": COR_GND, "verde": CORES_FIOS["verde"], "amarelo": CORES_FIOS["amarelo"],
+                 "laranja": CORES_FIOS["laranja"], "vermelho": CORES_FIOS["vermelho"]}
+PASSO_CONECTOR = 2.5
+
+
+def _conector_jlf(g):
+    """Centro (x, y, z de baixo) do conector de 5 pinos, na placa de circuito
+    da alavanca, do lado da frente (mais perto da placa de expansão)."""
+    lx, ly = g.ALAVANCA
+    zc = g.Z_TAMPO_BAIXO - g.JLF_PLACA[2] - g.JLF_CORPO[2] + 9.0
+    return lx + 12.0, ly - g.JLF_CORPO[1] / 2 + 6.0, zc
+
+
+def alavanca(g):
+    """{nome: (malha, cor, metálico, rugosidade)}: alavanca ilustrativa (placa
+    de montagem, carcaça, placa de circuito com microswitches, conector,
+    haste, bola, arruela de poeira e parafusos). Medidas principais do case;
+    o resto é ilustrativo."""
+    lx, ly = g.ALAVANCA
+    zp = g.Z_TAMPO_BAIXO - g.rebaixo_alavanca()          # face de cima da placa
+    pw, pl, pt = g.JLF_PLACA
+    cw, cl, cd = g.JLF_CORPO
+    zb = zp - pt - cd + 2.0                               # fundo da carcaça (sem a ponta do eixo)
+    p = {k: [] for k in ("placa", "carcaca", "circuito", "micro", "conector", "pinos",
+                         "haste", "bola", "arruela", "parafusos")}
+    p["placa"].append(caixa(lx - pw / 2, lx + pw / 2, ly - pl / 2, ly + pl / 2, zp - pt, zp))
+    # carcaça: bloco central redondo + base quadrada
+    p["carcaca"] += [cil(lx, ly, zb + 8, zp - pt, 24.0, 48),
+                     caixa(lx - 26, lx + 26, ly - 26, ly + 26, zb + 6, zb + 12)]
+    # placa de circuito embaixo, com 4 microswitches em cruz
+    p["circuito"].append(caixa(lx - cw / 2 + 2, lx + cw / 2 - 2, ly - cl / 2 + 2, ly + cl / 2 - 2, zb + 4.4, zb + 6))
+    for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        x, y = lx + dx * 19, ly + dy * 19
+        a, b = (6.5, 3.2) if dx == 0 else (3.2, 6.5)
+        p["micro"].append(caixa(x - a, x + a, y - b, y + b, zb + 6, zb + 12.5))
+    xc, yc, zc = _conector_jlf(g)
+    p["conector"].append(caixa(xc - 7.5, xc + 7.5, yc - 3, yc + 3, zc, zc + 6))
+    for i in range(5):
+        x = xc + (i - 2) * PASSO_CONECTOR
+        p["pinos"].append(caixa(x - 0.35, x + 0.35, yc - 0.35, yc + 0.35, zc + 6, zc + 8))
+    # haste, eixo embaixo e bola (70 mm da placa ao topo da bola)
+    z_bola = zp + g.JLF_ALTURA_BOLA - g.JLF_BOLA / 2
+    p["haste"] += [cil(lx, ly, zp, z_bola, 4.0, 32), cil(lx, ly, zp - pt - cd, zb + 8, 3.0, 24),
+                   cil(lx, ly, zp, g.Z_TOPO + 3.0, 6.0, 40)]            # capa do eixo
+    bola = trimesh.creation.icosphere(subdivisions=4, radius=g.JLF_BOLA / 2)
+    bola.apply_translation((lx, ly, z_bola))
+    p["bola"].append(bola)
+    p["arruela"].append(cil(lx, ly, zp + 0.1, zp + 1.6, 19.0, 64))   # arruela de 38 mm
+    for fx, fy in g.JLF_FUROS:  # M4 escareado em cima, porca embaixo
+        x, y = lx + fx, ly + fy
+        p["parafusos"] += [cil(x, y, g.Z_TOPO - 1.9, g.Z_TOPO + 0.05, 2.0, 24, 4.3),
+                           cil(x, y, zp - pt - 3.2, zp - pt, 3.9, 6), cil(x, y, zp - pt - 5, zp - pt - 3.2, 2.0, 16)]
+    cores = {
+        "placa": METAL, "carcaca": ((0.12, 0.12, 0.13), 0.0, 0.6), "circuito": ((0.10, 0.40, 0.20), 0.0, 0.5),
+        "micro": ((0.08, 0.08, 0.09), 0.0, 0.5), "conector": ((0.92, 0.92, 0.88), 0.0, 0.5), "pinos": OURO,
+        "haste": METAL, "bola": ((0.80, 0.10, 0.10), 0.0, 0.25), "arruela": ((0.05, 0.05, 0.06), 0.0, 0.4),
+        "parafusos": METAL,
+    }
+    return {n: (juntar(ms), *cores[n]) for n, ms in p.items() if ms}
+
+
+def fios_alavanca(g):
+    """{cor: malha}: chicote da alavanca, do conector até os bornes."""
+    gpio = g.ler_pinout(g.DIRECOES)
+    xc, yc, zc = _conector_jlf(g)
+    saida = {}
+    for i, (funcao, cor, borne) in enumerate(CHICOTE_JLF):
+        x = xc + (i - 2) * PASSO_CONECTOR
+        # sai do conector para baixo e vai ao borne (o fio desce reto)
+        rotulo = borne if borne else f"IO{gpio[funcao]}"
+        saida[cor] = juntar([tubo(rota_ate_borne(g, (x, yc, zc), rotulo, 20 + i)),
+                             cil(x, yc, zc - 3.0, zc, 1.25, 16)])
+    return saida
 
 
 # -------------------------------------------------- placa de expansão ----
@@ -353,6 +438,9 @@ def partes_web(g, cores_grupo):
     saida = []
     acum = {"micro": [], "abas": [], "terminais": []}
     for grupo, nomes in g.GRUPOS_BOTOES.items():
+        nomes = [n for n in nomes if n in g.BOTOES]  # com alavanca, sem as direções
+        if not nomes:
+            continue
         cor_m, corpo_m = [], []
         for nome in nomes:
             bx, by, t = g.BOTOES[nome]
@@ -372,4 +460,11 @@ def partes_web(g, cores_grupo):
         saida.append((f"fios_{cor}", malha, rgb, 0.0, 0.45))
     for nome, (malha, cor, metal, rug) in eletronica(g).items():
         saida.append((nome, malha, cor, metal, rug))
+    if g.ALAVANCA_ATIVA:
+        # alavanca_* -> camada Alavanca (sobe com o tampo no "Abrir");
+        # fios_alavanca_* -> camada Fios, mas a ponta de cima sobe com o tampo
+        for nome, (malha, cor, metal, rug) in alavanca(g).items():
+            saida.append((f"alavanca_{nome}", malha, cor, metal, rug))
+        for cor, malha in fios_alavanca(g).items():
+            saida.append((f"fios_alavanca_{cor}", malha, CORES_CHICOTE[cor], 0.0, 0.45))
     return saida

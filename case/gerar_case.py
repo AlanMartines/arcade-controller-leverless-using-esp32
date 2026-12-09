@@ -253,15 +253,25 @@ AUX_ALAVANCA = {"S1": (60.0, 61.0), "S2": (92.0, 61.0), "A1": (124.0, 61.0),
 # Placa da JLF girada 90°: lado comprido (95) de frente para trás. Deitada,
 # o canto dela cairia no furo do B1 do Vewlix. Use o giro das direções do
 # firmware para acertar as direções.
-JLF_PLACA = (53.0, 95.0, 1.6)           # x, y, espessura (revendedor; o desenho do vendedor diz 54)
-JLF_FUROS = [(sx * 20.5, sy * 41.5) for sx in (-1, 1) for sy in (-1, 1)]  # 41 x 83 entre centros (comunidade, NÃO VERIFICADO)
+JLF_PLACA = (54.0, 95.0, 1.6)           # x, y, espessura (desenho da placa: 54 x 95; chapa de 1,5–1,6)
+# Rasgos dos cantos (7,8 x 5,2 mm), centrados na haste: 82,5 mm entre centros
+# no lado comprido e 40 no curto (cotas do desenho da placa: 6,5 + 20 + 10 + 10).
+JLF_FUROS = [(sx * 20.0, sy * 41.25) for sx in (-1, 1) for sy in (-1, 1)]
 JLF_PARAFUSO = 4.0 + 0.2                # M4 (consenso de revendedores) + folga
 JLF_ESCAREADO = 8.6                     # cabeça escareada M4 (ISO 10642: 8.96 máx.) com a folga
 JLF_FURO_HASTE = 24.0                   # furo do tampo para a haste (slagcoin)
-JLF_CORPO = (70.0, 70.0, 38.0)          # ESTIMATIVA conservadora do corpo abaixo da placa: x, y, profundidade (35–38 mm)
+# Corpo abaixo da placa, pelos desenhos do vendedor: 65 mm no sentido do lado
+# comprido da placa, 62 no do curto, e 34 mm da placa até a ponta do eixo
+# (com 1,6 de sobra, porque a cota parte da face de cima). Girado como a placa.
+JLF_CORPO = (62.0, 65.0, 34.0)
+# Arruela de poeira: fica entre a placa e o painel e corre com a haste
+# (vendidas com 31 mm, com capa no eixo, e 38 mm, sem capa; 1/16" de
+# espessura). Como o tampo encosta na placa, ganha um rebaixo por baixo:
+# 38 + 2 x 6 mm de curso (ESTIMATIVA do curso), 2 mm de fundo.
+JLF_ARRUELA_REBAIXO = (50.0, 2.0)       # diâmetro, profundidade
 JLF_PAINEL_MAX = 5.0                    # tampo acima da placa com a haste comum (manual; fontes divergem)
 JLF_FOLGA = 0.5                         # em volta da placa e do corpo
-JLF_BOLA, JLF_ALTURA_BOLA = 35.0, 70.0  # desenho do vendedor (só para a visualização)
+JLF_BOLA, JLF_ALTURA_BOLA = 35.0, 69.0  # bola de 35 mm, topo a 69 mm da placa (34 de haste + 35)
 Y0_ALAVANCA = -144.0                    # case mais fundo: a placa de expansão vai para a frente do corpo da alavanca
 Y1_ALAVANCA = 80.0                      # e 6 mm mais para trás: a fileira auxiliar fica longe dos botões de 30 mm
 FOLGA_ABAS_MIN = 1.0                    # entre abas de botões vizinhos
@@ -465,6 +475,9 @@ def furos_alavanca(peca, z_topo, acrilico=False):
     """Furo da haste e 4 furos M4 escareados (cabeça embutida na face de cima)."""
     lx, ly = ALAVANCA
     peca = peca.cut(cilindro(lx, ly, -1000, z_topo + 1, JLF_FURO_HASTE))
+    d, h = JLF_ARRUELA_REBAIXO  # rebaixo da arruela de poeira, na face de baixo
+    z_baixo = z_topo - TAMPO - (ACRILICO_ESP if acrilico else 0.0) + rebaixo_alavanca(acrilico)
+    peca = peca.cut(cilindro(lx, ly, z_baixo - 1, z_baixo + h, d))
     for fx, fy in JLF_FUROS:
         x, y = lx + fx, ly + fy
         peca = peca.cut(cilindro(x, y, -1000, z_topo + 1, JLF_PARAFUSO))
@@ -1447,16 +1460,21 @@ PASSO_BORNE = 3.5
 COR_GRUPO = {"direcionais": "#2b6cb0", "ataque": "#c53030", "auxiliares": "#b7791f"}
 
 
-def ler_pinout() -> dict[str, int]:
-    """Botão -> GPIO, lido da tabela de docs/pinout.md (fonte da verdade)."""
+DIRECOES = ("UP", "DOWN", "LEFT", "RIGHT")
+
+
+def ler_pinout(nomes=None) -> dict[str, int]:
+    """Botão -> GPIO, lido da tabela de docs/pinout.md (fonte da verdade).
+    `nomes`: quais ler (padrão: os botões do case)."""
+    nomes = BOTOES if nomes is None else nomes
     import re
     texto = (AQUI.parent / "docs" / "pinout.md").read_text()
     gpio = {}
     for linha in texto.splitlines():
         cel = [c.strip() for c in linha.strip().strip("|").split("|")]
-        if len(cel) >= 4 and cel[0] in BOTOES and re.fullmatch(r"\d+", cel[3]):
+        if len(cel) >= 4 and cel[0] in nomes and re.fullmatch(r"\d+", cel[3]):
             gpio[cel[0]] = int(cel[3])
-    faltam = set(BOTOES) - set(gpio)
+    faltam = set(nomes) - set(gpio)
     if faltam:
         raise SystemExit(f"pinout.md sem GPIO para: {sorted(faltam)}")
     return gpio
@@ -1500,8 +1518,9 @@ CADEIA_GND = ["LEFT", "DOWN", "RIGHT", "UP", "B1", "B3", "B2", "B4", "R2", "R1",
 
 
 def cadeia_gnd() -> list[str]:
-    assert sorted(CADEIA_GND) == sorted(BOTOES), "CADEIA_GND precisa ter todos os botões"
-    return CADEIA_GND
+    cadeia = [n for n in CADEIA_GND if n in BOTOES]  # com alavanca, sem as direções
+    assert sorted(cadeia) == sorted(BOTOES), "CADEIA_GND precisa ter todos os botões"
+    return cadeia
 
 
 def gerar_esquema_svg(destino: pathlib.Path):
@@ -1629,10 +1648,13 @@ def exportar_web(base, tampo, pes):
     # Botões, fios e eletrônica detalhados (só visual): ver detalhes_web.py.
     import detalhes_web
     partes += detalhes_web.partes_web(sys.modules[__name__], cores_grupo)
-    resumo = exportar_glb(partes, SAIDA / "montagem_web.glb", VISUALIZADOR / "leverless.glb.gz")
+    if ALAVANCA_ATIVA:
+        glb, gz = SAIDA / "variantes" / "alavanca" / "montagem_web.glb", VISUALIZADOR / "arcade_stick.glb.gz"
+    else:
+        glb, gz = SAIDA / "montagem_web.glb", VISUALIZADOR / "leverless.glb.gz"
+    resumo = exportar_glb(partes, glb, gz)
     print("GLB web:", sum(resumo.values()), "triângulos,",
-          round((SAIDA / "montagem_web.glb").stat().st_size / 1e6, 2), "MB,",
-          round((VISUALIZADOR / "leverless.glb.gz").stat().st_size / 1e6, 2), "MB comprimido")
+          round(glb.stat().st_size / 1e6, 2), "MB,", round(gz.stat().st_size / 1e6, 2), "MB comprimido")
 
 
 CINZA, CLARO, VERM, VERDE = (0.30, 0.32, 0.36), (0.88, 0.89, 0.91), (0.85, 0.18, 0.18), (0.15, 0.55, 0.30)
@@ -1693,6 +1715,7 @@ def gerar_variante(flags):
             "centro_mm": list(ALAVANCA), "placa_mm": list(JLF_PLACA),
             "furos_entre_centros_mm": [2 * JLF_FUROS[-1][0], 2 * JLF_FUROS[-1][1]],
             "furo_haste_mm": JLF_FURO_HASTE, "rebaixo_tampo_mm": rebaixo_alavanca(),
+            "rebaixo_arruela_mm": list(JLF_ARRUELA_REBAIXO),
             "corpo_reservado_mm": list(JLF_CORPO),
             "topo_da_bola_acima_do_tampo_mm": round(JLF_ALTURA_BOLA - (TAMPO - rebaixo_alavanca()), 1),
             "profundidade_case_mm": round(Y1 - Y0, 1),
@@ -1752,10 +1775,12 @@ def main():
                 sys.exit(r.returncode)
         return
     flags = [a for a in args if a in FLAGS_VARIANTE]
-    if flags:
+    if flags and "--so-web" not in args:
         gerar_variante(flags)
         return
     if "--so-web" in args:
+        if "--alavanca" in args:
+            aplicar_alavanca()
         exportar_web(gerar_base(), gerar_tampo(), pes_montados())
         return
     gerar_esquema_svg(AQUI.parent / "docs" / "esquema_ligacao.svg")

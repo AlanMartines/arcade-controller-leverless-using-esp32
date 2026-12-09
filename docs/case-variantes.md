@@ -69,22 +69,25 @@ Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/
 - **Layout:** alavanca à esquerda (centro da haste em x = 15,5, y = 0) e 8 botões de 30 mm no **Vewlix**, com as posições do DXF aberto [JasensCustoms/FightStickLayoutProject](https://github.com/JasensCustoms/FightStickLayoutProject), derivado do slagcoin: 36 mm entre colunas, fileiras a 39 mm, 59 mm da alavanca ao 1º botão. A ordem é a mesma do leverless: em cima B3 B4 R1 L1, embaixo B1 B2 R2 L2. Os auxiliares (24 mm) ficam numa fileira atrás, a 32 mm um do outro (escolha de projeto).
 - **Case maior:** 248 × 224 mm (o padrão tem 200 mm de fundo). Vai 18 mm para a frente, para a placa de expansão ficar na frente do corpo da alavanca, e 6 mm para trás, para a fileira auxiliar não chegar perto demais dos botões de 30 mm. Altura igual à do padrão.
 - **Placa da JLF girada 90°** (lado de 95 mm de frente para trás). Deitada, o canto dela cairia no furo do B1. O giro das direções do firmware acerta as direções.
-- **Fixação por baixo do tampo:** furo de 24 mm para a haste e 4 furos M4 escareados (cabeça embutida na face de cima). Em volta da placa não há aba nem nervura do tampo; os ressaltos e a placa de expansão ficam fora do espaço reservado para o corpo.
+- **Fixação por baixo do tampo:** furo de 24 mm para a haste e 4 furos M4 escareados (cabeça embutida na face de cima), alinhados com os rasgos dos cantos da placa. Por baixo, um rebaixo de 50 mm × 2 mm em volta da haste deixa a arruela de poeira correr entre a placa e o tampo. Em volta da placa não há aba nem nervura do tampo; os ressaltos e a placa de expansão ficam fora do espaço reservado para o corpo.
 - **Folga entre abas:** o Vewlix tem pares de botões a 35,5 mm. Com a aba da Seimitsu (34,5 mm) a folga é 0,97 mm, por isso esta variante aceita 0,9 mm em vez de 1,0 mm. Com Sanwa sobra mais.
-- **Altura da bola:** com o tampo de 4 mm, o topo da bola fica uns 66 mm acima do tampo (pelo desenho do vendedor: 70 mm da placa ao topo da bola).
-- **Medidas da JLF, com a origem de cada uma (a Sanwa não publica desenho):**
+- **Altura da bola:** com o tampo de 4 mm, o topo da bola fica uns 65 mm acima do tampo (69 mm da placa ao topo da bola).
+- **Medidas da JLF, com a origem de cada uma.** A Sanwa não publica desenho; os números vêm dos desenhos do vendedor da JLF-TP-8YT no Mercado Livre, que não são oficiais:
 
   | Medida | Valor usado | Origem |
   |---|---|---|
-  | Placa | 53 × 95 × 1,6 mm | Revendedores; o desenho do vendedor diz 54 × 95 |
-  | Furos de fixação | 41 × 83 mm entre centros, M4 | Comunidade, **não verificado** (a placa tem rasgos, então há alguma folga) |
-  | Furo da haste no tampo | 24 mm | slagcoin |
-  | Corpo abaixo da placa | 70 × 70 × 38 mm reservados | **Estimativa** conservadora (fontes citam 35–38 mm de profundidade) |
+  | Placa | 54 × 95 × 1,6 mm | Desenho da placa: 54 × 95 (outro desenho dá 53 e 1,5 de chapa) |
+  | Rasgos de fixação | 82,5 × 40 mm entre centros, centrados na haste; rasgos de 7,8 × 5,2 mm; parafuso M4 | Desenho da placa (no lado curto, a soma das cotas 6,5 + 20 + 10 + 10 + 6,5 dá 53, não 54: os rasgos de 5,2 mm absorvem a diferença) |
+  | Furo da haste na placa | 21,3 mm; no tampo, 24 mm | Desenho da placa; tampo pelo slagcoin |
+  | Corpo abaixo da placa | 62 × 65 × 34 mm reservados (65 no sentido do lado de 95) | Desenhos do vendedor: 65 e 62 de largura, 34 de profundidade |
+  | Bola e haste | bola de 35 mm, 34 mm de haste aparente, 69 mm da placa ao topo | Desenho do vendedor (o outro diz 70 e 105 no total) |
+  | Arruela de poeira | rebaixo de 50 × 2 mm no tampo | **Estimativa**: arruelas de 31 mm (com capa no eixo) e 38 mm (sem capa), 1,6 mm de espessura, mais o curso da haste |
   | Tampo acima da placa | até 5 mm com a haste comum | Fontes divergem; o tampo tem 4 mm |
 
-- **Imprima primeiro o `gabarito_alavanca`**: um pedaço do tampo, na espessura real, com o furo da haste e os 4 furos M4. Prenda a sua JLF nele e confira a furação, se a placa encosta e a altura da bola. Se algo não bater, corrija `JLF_FUROS`, `JLF_PLACA` ou `JLF_CORPO` no gerador e gere de novo.
+- **Imprima primeiro o `gabarito_alavanca`**: um pedaço do tampo, na espessura real, com o furo da haste, os 4 furos M4 e o rebaixo da arruela. Prenda a sua JLF nele e confira a furação, se a placa encosta e a altura da bola. Se algo não bater, corrija `JLF_FUROS`, `JLF_PLACA` ou `JLF_CORPO` no gerador e gere de novo.
 - Sai em STL e 3MF: `base`, `tampo` e `gabarito_alavanca`. Ainda **não combina com outras flags** (o gerador para com erro).
 - Resultados completos em `case/saida/variantes/alavanca/relatorio.json`.
+- **Modelo 3D:** [`visualizador/?versao=alavanca`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?versao=alavanca), gerado por `gerar_case.py --so-web --alavanca` (grava `docs/visualizador/arcade_stick.glb.gz`).
 
 ## Verificações automáticas
 
