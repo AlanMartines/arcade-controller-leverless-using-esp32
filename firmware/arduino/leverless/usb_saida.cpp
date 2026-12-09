@@ -32,7 +32,8 @@ InputMode gMode = InputMode::Hid;
 // Relatório 1: gamepad | X | Y | Z | Rz | Rx | Ry | hat | 32 botões |
 // Relatórios de característica (feature) numa coleção de fabricante 0xFF00,
 // lidos e gravados pela página docs/configurar/ via WebHID:
-//   2  info:    [protocolo=1][versão x3][modo][trava][perfil ativo][nº perfis]
+//   2  info:    [protocolo=2][versão x3][modo][trava][perfil ativo][nº perfis][giro]
+//               (protocolo 1, do firmware 2.0, não tinha o giro)
 //   3..6 perfil 1..4: [socd][dpad][remap x17]
 //   7  comando: 1 = aplicar e salvar, 2 = salvar e reiniciar,
 //               3 = padrão de fábrica e reiniciar
@@ -40,8 +41,8 @@ constexpr uint8_t kIdGamepad = 1;
 constexpr uint8_t kIdInfo = 2;
 constexpr uint8_t kIdProfile0 = 3;
 constexpr uint8_t kIdCommand = kIdProfile0 + kProfiles;
-constexpr uint8_t kInfoSize = 8;
-constexpr uint8_t kProtocol = 1;
+constexpr uint8_t kInfoSize = 9;
+constexpr uint8_t kProtocol = 2;
 
 #define FEATURE_BYTES(id, n)                                              \
   HID_REPORT_ID(id) HID_USAGE(id), HID_REPORT_COUNT(n),                   \
@@ -215,7 +216,8 @@ uint16_t getFeature(uint8_t id, uint8_t* buf, uint16_t len) {
                                      static_cast<uint8_t>(c.mode),
                                      static_cast<uint8_t>(c.lockMenu ? 1 : 0),
                                      c.active,
-                                     kProfiles};
+                                     kProfiles,
+                                     c.rotation};
     memcpy(buf, info, kInfoSize);
     return kInfoSize;
   }
@@ -239,6 +241,7 @@ void setFeature(uint8_t id, const uint8_t* buf, uint16_t len) {
     next.mode = static_cast<InputMode>(buf[4]);
     next.lockMenu = buf[5] != 0;
     next.active = buf[6];
+    next.rotation = buf[8];
     ok = isValid(next);
   } else if (id >= kIdProfile0 && id < kIdProfile0 + kProfiles) {
     ok = decodeProfile(buf, len, next.profiles[id - kIdProfile0]);

@@ -1,7 +1,7 @@
 // Leverless arcade controller — ESP32-S3, USB com fio.
 //
 // Fluxo por varredura:
-//   GPIO cru -> debounce -> atalhos (S1+S2) -> remapeamento -> trava de menu
+//   GPIO cru -> debounce -> giro das direções -> atalhos (S1+S2) -> remapeamento -> trava de menu
 //   -> limpeza SOCD -> relatório USB (HID, XInput ou Switch)
 // A lógica fica em lib/core (testada no PC com `pio test -e native`); aqui só
 // fica o que depende do hardware.
@@ -176,10 +176,10 @@ void restartNow(const char* why) {
   esp_restart();
 }
 
-void webModeLoop(uint32_t now, uint32_t raw, uint32_t physical) {
+void webModeLoop(uint32_t now, uint32_t raw, uint32_t physical, uint32_t oriented) {
   telemetry.update(raw, physical, now);
   const Profile& p = config.profile();
-  const uint32_t logical = applyLock(applyRemap(physical, p), config);
+  const uint32_t logical = applyLock(applyRemap(oriented, p), config);
   const uint32_t output = socd.apply(logical);
 
   if (now - gLastPublishUs >= 20000) {  // 50 vezes por segundo basta
@@ -242,7 +242,7 @@ void setup() {
   const uint32_t held = readRaw();
   gWebMode = isWebConfigCombo(held);
   if (held == (btn::S1 | btn::S2 | btn::A1)) webErasePassword();  // fábrica: senha também
-  if (applyBootCombo(held, config)) {
+  if (applyBootCombo(applyRotation(held, config.rotation), config)) {
     saveConfig();
     logConfig("combo de boot salvo");
   } else {
@@ -275,13 +275,16 @@ void loop() {
   const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
   const uint32_t raw = readRaw();
   const uint32_t physical = debouncer.update(raw, now);
+  // Direções na orientação certa (alavanca montada de lado). LEDs, OLED e a
+  // telemetria continuam com os botões físicos como estão ligados.
+  const uint32_t oriented = applyRotation(physical, config.rotation);
   if (gWebMode) {
-    webModeLoop(now, raw, physical);
+    webModeLoop(now, raw, physical, oriented);
     return;
   }
 
   Action action;
-  const uint32_t passed = hotkeys.process(physical, action);
+  const uint32_t passed = hotkeys.process(oriented, action);
   if (action != Action::None && applyAction(action, config)) {
     hotkeys.markChanged();
     configChanged();

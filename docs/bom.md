@@ -32,6 +32,14 @@
 | Switches de teclado (Kailh Choc low-profile ou MX) com keycaps | Mais barato, mais fino, troca fácil (hot-swap) | Precisa de placa para prender os switches (impressa ou cortada a laser) |
 | Botão arcade com switch de teclado interno (estilo Gravity/"Kailh arcade") | Melhor dos dois | Mais caro |
 
+## Alavanca (só na versão arcade stick)
+
+| Qtd | Peça | Observação |
+|-----|------|------------|
+| 1 | Alavanca **Sanwa JLF-TP-8YT** (com placa de montagem e chicote de 5 fios) | Gate quadrado de fábrica. Clones existem, mas as medidas podem mudar: confira com o gabarito. |
+| 4 | Parafuso M4 de cabeça escareada (chata) × 12 mm + porca | Prendem a placa da alavanca por baixo do tampo; a cabeça fica embutida na face de cima. |
+| — | Sem os 4 botões de direção | A versão com alavanca usa 13 botões: 8 de 30 mm e 5 de 24 mm. |
+
 ## Case
 
 - **Impresso em 3D**: o case todo é grande (~400 × 200 mm), maior que a mesa de impressoras comuns. Divida em 2–3 partes encaixadas com parafusos, ou imprima só o tampo (com a furação) e use a base de madeira/MDF.

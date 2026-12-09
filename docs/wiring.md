@@ -30,6 +30,33 @@
 
 `UP` fica embaixo para o polegar. As colunas da mão direita seguem o arco natural dos dedos (cada coluna um pouco mais alta ou mais baixa); use um template de leverless (há vários de licença aberta) para a furação exata.
 
+## Com alavanca (arcade stick)
+
+Na versão com alavanca (`gerar_case.py --alavanca`), as 4 direções vêm da **Sanwa JLF**, e os botões LEFT, DOWN, RIGHT e UP não existem. O resto da ligação é igual.
+
+```
+   [S1] [S2] [A1] [L3] [R3]              <- auxiliares (24 mm)
+
+                [B4] [R1] [L1]
+          [B3]
+  (alavanca)    [B2] [R2] [L2]
+          [B1]                           <- Vewlix: a 1ª coluna fica mais baixa
+```
+
+O chicote de 5 fios da JLF tem um conector numa ponta e fios soltos na outra. Na ordem mais comum (Paradise Arcade):
+
+| Pino do conector | Cor | Função | Borne |
+|---|---|---|---|
+| 1 | Preto | GND | `GND` |
+| 2 | Verde | Cima | `IO4` (UP) |
+| 3 | Amarelo | Baixo | `IO5` (DOWN) |
+| 4 | Laranja | Esquerda | `IO6` (LEFT) |
+| 5 | Vermelho | Direita | `IO7` (RIGHT) |
+
+- **Confira com um multímetro** em modo continuidade: as cores mudam entre fabricantes de chicote. Com o GND numa ponta, cada fio deve fechar só quando a alavanca vai para a direção dele.
+- A placa da JLF vai **girada 90°** no case. Se as direções saírem trocadas, use "Girar as direções" na página de configuração (passos de 90°) em vez de refazer a ligação.
+- Os botões auxiliares e de ação seguem a tabela abaixo, sem mudança.
+
 ## Com a placa de expansão de bornes (padrão)
 
 ![Esquema de ligação com a placa de expansão](esquema_ligacao.svg)

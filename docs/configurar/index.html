@@ -47,6 +47,14 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
         <label>Perfil ativo
           <select id="ativo"></select>
         </label>
+        <label id="campo-rotacao">Girar as direções (alavanca montada de lado)
+          <select id="rotacao">
+            <option value="0">Sem giro</option>
+            <option value="1">90° no sentido horário</option>
+            <option value="2">180°</option>
+            <option value="3">270° (90° anti-horário)</option>
+          </select>
+        </label>
         <label class="marcar"><input id="trava" type="checkbox"> Travar Select, Start e Home (evita pausa acidental)</label>
       </div>
 

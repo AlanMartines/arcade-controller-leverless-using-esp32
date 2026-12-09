@@ -344,6 +344,61 @@ void test_switch_report() {
   TEST_ASSERT_EQUAL_HEX8(0, buf[7]);
 }
 
+// ---------- giro das direções (alavanca montada de lado) ----------
+
+void test_rotation_steps_clockwise() {
+  TEST_ASSERT_EQUAL_HEX32(UP | B1, applyRotation(UP | B1, 0));
+  TEST_ASSERT_EQUAL_HEX32(RIGHT, applyRotation(UP, 1));
+  TEST_ASSERT_EQUAL_HEX32(DOWN, applyRotation(RIGHT, 1));
+  TEST_ASSERT_EQUAL_HEX32(LEFT, applyRotation(DOWN, 1));
+  TEST_ASSERT_EQUAL_HEX32(UP, applyRotation(LEFT, 1));
+  TEST_ASSERT_EQUAL_HEX32(DOWN | B1 | S2, applyRotation(UP | B1 | S2, 2));
+  TEST_ASSERT_EQUAL_HEX32(LEFT, applyRotation(UP, 3));
+  // diagonal gira inteira; 4 passos voltam ao começo
+  TEST_ASSERT_EQUAL_HEX32(RIGHT | DOWN, applyRotation(UP | RIGHT, 1));
+  TEST_ASSERT_EQUAL_HEX32(UP | LEFT, applyRotation(UP | LEFT, 4));
+}
+
+void test_config_rotation_roundtrip_and_validation() {
+  Config c;
+  c.rotation = 3;
+  uint8_t buf[kConfigSize];
+  encodeConfig(c, buf);
+  TEST_ASSERT_EQUAL_HEX8(kFormatVersion, buf[0]);
+  TEST_ASSERT_EQUAL_HEX8(3, buf[4]);
+  Config d;
+  TEST_ASSERT_TRUE(decodeConfig(buf, sizeof(buf), d));
+  TEST_ASSERT_EQUAL_UINT8(3, d.rotation);
+  buf[4] = kRotations;  // fora da faixa
+  TEST_ASSERT_FALSE(decodeConfig(buf, sizeof(buf), d));
+  c.rotation = kRotations;
+  TEST_ASSERT_FALSE(isValid(c));
+}
+
+void test_config_reads_format_v1() {
+  // Bloco gravado pelo firmware 2.0 (formato 1, sem o giro).
+  uint8_t v1[kConfigSizeV1];
+  v1[0] = kFormatVersionV1;
+  v1[1] = 1;  // XInput
+  v1[2] = 1;  // trava
+  v1[3] = 2;  // perfil 3
+  for (uint8_t i = 0; i < kProfiles; ++i) {
+    uint8_t* p = v1 + kGlobalSizeV1 + i * kProfileSize;
+    p[0] = 3;  // Primeira vence
+    p[1] = 1;  // analógico esquerdo
+    for (uint8_t b = 0; b < kButtons; ++b) p[2 + b] = b;
+  }
+  Config d;
+  d.rotation = 2;
+  TEST_ASSERT_TRUE(decodeConfig(v1, sizeof(v1), d));
+  TEST_ASSERT_EQUAL(InputMode::XInput, d.mode);
+  TEST_ASSERT_TRUE(d.lockMenu);
+  TEST_ASSERT_EQUAL_UINT8(2, d.active);
+  TEST_ASSERT_EQUAL_UINT8(0, d.rotation);
+  TEST_ASSERT_EQUAL(SocdMode::FirstWin, d.profiles[3].socd);
+  TEST_ASSERT_FALSE(decodeConfig(v1, sizeof(v1) - 1, d));  // v1 curto
+}
+
 // ---------- modo configuração por Wi-Fi ----------
 
 void test_web_combo_is_start_alone() {
@@ -500,6 +555,9 @@ int main() {
   RUN_TEST(test_xinput_report);
   RUN_TEST(test_xinput_left_stick_up_is_positive);
   RUN_TEST(test_switch_report);
+  RUN_TEST(test_rotation_steps_clockwise);
+  RUN_TEST(test_config_rotation_roundtrip_and_validation);
+  RUN_TEST(test_config_reads_format_v1);
   RUN_TEST(test_web_combo_is_start_alone);
   RUN_TEST(test_wifi_password_rules);
   RUN_TEST(test_telemetry_counts_presses_and_bounces);

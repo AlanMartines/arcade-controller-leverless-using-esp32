@@ -53,10 +53,16 @@ struct Profile {
   bool operator==(const Profile& o) const;
 };
 
+// Giro das direções em passos de 90° no sentido horário (0..3). Serve para
+// alavanca montada de lado: com 1, o que chega como ↑ vira →, → vira ↓,
+// ↓ vira ← e ← vira ↑. É do controle (montagem), não do perfil.
+constexpr uint8_t kRotations = 4;
+
 struct Config {
   InputMode mode = InputMode::Hid;
   bool lockMenu = false;  // trava S1/S2/A1 (Select/Start/Home) contra pausa acidental
   uint8_t active = 0;     // perfil ativo, 0..kProfiles-1
+  uint8_t rotation = 0;   // giro das direções, 0..kRotations-1
   Profile profiles[kProfiles];
 
   Profile& profile() { return profiles[active]; }
@@ -80,14 +86,22 @@ uint32_t applyRemap(uint32_t physical, const Profile& p);
 // Tira S1/S2/A1 quando a trava está ligada.
 uint32_t applyLock(uint32_t logical, const Config& cfg);
 
-// ------------------------------------------------- formato binário (v1) ----
-// Usado na NVS e nos relatórios de configuração (WebHID).
-//   global:  [versão=1][modo][trava][perfil ativo]
+// Gira as direções (botões físicos) `rotation` vezes 90° no sentido horário;
+// os outros botões passam iguais.
+uint32_t applyRotation(uint32_t buttons, uint8_t rotation);
+
+// ------------------------------------------------- formato binário (v2) ----
+// Usado na NVS e na página do modo Wi-Fi.
+//   global:  [versão=2][modo][trava][perfil ativo][giro]
 //   perfil:  [socd][dpad][remap x17]
-constexpr uint8_t kFormatVersion = 1;
-constexpr size_t kGlobalSize = 4;
+// O formato 1 (firmware 2.0, sem o giro) ainda é lido: o giro fica 0.
+constexpr uint8_t kFormatVersion = 2;
+constexpr size_t kGlobalSize = 5;
 constexpr size_t kProfileSize = 2 + kButtons;
 constexpr size_t kConfigSize = kGlobalSize + kProfiles * kProfileSize;
+constexpr uint8_t kFormatVersionV1 = 1;
+constexpr size_t kGlobalSizeV1 = 4;
+constexpr size_t kConfigSizeV1 = kGlobalSizeV1 + kProfiles * kProfileSize;
 
 void encodeProfile(const Profile& p, uint8_t* out);           // kProfileSize bytes
 bool decodeProfile(const uint8_t* in, size_t len, Profile& p);  // false = inválido

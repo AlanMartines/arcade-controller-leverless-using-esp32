@@ -44,7 +44,7 @@ Material recomendado: **PETG** (suporta 68–76 °C; o PLA amolece a ~59 °C). U
 
 ## Variantes
 
-Tampo de acrílico com ímãs (gabarito DXF/SVG), conector USB-C de painel com alívio de tensão, case em duas metades com cauda de andorinha (mesas a partir de 203 mm), espaçamento de 31 mm e grupos das mãos girados em sentidos opostos (`--lados-inclinados`). Ative por flag: ver [../docs/case-variantes.md](../docs/case-variantes.md).
+Tampo de acrílico com ímãs (gabarito DXF/SVG), conector USB-C de painel com alívio de tensão, case em duas metades com cauda de andorinha (mesas a partir de 203 mm), espaçamento de 31 mm e grupos das mãos girados em sentidos opostos (`--lados-inclinados`) e a versão arcade stick, com alavanca Sanwa JLF e layout Vewlix (`--alavanca`). Ative por flag: ver [../docs/case-variantes.md](../docs/case-variantes.md).
 
 ## Medidas usadas e de onde vieram
 

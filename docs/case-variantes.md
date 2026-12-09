@@ -17,7 +17,7 @@ Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) implementadas no 
 ```bash
 cd case
 ../.venv-cad/bin/python gerar_case.py                  # case padrão
-../.venv-cad/bin/python gerar_case.py --variantes      # as 5 variantes, uma por vez
+../.venv-cad/bin/python gerar_case.py --variantes      # as 6 variantes, uma por vez
 ../.venv-cad/bin/python gerar_case.py --duas-metades --acrilico   # dá para combinar
 ```
 
@@ -61,6 +61,30 @@ Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/
 - A base também sai de novo: a cavidade do lastro cai para 77,3 × 69 mm, porque o B1 foi para a direita. Os ressaltos ficaram nos mesmos lugares.
 - Combina com `--acrilico`, `--usb-painel` e `--espacamento-31`. **Não combina com `--duas-metades`:** com os grupos girados, nenhuma linha de corte passa a mais de 2 mm de todos os furos, e o gerador para com "não há lugar para a emenda das metades".
 - Resultados completos em `case/saida/variantes/lados_inclinados/relatorio.json`.
+
+### `--alavanca`: arcade stick com Sanwa JLF e layout Vewlix
+
+![Prévia do case com alavanca](../case/saida/variantes/alavanca/previa.png)
+
+- **Layout:** alavanca à esquerda (centro da haste em x = 15,5, y = 0) e 8 botões de 30 mm no **Vewlix**, com as posições do DXF aberto [JasensCustoms/FightStickLayoutProject](https://github.com/JasensCustoms/FightStickLayoutProject), derivado do slagcoin: 36 mm entre colunas, fileiras a 39 mm, 59 mm da alavanca ao 1º botão. A ordem é a mesma do leverless: em cima B3 B4 R1 L1, embaixo B1 B2 R2 L2. Os auxiliares (24 mm) ficam numa fileira atrás, a 32 mm um do outro (escolha de projeto).
+- **Case maior:** 248 × 224 mm (o padrão tem 200 mm de fundo). Vai 18 mm para a frente, para a placa de expansão ficar na frente do corpo da alavanca, e 6 mm para trás, para a fileira auxiliar não chegar perto demais dos botões de 30 mm. Altura igual à do padrão.
+- **Placa da JLF girada 90°** (lado de 95 mm de frente para trás). Deitada, o canto dela cairia no furo do B1. O giro das direções do firmware acerta as direções.
+- **Fixação por baixo do tampo:** furo de 24 mm para a haste e 4 furos M4 escareados (cabeça embutida na face de cima). Em volta da placa não há aba nem nervura do tampo; os ressaltos e a placa de expansão ficam fora do espaço reservado para o corpo.
+- **Folga entre abas:** o Vewlix tem pares de botões a 35,5 mm. Com a aba da Seimitsu (34,5 mm) a folga é 0,97 mm, por isso esta variante aceita 0,9 mm em vez de 1,0 mm. Com Sanwa sobra mais.
+- **Altura da bola:** com o tampo de 4 mm, o topo da bola fica uns 66 mm acima do tampo (pelo desenho do vendedor: 70 mm da placa ao topo da bola).
+- **Medidas da JLF, com a origem de cada uma (a Sanwa não publica desenho):**
+
+  | Medida | Valor usado | Origem |
+  |---|---|---|
+  | Placa | 53 × 95 × 1,6 mm | Revendedores; o desenho do vendedor diz 54 × 95 |
+  | Furos de fixação | 41 × 83 mm entre centros, M4 | Comunidade, **não verificado** (a placa tem rasgos, então há alguma folga) |
+  | Furo da haste no tampo | 24 mm | slagcoin |
+  | Corpo abaixo da placa | 70 × 70 × 38 mm reservados | **Estimativa** conservadora (fontes citam 35–38 mm de profundidade) |
+  | Tampo acima da placa | até 5 mm com a haste comum | Fontes divergem; o tampo tem 4 mm |
+
+- **Imprima primeiro o `gabarito_alavanca`**: um pedaço do tampo, na espessura real, com o furo da haste e os 4 furos M4. Prenda a sua JLF nele e confira a furação, se a placa encosta e a altura da bola. Se algo não bater, corrija `JLF_FUROS`, `JLF_PLACA` ou `JLF_CORPO` no gerador e gere de novo.
+- Sai em STL e 3MF: `base`, `tampo` e `gabarito_alavanca`. Ainda **não combina com outras flags** (o gerador para com erro).
+- Resultados completos em `case/saida/variantes/alavanca/relatorio.json`.
 
 ## Verificações automáticas
 

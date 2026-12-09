@@ -5,14 +5,15 @@
 // Só configuração: o firmware é atualizado sempre pela USB, nunca por aqui.
 // Os POST levam o cabeçalho X-Leverless: 1 (o firmware recusa sem ele).
 //
-// Formato v1 (firmware/lib/core/src/config.h):
-//   [versão=1][modo][trava][perfil ativo] + 4 × ([socd][dpad][remap × 17])
+// Formato v2 (firmware/lib/core/src/config.h):
+//   [versão=2][modo][trava][perfil ativo][giro] + 4 × ([socd][dpad][remap × 17])
 
 const N_BOTOES = 17;
 const N_PERFIS = 4;
 const TAM_PERFIL = 2 + N_BOTOES;
-const TAM_CONFIG = 4 + N_PERFIS * TAM_PERFIL;
-const FORMATO = 1;
+const TAM_GLOBAL = 5;
+const TAM_CONFIG = TAM_GLOBAL + N_PERFIS * TAM_PERFIL;
+const FORMATO = 2;
 const SEM_BOTAO = 0xff;
 const INTERVALO_MS = 60; // telemetria ~16 vezes por segundo
 
@@ -31,7 +32,7 @@ const LAYOUT = [
 ];
 
 const $ = (id) => document.getElementById(id);
-let cfg = null; // { modo, trava, ativo, perfis: [{ socd, dpad, remap[] }] }
+let cfg = null; // { modo, trava, ativo, rotacao, perfis: [{ socd, dpad, remap[] }] }
 let falhas = 0;
 let circulos = [];
 let linhas = [];
@@ -53,16 +54,16 @@ function decodificar(buf) {
   if (b.length !== TAM_CONFIG || b[0] !== FORMATO) throw new Error("formato de configuração desconhecido; atualize o firmware");
   const perfis = [];
   for (let i = 0; i < N_PERFIS; i++) {
-    const o = 4 + i * TAM_PERFIL;
+    const o = TAM_GLOBAL + i * TAM_PERFIL;
     perfis.push({ socd: b[o], dpad: b[o + 1], remap: Array.from(b.slice(o + 2, o + TAM_PERFIL)) });
   }
-  return { modo: b[1], trava: b[2] === 1, ativo: b[3], perfis };
+  return { modo: b[1], trava: b[2] === 1, ativo: b[3], rotacao: b[4], perfis };
 }
 
 function codificar(c) {
   const b = new Uint8Array(TAM_CONFIG);
-  b.set([FORMATO, c.modo, c.trava ? 1 : 0, c.ativo]);
-  c.perfis.forEach((p, i) => b.set([p.socd, p.dpad, ...p.remap], 4 + i * TAM_PERFIL));
+  b.set([FORMATO, c.modo, c.trava ? 1 : 0, c.ativo, c.rotacao]);
+  c.perfis.forEach((p, i) => b.set([p.socd, p.dpad, ...p.remap], TAM_GLOBAL + i * TAM_PERFIL));
   return b;
 }
 
@@ -178,6 +179,7 @@ function mostrarPerfil() {
 function mostrarConfig() {
   $("modo").value = String(cfg.modo);
   $("trava").checked = cfg.trava;
+  $("rotacao").value = String(cfg.rotacao);
   opcoesPerfis($("ativo"));
   opcoesPerfis($("editar"));
   $("ativo").value = String(cfg.ativo);
@@ -197,8 +199,8 @@ async function salvar(ev) {
 }
 
 function exportar() {
-  const { modo, trava, ativo, perfis } = cfg;
-  const blob = new Blob([JSON.stringify({ formato: "leverless-config", versao: 1, modo, trava, ativo, perfis }, null, 2)],
+  const { modo, trava, ativo, rotacao, perfis } = cfg;
+  const blob = new Blob([JSON.stringify({ formato: "leverless-config", versao: 2, modo, trava, ativo, rotacao, perfis }, null, 2)],
     { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -211,6 +213,7 @@ function exportar() {
 function backupValido(j) {
   const byte = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
   return j && j.formato === "leverless-config" && byte(j.modo, 2) && typeof j.trava === "boolean" &&
+    (j.rotacao === undefined || byte(j.rotacao, 3)) &&
     Array.isArray(j.perfis) && j.perfis.length === N_PERFIS && byte(j.ativo, N_PERFIS - 1) &&
     j.perfis.every((p) => byte(p.socd, 4) && byte(p.dpad, 2) && Array.isArray(p.remap) &&
       p.remap.length === N_BOTOES && p.remap.every((r) => r === SEM_BOTAO || byte(r, N_BOTOES - 1)));
@@ -223,7 +226,7 @@ async function importar(ev) {
   try {
     const j = JSON.parse(await arq.text());
     if (!backupValido(j)) throw new Error("arquivo não é um backup válido deste controle");
-    Object.assign(cfg, { modo: j.modo, trava: j.trava, ativo: j.ativo, perfis: j.perfis });
+    Object.assign(cfg, { modo: j.modo, trava: j.trava, ativo: j.ativo, rotacao: j.rotacao ?? 0, perfis: j.perfis });
     mostrarConfig();
     mensagem("msg-config", "Backup carregado. Confira e clique em Salvar no controle.");
   } catch (e) {
@@ -284,6 +287,7 @@ $("editar").addEventListener("change", mostrarPerfil);
 $("modo").addEventListener("change", () => { cfg.modo = Number($("modo").value); });
 $("ativo").addEventListener("change", () => { cfg.ativo = Number($("ativo").value); });
 $("trava").addEventListener("change", () => { cfg.trava = $("trava").checked; });
+$("rotacao").addEventListener("change", () => { cfg.rotacao = Number($("rotacao").value); });
 $("socd").addEventListener("change", () => { perfilEditado().socd = Number($("socd").value); });
 $("dpad").addEventListener("change", () => { perfilEditado().dpad = Number($("dpad").value); });
 $("identidade").addEventListener("click", () => {

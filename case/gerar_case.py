@@ -19,6 +19,8 @@ Variantes opcionais (saem em saida/variantes/<nome>/, ver docs/case-variantes.md
   --espacamento-31 layout com 31 mm entre centros (em vez de 29)
   --lados-inclinados  grupo da mão esquerda girado no sentido horário e o da
                    direita no anti-horário (ANGULO_LADOS, 12° por padrão)
+  --alavanca       arcade stick: alavanca Sanwa JLF + 8 botões de 30 mm no
+                   layout Vewlix (sem os 4 botões de direção); só sozinha
   --variantes      gera cada uma das variantes acima, uma por vez
 As flags podem ser combinadas (ex.: --duas-metades --acrilico).
 
@@ -232,6 +234,40 @@ GRUPO_MAO_DIR = ("B1", "B2", "B3", "B4", "R1", "R2", "L1", "L2")
 DESLOC_LADOS_MAX, DESLOC_LADOS_PASSO = 8.0, 0.5
 INCLINACAO = {}                         # preenchido por aplicar_inclinacao()
 
+# Arcade stick (variante --alavanca): alavanca Sanwa JLF-TP-8YT à esquerda e
+# 8 botões de 30 mm no layout Vewlix. As 4 direções vêm da alavanca (chicote
+# de 5 fios nos mesmos bornes IO4–IO7); os botões de direção saem do tampo.
+# Não há desenho oficial da Sanwa: os números da JLF vêm de revendedores e da
+# comunidade (docs/case-variantes.md). Imprima o gabarito_alavanca antes.
+ALAVANCA = (15.5, 0.0)                  # centro da haste (escolha de projeto: cabe no contorno)
+# Vewlix de 8 botões, relativo ao centro da alavanca (DXF aberto derivado do
+# slagcoin, JasensCustoms/FightStickLayoutProject): passo de 36 mm, fileiras a
+# 39 mm, 59 mm da alavanca ao 1º botão. Mesma ordem do leverless: fileira de
+# cima B3 B4 R1 L1, de baixo B1 B2 R2 L2.
+VEWLIX = {"B3": (66.0, 10.0), "B4": (99.0, 24.0), "R1": (135.0, 24.0), "L1": (171.0, 24.0),
+          "B1": (59.0, -28.0), "B2": (92.0, -15.0), "R2": (128.0, -15.0), "L2": (164.0, -15.0)}
+# Select, Start, Home, L3 e R3 (24 mm) numa fileira atrás dos botões, longe
+# da alavanca (escolha de projeto; não há padrão publicado).
+AUX_ALAVANCA = {"S1": (60.0, 61.0), "S2": (92.0, 61.0), "A1": (124.0, 61.0),
+                "L3": (156.0, 61.0), "R3": (188.0, 61.0)}
+# Placa da JLF girada 90°: lado comprido (95) de frente para trás. Deitada,
+# o canto dela cairia no furo do B1 do Vewlix. Use o giro das direções do
+# firmware para acertar as direções.
+JLF_PLACA = (53.0, 95.0, 1.6)           # x, y, espessura (revendedor; o desenho do vendedor diz 54)
+JLF_FUROS = [(sx * 20.5, sy * 41.5) for sx in (-1, 1) for sy in (-1, 1)]  # 41 x 83 entre centros (comunidade, NÃO VERIFICADO)
+JLF_PARAFUSO = 4.0 + 0.2                # M4 (consenso de revendedores) + folga
+JLF_ESCAREADO = 8.6                     # cabeça escareada M4 (ISO 10642: 8.96 máx.) com a folga
+JLF_FURO_HASTE = 24.0                   # furo do tampo para a haste (slagcoin)
+JLF_CORPO = (70.0, 70.0, 38.0)          # ESTIMATIVA conservadora do corpo abaixo da placa: x, y, profundidade (35–38 mm)
+JLF_PAINEL_MAX = 5.0                    # tampo acima da placa com a haste comum (manual; fontes divergem)
+JLF_FOLGA = 0.5                         # em volta da placa e do corpo
+JLF_BOLA, JLF_ALTURA_BOLA = 35.0, 70.0  # desenho do vendedor (só para a visualização)
+Y0_ALAVANCA = -144.0                    # case mais fundo: a placa de expansão vai para a frente do corpo da alavanca
+Y1_ALAVANCA = 80.0                      # e 6 mm mais para trás: a fileira auxiliar fica longe dos botões de 30 mm
+FOLGA_ABAS_MIN = 1.0                    # entre abas de botões vizinhos
+FOLGA_ABAS_MIN_VEWLIX = 0.9             # o Vewlix tem pares a 35.5 mm: 0.97 com a aba de 34.5 da Seimitsu
+ALAVANCA_ATIVA = False
+
 # Contorno externo (y para cima)
 X0, X1 = -37.5, 210.5
 Y0, Y1 = -126.0, 74.0
@@ -290,6 +326,11 @@ def posicoes_ressaltos():
         perto_carrier = (cxmin - m - 1 < x < cxmax + m + 1) and (cymin - m - 1 < y < cymax + m + 1)
         perto_botao = any(math.dist((x, y), (bx, by)) < BOTAO[t]["aba"] / 2 + m + 1
                           for bx, by, t in BOTOES.values())
+        if ALAVANCA_ATIVA:
+            lx, ly = ALAVANCA
+            dx = max(JLF_PLACA[0], JLF_CORPO[0]) / 2 + JLF_FOLGA + m + 1
+            dy = max(JLF_PLACA[1], JLF_CORPO[1]) / 2 + JLF_FOLGA + m + 1
+            perto_botao = perto_botao or (abs(x - lx) < dx and abs(y - ly) < dy)
         if not (perto_carrier or perto_botao):
             ok.append((x, y))
     return ok
@@ -370,6 +411,79 @@ def aplicar_inclinacao(angulo: float):
                        "deslocamento_mm": desloc,
                        "folga_alvo_entre_abas_mm": round(alvo, 2),
                        "posicoes_mm": {k: [round(x, 2), round(y, 2)] for k, (x, y, _) in BOTOES.items()}})
+
+
+def aplicar_alavanca():
+    """Variante arcade stick: troca o layout (Vewlix + auxiliares), aumenta a
+    profundidade do case e leva a placa de expansão para a frente, fora do
+    corpo da alavanca. O resto do case segue igual."""
+    global BOTOES, RESSALTOS, Y0, Y1, YI0, YI1, ADAPT_OY, ALAVANCA_ATIVA, FOLGA_ABAS_MIN
+    lx, ly = ALAVANCA
+    BOTOES = {n: (lx + x, ly + y, 30) for n, (x, y) in VEWLIX.items()}
+    BOTOES.update({n: (x, y, 24) for n, (x, y) in AUX_ALAVANCA.items()})
+    Y0, Y1 = Y0_ALAVANCA, Y1_ALAVANCA
+    YI0, YI1 = Y0 + PAREDE, Y1 - PAREDE
+    ADAPT_OY = YI0 + FOLGA_FIOS_BORNES + FOLGA_ADAPT_PAREDE + 1.0  # + 1: livra o canto arredondado
+    ALAVANCA_ATIVA = True
+    FOLGA_ABAS_MIN = FOLGA_ABAS_MIN_VEWLIX
+    RESSALTOS = posicoes_ressaltos()
+
+
+def rebaixo_alavanca(acrilico=False) -> float:
+    """Quanto o tampo é rebaixado por baixo, na área da placa, para que o que
+    fica acima da placa não passe de JLF_PAINEL_MAX."""
+    return max(0.0, TAMPO + (ACRILICO_ESP if acrilico else 0.0) - JLF_PAINEL_MAX)
+
+
+def caixa_alavanca(dx, dy, z0, z1, folga=0.0):
+    lx, ly = ALAVANCA
+    return caixa(lx - dx / 2 - folga, lx + dx / 2 + folga, ly - dy / 2 - folga, ly + dy / 2 + folga, z0, z1)
+
+
+def zona_alavanca(acrilico=False):
+    """Espaço reservado para a alavanca sob o tampo: placa e corpo, com folga."""
+    zp = Z_TAMPO_BAIXO - rebaixo_alavanca(acrilico)
+    placa = caixa_alavanca(JLF_PLACA[0], JLF_PLACA[1], zp - JLF_PLACA[2], zp, JLF_FOLGA)
+    zc = zp - JLF_PLACA[2]
+    corpo = caixa_alavanca(JLF_CORPO[0], JLF_CORPO[1], zc - JLF_CORPO[2], zc, JLF_FOLGA)
+    return placa.union(corpo)
+
+
+def gerar_alavanca_vis(acrilico=False):
+    """Alavanca simplificada (placa, corpo, haste e bola), só para ver."""
+    lx, ly = ALAVANCA
+    zp = Z_TAMPO_BAIXO - rebaixo_alavanca(acrilico)
+    zc = zp - JLF_PLACA[2]
+    a = caixa_alavanca(JLF_PLACA[0], JLF_PLACA[1], zc, zp)
+    a = a.union(caixa_alavanca(JLF_CORPO[0] - 8, JLF_CORPO[1] - 8, zc - JLF_CORPO[2] + 3, zc))
+    a = a.union(cilindro(lx, ly, zp, zp + JLF_ALTURA_BOLA - JLF_BOLA / 2, 10.0))
+    bola = cq.Workplane("XY").sphere(JLF_BOLA / 2).translate((lx, ly, zp + JLF_ALTURA_BOLA - JLF_BOLA / 2))
+    return a.union(bola)
+
+
+def furos_alavanca(peca, z_topo, acrilico=False):
+    """Furo da haste e 4 furos M4 escareados (cabeça embutida na face de cima)."""
+    lx, ly = ALAVANCA
+    peca = peca.cut(cilindro(lx, ly, -1000, z_topo + 1, JLF_FURO_HASTE))
+    for fx, fy in JLF_FUROS:
+        x, y = lx + fx, ly + fy
+        peca = peca.cut(cilindro(x, y, -1000, z_topo + 1, JLF_PARAFUSO))
+        h = (JLF_ESCAREADO - JLF_PARAFUSO) / 2  # cone de 90°
+        cone = cq.Solid.makeCone(JLF_PARAFUSO / 2, JLF_ESCAREADO / 2, h + 0.01,
+                                 cq.Vector(x, y, z_topo - h), cq.Vector(0, 0, 1))
+        peca = peca.cut(cq.Workplane("XY").add(cone)).cut(cilindro(x, y, z_topo, z_topo + 1, JLF_ESCAREADO))
+    return peca
+
+
+def gerar_teste_alavanca():
+    """Gabarito da alavanca: pedaço do tampo com o furo da haste, os 4 furos
+    M4 e o rebaixo, na espessura real. Imprima antes do tampo e confira com a
+    sua JLF (furação, folga da placa e altura da bola)."""
+    w, h = JLF_PLACA[0] + 16, JLF_PLACA[1] + 16
+    lx, ly = ALAVANCA
+    p = caixa(lx - w / 2, lx + w / 2, ly - h / 2, ly + h / 2, Z_TAMPO_BAIXO, Z_TOPO, 3)
+    p = furos_alavanca(p, Z_TOPO)
+    return p.translate((-lx, -ly, -Z_TAMPO_BAIXO))
 
 
 def cilindro_x(x0, x1, y, z, d):
@@ -657,6 +771,8 @@ def gerar_nervuras(z0n):
 
 
 def gerar_tampo(acrilico=False):
+    if ALAVANCA_ATIVA and acrilico:
+        raise SystemExit("--alavanca ainda não combina com --acrilico")
     tampo = caixa(X0, X1, Y0, Y1, Z_TAMPO_BAIXO, Z_TOPO, RAIO_CANTO).faces(">Z").chamfer(CHANFRO_TAMPO)
     # Aba que encaixa por dentro das paredes
     g = FOLGA_ENCAIXE
@@ -673,7 +789,15 @@ def gerar_tampo(acrilico=False):
         livre = c if livre is None else livre.union(c)
     for x, y in RESSALTOS:
         livre = livre.union(cilindro(x, y, z0n - ABA_TAMPO_ALT - 1, Z_TAMPO_BAIXO, RESSALTO_DIAM + 2 * g + 1))
-    tampo = tampo.union(aba.cut(livre)).union(gerar_nervuras(z0n))
+    nervuras = gerar_nervuras(z0n)
+    if ALAVANCA_ATIVA:
+        # placa da alavanca encosta no tampo: nada de aba nem nervura ali
+        z_a = z0n - ABA_TAMPO_ALT - 1
+        area = caixa_alavanca(JLF_PLACA[0], JLF_PLACA[1], z_a, Z_TAMPO_BAIXO, JLF_FOLGA + 1.0).union(
+            caixa_alavanca(JLF_CORPO[0], JLF_CORPO[1], z_a, Z_TAMPO_BAIXO, JLF_FOLGA + 1.0))
+        livre = livre.union(area)
+        nervuras = nervuras.cut(area)
+    tampo = tampo.union(aba.cut(livre)).union(nervuras)
     d_ima, prof_ima, r_bossa = alojamento_ima()
     imas = posicoes_imas() if acrilico else []
     for x, y in imas:
@@ -688,6 +812,11 @@ def gerar_tampo(acrilico=False):
     # Alojamentos dos ímãs (abertos na face de cima)
     for x, y in imas:
         tampo = tampo.cut(cilindro(x, y, Z_TOPO - prof_ima, Z_TOPO + 1, d_ima))
+    if ALAVANCA_ATIVA:
+        reb = rebaixo_alavanca(acrilico)
+        if reb > 0:
+            tampo = tampo.cut(caixa_alavanca(JLF_PLACA[0], JLF_PLACA[1], z0n - 1, Z_TAMPO_BAIXO + reb, JLF_FOLGA))
+        tampo = furos_alavanca(tampo, Z_TOPO, acrilico)
     return tampo
 
 
@@ -768,6 +897,8 @@ def partes_eletronica() -> dict:
 def gerar_visualizacao():
     """Botões e eletrônica, só para ver o conjunto."""
     botoes = gerar_botoes()
+    if ALAVANCA_ATIVA:
+        botoes = botoes.union(gerar_alavanca_vis())
     eletronica = None
     for peca in partes_eletronica().values():
         eletronica = peca if eletronica is None else eletronica.union(peca)
@@ -975,9 +1106,10 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
     )
     relatorio["menor_folga_entre_abas_mm"] = round(pior[0], 2)
     relatorio["par_mais_proximo"] = pior[1:]
-    if pior[0] < 1.0:
+    if pior[0] < FOLGA_ABAS_MIN:
         falhas.append(f"abas de {pior[1]} e {pior[2]} a {pior[0]:.2f} mm")
-    relatorio["passo_left_down_mm"] = round(math.dist(BOTOES["LEFT"][:2], BOTOES["DOWN"][:2]), 2)
+    if "LEFT" in BOTOES and "DOWN" in BOTOES:
+        relatorio["passo_left_down_mm"] = round(math.dist(BOTOES["LEFT"][:2], BOTOES["DOWN"][:2]), 2)
 
     # Botões dentro do tampo, longe da parede
     for nome, (x, y, t) in BOTOES.items():
@@ -1031,6 +1163,15 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
     }
     if "pes" in extras:
         checagens["pes_x_base"] = vol(extras["pes"], base)
+    if ALAVANCA_ATIVA:
+        za = zona_alavanca()
+        checagens.update({
+            "alavanca_x_base": vol(za, base),
+            "alavanca_x_tampo": vol(za, tampo),
+            "alavanca_x_zona_placa_e_fios": vol(za, zona_placa),
+            "alavanca_x_espaco_dos_botoes": vol(za, envelope_fios().union(envelope_sob_chapa())),
+            "alavanca_x_eletronica": vol(za, eletronica),
+        })
     if "acrilico" in extras:
         checagens["acrilico_x_botoes"] = vol(extras["acrilico"], botoes)
         checagens["acrilico_x_tampo"] = vol(extras["acrilico"], tampo)
@@ -1514,7 +1655,8 @@ def concluir(relatorio, falhas, pasta):
     print(f"ok: todas as verificações passaram ({pasta.relative_to(AQUI)})")
 
 
-FLAGS_VARIANTE = ("--acrilico", "--usb-painel", "--duas-metades", "--espacamento-31", "--lados-inclinados")
+FLAGS_VARIANTE = ("--acrilico", "--usb-painel", "--duas-metades", "--espacamento-31", "--lados-inclinados",
+                  "--alavanca")
 
 
 def gerar_variante(flags):
@@ -1526,6 +1668,11 @@ def gerar_variante(flags):
     acr, usb = "--acrilico" in flags, "--usb-painel" in flags
     esp, met = "--espacamento-31" in flags, "--duas-metades" in flags
     inc = "--lados-inclinados" in flags
+    alv = "--alavanca" in flags
+    if alv and len(flags) > 1:
+        raise SystemExit("--alavanca é uma variante sozinha (não combina com outras flags)")
+    if alv:
+        aplicar_alavanca()
     if esp:
         aplicar_espacamento(PASSO_VARIANTE)
     if inc:
@@ -1541,6 +1688,15 @@ def gerar_variante(flags):
     relatorio["variante"] = nome
     if inc:
         relatorio["lados_inclinados"] = INCLINACAO
+    if alv:
+        relatorio["alavanca"] = {
+            "centro_mm": list(ALAVANCA), "placa_mm": list(JLF_PLACA),
+            "furos_entre_centros_mm": [2 * JLF_FUROS[-1][0], 2 * JLF_FUROS[-1][1]],
+            "furo_haste_mm": JLF_FURO_HASTE, "rebaixo_tampo_mm": rebaixo_alavanca(),
+            "corpo_reservado_mm": list(JLF_CORPO),
+            "topo_da_bola_acima_do_tampo_mm": round(JLF_ALTURA_BOLA - (TAMPO - rebaixo_alavanca()), 1),
+            "profundidade_case_mm": round(Y1 - Y0, 1),
+        }
     malhas = []
     if met:
         partes, info = dividir_case(base, tampo, usb, acr)
@@ -1551,8 +1707,11 @@ def gerar_variante(flags):
     else:
         if usb or esp or inc:
             malhas += exportar("base", base, exts=("stl", "3mf"), pasta=pasta)
-        if acr or esp or inc:
+        if acr or esp or inc or alv:
             malhas += exportar("tampo", tampo, exts=("stl", "3mf"), pasta=pasta)
+        if alv:
+            malhas += exportar("base", base, exts=("stl", "3mf"), pasta=pasta)
+            malhas += exportar("gabarito_alavanca", gerar_teste_alavanca(), exts=("stl", "3mf"), pasta=pasta)
     if acr:
         relatorio["gabarito_acrilico"] = exportar_gabarito_acrilico(pasta)
     relatorio["malhas"], f = checar_malhas(malhas)
@@ -1571,6 +1730,11 @@ def gerar_variante(flags):
         renderizar("previa_tampo_baixo", [(tampo, CLARO)], -60, -60, pasta=pasta)
     elif usb:
         renderizar("previa", [(base, CINZA), (eletronica, VERDE)], 30, -150, pasta=pasta)
+    elif alv:
+        renderizar("previa_tampo_cima", [(tampo, CLARO)], 90, -90, pasta=pasta)
+        renderizar("previa", [(base, GRAFITE), (tampo, CINZA), (gerar_alavanca_vis(), VERM),
+                              (gerar_botoes(GRUPOS_BOTOES["ataque"]), VERM),
+                              (gerar_botoes(GRUPOS_BOTOES["auxiliares"]), AMARELO)], 35, -60, pasta=pasta)
     elif esp or inc:
         if inc:
             renderizar("previa_tampo_cima", [(tampo, CLARO)], 90, -90, pasta=pasta)

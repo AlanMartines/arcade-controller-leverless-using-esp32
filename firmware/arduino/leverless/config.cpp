@@ -14,7 +14,8 @@ bool Profile::operator==(const Profile& o) const {
 }
 
 bool Config::operator==(const Config& o) const {
-  if (mode != o.mode || lockMenu != o.lockMenu || active != o.active) return false;
+  if (mode != o.mode || lockMenu != o.lockMenu || active != o.active || rotation != o.rotation)
+    return false;
   for (uint8_t i = 0; i < kProfiles; ++i)
     if (!(profiles[i] == o.profiles[i])) return false;
   return true;
@@ -61,6 +62,7 @@ bool isValid(const Profile& p) {
 bool isValid(const Config& cfg) {
   if (static_cast<uint8_t>(cfg.mode) > static_cast<uint8_t>(kLastInputMode)) return false;
   if (cfg.active >= kProfiles) return false;
+  if (cfg.rotation >= kRotations) return false;
   for (const auto& p : cfg.profiles)
     if (!isValid(p)) return false;
   return true;
@@ -76,6 +78,20 @@ uint32_t applyRemap(uint32_t physical, const Profile& p) {
 
 uint32_t applyLock(uint32_t logical, const Config& cfg) {
   return cfg.lockMenu ? logical & ~(btn::S1 | btn::S2 | btn::A1) : logical;
+}
+
+uint32_t applyRotation(uint32_t buttons, uint8_t rotation) {
+  uint32_t out = buttons & ~btn::DIRECTIONS;
+  uint32_t dir = buttons & btn::DIRECTIONS;
+  for (uint8_t i = 0; i < rotation % kRotations; ++i) {
+    uint32_t next = 0;  // um passo de 90° no sentido horário
+    if (dir & btn::UP) next |= btn::RIGHT;
+    if (dir & btn::RIGHT) next |= btn::DOWN;
+    if (dir & btn::DOWN) next |= btn::LEFT;
+    if (dir & btn::LEFT) next |= btn::UP;
+    dir = next;
+  }
+  return out | dir;
 }
 
 void encodeProfile(const Profile& p, uint8_t* out) {
@@ -100,19 +116,30 @@ size_t encodeConfig(const Config& cfg, uint8_t* out) {
   out[1] = static_cast<uint8_t>(cfg.mode);
   out[2] = cfg.lockMenu ? 1 : 0;
   out[3] = cfg.active;
+  out[4] = cfg.rotation;
   for (uint8_t i = 0; i < kProfiles; ++i)
     encodeProfile(cfg.profiles[i], out + kGlobalSize + i * kProfileSize);
   return kConfigSize;
 }
 
 bool decodeConfig(const uint8_t* in, size_t len, Config& cfg) {
-  if (len < kConfigSize || in[0] != kFormatVersion || in[2] > 1) return false;
+  if (in == nullptr || len < 1) return false;
+  size_t global;
+  if (in[0] == kFormatVersion && len >= kConfigSize) {
+    global = kGlobalSize;
+  } else if (in[0] == kFormatVersionV1 && len >= kConfigSizeV1) {
+    global = kGlobalSizeV1;  // firmware 2.0: sem giro
+  } else {
+    return false;
+  }
+  if (in[2] > 1) return false;
   Config tmp;
   tmp.mode = static_cast<InputMode>(in[1]);
   tmp.lockMenu = in[2] == 1;
   tmp.active = in[3];
+  tmp.rotation = global == kGlobalSize ? in[4] : 0;
   for (uint8_t i = 0; i < kProfiles; ++i) {
-    if (!decodeProfile(in + kGlobalSize + i * kProfileSize, kProfileSize, tmp.profiles[i]))
+    if (!decodeProfile(in + global + i * kProfileSize, kProfileSize, tmp.profiles[i]))
       return false;
   }
   if (!isValid(tmp)) return false;

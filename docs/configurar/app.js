@@ -1,5 +1,6 @@
 // Configuração do controle por WebHID. Protocolo (firmware/src/usb_saida.cpp):
-//   relatório de característica 2: info  [protocolo][versão x3][modo][trava][ativo][nº perfis]
+//   relatório de característica 2: info  [protocolo][versão x3][modo][trava][ativo][nº perfis][giro]
+//     protocolo 2 (firmware 2.1+) tem o giro; o 1 (firmware 2.0) não tem: o campo some
 //   3..6: perfis 1..4                     [socd][dpad][remap x17]
 //   7: comando                            1 salvar, 2 salvar e reiniciar, 3 fábrica e reiniciar
 
@@ -8,10 +9,10 @@ const PAGINA_CONFIG = 0xff00;
 const ID_INFO = 2;
 const ID_PERFIL = 3;
 const ID_COMANDO = 7;
-const TAM_INFO = 8;
+const TAM_INFO = 9;
 const N_BOTOES = 17;
 const TAM_PERFIL = 2 + N_BOTOES;
-const PROTOCOLO = 1;
+const PROTOCOLOS = [1, 2];
 const SEM_BOTAO = 0xff;
 
 const NOMES = [
@@ -21,7 +22,7 @@ const NOMES = [
 
 const $ = (id) => document.getElementById(id);
 let disp = null;
-let cfg = null; // { modo, trava, ativo, nPerfis, versao, perfis: [{socd, dpad, remap[]}] }
+let cfg = null; // { protocolo, modo, trava, ativo, rotacao, nPerfis, versao, perfis: [{socd, dpad, remap[]}] }
 let modoOriginal = null;
 
 function mensagem(texto, erro = false) {
@@ -38,15 +39,16 @@ function bytesDe(view, id, tamanho) {
 
 async function lerTudo() {
   const info = bytesDe(await disp.receiveFeatureReport(ID_INFO), ID_INFO, TAM_INFO);
-  if (info[0] !== PROTOCOLO) throw new Error(`protocolo ${info[0]} desconhecido; atualize a página ou o firmware`);
+  if (!PROTOCOLOS.includes(info[0])) throw new Error(`protocolo ${info[0]} desconhecido; atualize a página ou o firmware`);
   const perfis = [];
   for (let i = 0; i < info[7]; i++) {
     const p = bytesDe(await disp.receiveFeatureReport(ID_PERFIL + i), ID_PERFIL + i, TAM_PERFIL);
     perfis.push({ socd: p[0], dpad: p[1], remap: Array.from(p.slice(2, 2 + N_BOTOES)) });
   }
   cfg = {
-    versao: `${info[1]}.${info[2]}.${info[3]}`,
-    modo: info[4], trava: info[5] === 1, ativo: info[6], nPerfis: info[7], perfis,
+    protocolo: info[0], versao: `${info[1]}.${info[2]}.${info[3]}`,
+    modo: info[4], trava: info[5] === 1, ativo: info[6], nPerfis: info[7],
+    rotacao: info[0] >= 2 ? info[8] : 0, perfis,
   };
   modoOriginal = cfg.modo;
 }
@@ -56,8 +58,9 @@ async function gravarTudo(comando) {
     const p = cfg.perfis[i];
     await disp.sendFeatureReport(ID_PERFIL + i, new Uint8Array([p.socd, p.dpad, ...p.remap]));
   }
-  const info = new Uint8Array(TAM_INFO);
-  info.set([PROTOCOLO, 0, 0, 0, cfg.modo, cfg.trava ? 1 : 0, cfg.ativo, cfg.nPerfis]);
+  const info = new Uint8Array(cfg.protocolo >= 2 ? TAM_INFO : 8);
+  info.set([cfg.protocolo, 0, 0, 0, cfg.modo, cfg.trava ? 1 : 0, cfg.ativo, cfg.nPerfis]);
+  if (cfg.protocolo >= 2) info[8] = cfg.rotacao;
   await disp.sendFeatureReport(ID_INFO, info);
   await disp.sendFeatureReport(ID_COMANDO, new Uint8Array([comando]));
 }
@@ -106,6 +109,8 @@ function mostrarPerfil() {
 function mostrar() {
   $("modo").value = String(cfg.modo);
   $("trava").checked = cfg.trava;
+  $("campo-rotacao").hidden = cfg.protocolo < 2; // firmware 2.0 não tem o giro
+  $("rotacao").value = String(cfg.rotacao);
   opcoesPerfis($("ativo"));
   opcoesPerfis($("editar"));
   $("ativo").value = String(cfg.ativo);
@@ -166,8 +171,8 @@ async function fabrica() {
 }
 
 function exportar() {
-  const { modo, trava, ativo, perfis } = cfg;
-  const blob = new Blob([JSON.stringify({ formato: "leverless-config", versao: 1, modo, trava, ativo, perfis }, null, 2)],
+  const { modo, trava, ativo, rotacao, perfis } = cfg;
+  const blob = new Blob([JSON.stringify({ formato: "leverless-config", versao: 2, modo, trava, ativo, rotacao, perfis }, null, 2)],
     { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -179,6 +184,7 @@ function exportar() {
 function valido(j) {
   const byte = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
   return j && j.formato === "leverless-config" && byte(j.modo, 2) && typeof j.trava === "boolean" &&
+    (j.rotacao === undefined || byte(j.rotacao, 3)) &&
     Array.isArray(j.perfis) && j.perfis.length === cfg.nPerfis && byte(j.ativo, cfg.nPerfis - 1) &&
     j.perfis.every((p) => byte(p.socd, 4) && byte(p.dpad, 2) && Array.isArray(p.remap) &&
       p.remap.length === N_BOTOES && p.remap.every((r) => r === SEM_BOTAO || byte(r, N_BOTOES - 1)));
@@ -191,7 +197,7 @@ async function importar(ev) {
   try {
     const j = JSON.parse(await arq.text());
     if (!valido(j)) throw new Error("arquivo não é um backup válido deste controle");
-    Object.assign(cfg, { modo: j.modo, trava: j.trava, ativo: j.ativo, perfis: j.perfis });
+    Object.assign(cfg, { modo: j.modo, trava: j.trava, ativo: j.ativo, rotacao: j.rotacao ?? 0, perfis: j.perfis });
     mostrar();
     mensagem("Backup carregado. Confira e clique em Salvar no controle.");
   } catch (e) {
@@ -249,6 +255,7 @@ $("editar").addEventListener("change", mostrarPerfil);
 $("modo").addEventListener("change", () => { cfg.modo = Number($("modo").value); });
 $("ativo").addEventListener("change", () => { cfg.ativo = Number($("ativo").value); });
 $("trava").addEventListener("change", () => { cfg.trava = $("trava").checked; });
+$("rotacao").addEventListener("change", () => { cfg.rotacao = Number($("rotacao").value); });
 $("socd").addEventListener("change", () => { perfilEditado().socd = Number($("socd").value); });
 $("dpad").addEventListener("change", () => { perfilEditado().dpad = Number($("dpad").value); });
 $("identidade").addEventListener("click", () => {

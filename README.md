@@ -17,7 +17,18 @@
 
 **[🎮 Ver o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** · [Modelo aberto, com a eletrônica](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1) · **[⚡ Gravar o firmware pelo navegador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)** · **[⚙️ Configurar o controle](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)**
 
-Controle estilo *leverless* (Hitbox) para jogos de luta: só botões, sem alavanca. Usa uma **ESP32-S3**, que tem USB nativo: funciona como gamepad HID (DirectInput), como controle de Xbox 360 (**XInput**) ou como controle de **Nintendo Switch**, com polling de 1000 Hz. A limpeza SOCD padrão é **Neutro**, a opção mais segura nas regras de torneio atuais (ver [docs/pesquisa-melhorias.md](docs/pesquisa-melhorias.md)).
+Controle estilo *leverless* (Hitbox) para jogos de luta: só botões. Também tem uma versão **arcade stick**, com alavanca (tabela abaixo). Usa uma **ESP32-S3**, que tem USB nativo: funciona como gamepad HID (DirectInput), como controle de Xbox 360 (**XInput**) ou como controle de **Nintendo Switch**, com polling de 1000 Hz. A limpeza SOCD padrão é **Neutro**, a opção mais segura nas regras de torneio atuais (ver [docs/pesquisa-melhorias.md](docs/pesquisa-melhorias.md)).
+
+**Duas versões no mesmo projeto, com o mesmo firmware e a mesma eletrônica:**
+
+| | Leverless (padrão) | Arcade stick (com alavanca) |
+|---|---|---|
+| Direções | 4 botões (LEFT, DOWN, RIGHT, UP) | Alavanca Sanwa JLF-TP-8YT (chicote de 5 fios) |
+| Botões de ação | 8, layout Hitbox | 8 de 30 mm, layout Vewlix |
+| Case | `gerar_case.py` | `gerar_case.py --alavanca` |
+| Ligação | 17 botões nos bornes | A alavanca ocupa os bornes das 4 direções (IO4–IO7) |
+
+Ver [Versão com alavanca](#versão-com-alavanca-arcade-stick).
 
 ## Modelo 3D
 
@@ -83,6 +94,7 @@ Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` r
   - *Bypass*: sem limpeza, para jogos que limpam sozinhos (ilegal na maioria dos torneios).
 - **4 perfis**, cada um com SOCD, modo das direções (D-pad, analógico esquerdo ou direito) e **remapeamento** de botões.
 - **Atalhos com o controle ligado** (Select+Start): trocar SOCD, perfil, D-pad e trava sem reconectar.
+- **Giro das direções** em passos de 90°, para alavanca montada de lado (o que chega como ↑ passa a valer →, e assim por diante). Fica salvo no controle, não no perfil.
 - **Trava de Select/Start/Home** contra pausa acidental (no Tekken World Tour, pausar custa o round).
 - **Configuração pelo navegador** (WebHID, Chrome/Edge), pelo cabo USB, sem instalar nada, com backup em JSON.
 - **Página própria no controle, pelo Wi-Fi** (modo configuração, segurando `S2` ao conectar): funciona no celular, sem internet e sem app, com os botões ao vivo, telemetria (leituras por segundo, temperatura, apertos e repiques por botão) e toda a configuração. Ela só configura: o firmware é atualizado sempre pela USB. O Wi-Fi só liga nesse modo; jogando, o rádio fica desligado.
@@ -109,6 +121,21 @@ Os botões vão parafusados numa **placa de expansão de bornes** pronta, com a 
 Os detalhes estão em [docs/wiring.md](docs/wiring.md): posição de cada borne, ordem do GND, bornes que devem ficar vazios e como encaixar a DevKit. O mapa completo de pinos fica em [docs/pinout.md](docs/pinout.md).
 
 > A ordem da fileira TX/RX foi deduzida da pinagem da DevKit. Confira os nomes impressos na sua placa antes de ligar `L3` e `R3`.
+
+## Versão com alavanca (arcade stick)
+
+[![Prévia do case com alavanca](case/saida/variantes/alavanca/previa.png)](case/saida/variantes/alavanca/)
+
+```bash
+cd case
+../.venv-cad/bin/python gerar_case.py --alavanca
+```
+
+- **Alavanca Sanwa JLF-TP-8YT** à esquerda e **8 botões de 30 mm no layout Vewlix** à direita; Select, Start, Home, L3 e R3 (24 mm) numa fileira atrás. Os 4 botões de direção saem do tampo.
+- **Ligação:** o chicote de 5 fios da JLF vai nos mesmos bornes das direções: GND no `GND`, e cima, baixo, esquerda e direita em `IO4`, `IO5`, `IO6` e `IO7`. O firmware não muda. Detalhes em [docs/wiring.md](docs/wiring.md#com-alavanca-arcade-stick).
+- **Direções trocadas?** A placa da JLF vai girada 90° no case. Se o ↑ sair como → (ou outra direção), escolha o giro em "Girar as direções" na página de configuração. Fica salvo no controle.
+- **SOCD:** a alavanca não aperta direções opostas juntas, então o modo SOCD não muda nada nela.
+- **Medidas da JLF não verificadas.** A Sanwa não publica desenho; furação, folga e altura vêm de revendedores e da comunidade. **Imprima primeiro o `gabarito_alavanca`** e confira com a sua alavanca antes de imprimir o tampo. Ver [docs/case-variantes.md](docs/case-variantes.md#--alavanca-arcade-stick-com-sanwa-jlf-e-layout-vewlix).
 
 ## Configuração
 
@@ -166,7 +193,7 @@ Aqui a configuração é feita **pelo cabo USB**, sem Wi-Fi. A página fica no G
 
 1. Ligue o controle pela porta **`USB`** (a nativa) no **modo HID**: segure **B3** enquanto conecta o cabo. O LED fica azul. Nos modos XInput e Switch não dá para configurar, porque esses formatos não têm canal de configuração.
 2. Abra **[a página de configuração](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)** e clique em *Conectar*. O navegador mostra o controle numa lista; escolha e permita.
-3. Ajuste e salve. Dá para escolher o modo USB, a trava, o perfil ativo e, em cada perfil, SOCD, direções e remapeamento. Também dá para exportar e importar um backup em JSON. Tudo fica salvo na flash do controle: depois de configurado, ele funciona em qualquer PC ou console, sem a página.
+3. Ajuste e salve. Dá para escolher o modo USB, a trava, o giro das direções, o perfil ativo e, em cada perfil, SOCD, direções e remapeamento. Também dá para exportar e importar um backup em JSON. Tudo fica salvo na flash do controle: depois de configurado, ele funciona em qualquer PC ou console, sem a página.
 
 **No Linux**, o sistema só deixa o root abrir dispositivos HID, e a conexão falha sem uma regra udev. Crie a regra uma vez e reconecte o controle (no Windows e no macOS não precisa):
 
@@ -229,6 +256,7 @@ Compile com `-D MEDIR_LATENCIA` para ter um pulso no `IO47` a cada relatório US
 
 - **PS4/PS5 não são suportados, de propósito.** Sem um chip licenciado, o PS4 desconecta depois de uns 8 minutos. Usar um controle original na autenticação exigiria uma segunda porta USB host, e o ESP32-S3 só tem uma porta OTG. Extrair chaves de controle original está descartado.
 - **XInput e Switch usam IDs de outros fabricantes** (0x045E:0x028E e 0x0F0D:0x0092), como o GP2040-CE, porque o Windows e o Switch só aceitam controles que conhecem. Para uso pessoal e de hobby; um produto comercial precisaria de avaliação jurídica.
+- **Versão com alavanca sem montagem real**: o case foi conferido só no gerador, com medidas da JLF não verificadas (ver o gabarito acima).
 - **Validação em hardware pendente**: XInput, Switch, LEDs, OLED e o modo configuração por Wi-Fi foram compilados e a lógica foi testada no PC, mas ainda não foram testados numa placa real e num console.
 - Sem Bluetooth: o projeto usa cabo de propósito, por causa da latência.
 
