@@ -58,9 +58,9 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 // Versão do firmware. Mantenha igual a firmware/VERSION.
 
 #define FW_VERSION_MAJOR 2
-#define FW_VERSION_MINOR 0
+#define FW_VERSION_MINOR 1
 #define FW_VERSION_PATCH 0
-#define FW_VERSION_STRING "2.0.0"
+#define FW_VERSION_STRING "2.1.0"
 
 // ==========================================================================
 // lib/core/src/buttons.h

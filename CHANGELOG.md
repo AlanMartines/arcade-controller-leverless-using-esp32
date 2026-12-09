@@ -4,6 +4,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+## [2.1.0] - 2026-12-08
+
 ### Adicionado
 - **Menu no display OLED**, navegado pelos próprios botões: segure Select + Start por 2 s (não abre com a trava ligada). Ajusta perfil, SOCD, direções, giro, trava, modo USB e remapeamento; mostra a telemetria; entra no modo Wi-Fi e volta ao padrão de fábrica, com confirmação. O jogo recebe tudo solto enquanto o menu está aberto, nada vaza ao sair, e a configuração é salva uma vez. Lógica em `lib/core/src/menu.*`, com testes no PC. A telemetria passa a rodar também no modo de jogo (só contadores).
 - **Variante de case `--oled`**: janela com chanfro e 4 pinos M2 por baixo do tampo para o display 0,96". No leverless fica no canto de trás, à esquerda; com `--alavanca`, na frente, entre as mãos. Gabarito `gabarito_oled`. O visualizador 3D mostra o display e os fios nas duas versões.
