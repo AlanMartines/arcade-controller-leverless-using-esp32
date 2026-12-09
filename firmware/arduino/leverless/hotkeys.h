@@ -11,6 +11,7 @@
 // botão usado no atalho só volta a valer depois de solto: nada "vaza" para o
 // jogo. A mudança é salva na flash quando S1 ou S2 é solto.
 // Os atalhos leem os botões físicos, antes do remapeamento e da trava.
+// Segurar S1+S2 sozinhos por 2 s abre o menu do OLED (menu.h).
 #pragma once
 
 #include <stdint.h>

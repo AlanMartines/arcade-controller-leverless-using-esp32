@@ -44,6 +44,7 @@ Ver [Versão com alavanca](#versão-com-alavanca-arcade-stick).
 - um fio colorido por botão, do terminal até o borne do GPIO dele, seguindo a tabela de [docs/pinout.md](docs/pinout.md);
 - o GND preto passando de botão em botão;
 - os bornes com parafuso;
+- o display OLED opcional, com os 4 fios até os bornes;
 - a DevKit com o módulo ESP32-S3, as portas USB-C, BOOT/RST, o LED e os chips.
 
 No modo "Abrir", os fios esticam entre os botões e a placa. Para ver por dentro, desmarque *Tampo* ou use [`?sem=tampo`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?sem=tampo). Os detalhes pequenos são ilustrativos ([case/detalhes_web.py](case/detalhes_web.py)); as medidas que importam para o case vêm do gerador. Para abrir já com o tampo levantado: [`?aberto=1`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1).
@@ -105,7 +106,7 @@ Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` r
 - **Sem turbo nem macros, de propósito**: são proibidos pela EVO, Capcom Pro Tour, Tekken World Tour e Combo Breaker. Cada botão físico aciona no máximo um botão do jogo.
 - **Debounce sem atraso**: o toque vale na hora; só as trepidações dos 3 ms seguintes são ignoradas.
 - Leitura de todos os botões com **uma única leitura de registrador**; o relatório USB só sai quando algo muda.
-- **Extras opcionais**, sem biblioteca externa: LED RGB da DevKit mostrando o modo, fita WS2812 com um LED por botão (RMT), display OLED SSD1306 com modo, SOCD, perfil e botões apertados (numa tarefa separada, sem atrasar a leitura), e pulso de medição de latência.
+- **Extras opcionais**, sem biblioteca externa: LED RGB da DevKit mostrando o modo, display OLED SSD1306 com modo, SOCD, perfil e botões apertados e um **menu de ajustes navegado pelos próprios botões** (numa tarefa separada, sem atrasar a leitura), e pulso de medição de latência.
 - **Sem bibliotecas extras**: além do núcleo Arduino, só APIs nativas do ESP-IDF e da TinyUSB (descritores próprios, driver de classe XInput próprio, `nvs_*`, `gpio_config`, `esp_timer`, RMT, `Wire` e, só no modo configuração, `esp_wifi` e `esp_http_server`). O log sai pela classe `Serial` na porta `UART`, a 115200.
 
 ## Ligação
@@ -126,6 +127,20 @@ Os detalhes estão em [docs/wiring.md](docs/wiring.md): posição de cada borne,
 
 > A ordem da fileira TX/RX foi deduzida da pinagem da DevKit. Confira os nomes impressos na sua placa antes de ligar `L3` e `R3`.
 
+## Display OLED (opcional)
+
+Display **0,96" SSD1306 128×64 I²C** de 4 pinos, preso por baixo do tampo atrás de uma janela. Mostra o estado e o [menu de ajustes](#menu-no-display-oled).
+
+```bash
+cd case
+../.venv-cad/bin/python gerar_case.py --oled               # leverless: canto de trás, à esquerda
+../.venv-cad/bin/python gerar_case.py --alavanca --oled    # arcade stick: na frente, entre as mãos
+```
+
+- **Ligação:** `GND` → `GND`, `VCC` → `3.3V`, `SCL` → `IO42`, `SDA` → `IO41`. Alguns módulos trocam `GND` e `VCC`: confira a serigrafia do seu. Detalhes em [docs/wiring.md](docs/wiring.md#display-oled-opcional).
+- **Fixação:** 4 parafusos M2 × 5 auto-atarraxantes em pinos impressos no tampo. A distância entre os furos do módulo é estimativa: **imprima primeiro o `gabarito_oled`**.
+- O firmware acha o display sozinho; sem ele, o controle funciona igual.
+
 ## Versão com alavanca (arcade stick)
 
 [![Prévia do case com alavanca](case/saida/variantes/alavanca/previa.png)](case/saida/variantes/alavanca/)
@@ -140,6 +155,7 @@ cd case
 - **Ligação:** o chicote de 5 fios da JLF vai nos mesmos bornes das direções: GND no `GND`, e cima, baixo, esquerda e direita em `IO4`, `IO5`, `IO6` e `IO7`. O firmware não muda. Detalhes em [docs/wiring.md](docs/wiring.md#com-alavanca-arcade-stick).
 - **Direções trocadas?** A placa da JLF vai girada 90° no case. Se o ↑ sair como → (ou outra direção), escolha o giro em "Girar as direções" na página de configuração. Fica salvo no controle.
 - **SOCD:** a alavanca não aperta direções opostas juntas, então o modo SOCD não muda nada nela.
+- **Display OLED:** `gerar_case.py --alavanca --oled` põe a janela na frente, entre as mãos (ver abaixo).
 - **Medidas da JLF não verificadas.** A Sanwa não publica desenho; furação, corpo e altura vêm dos desenhos do vendedor, e o rebaixo da arruela de poeira é estimativa. **Imprima primeiro o `gabarito_alavanca`** e confira com a sua alavanca antes de imprimir o tampo. Ver [docs/case-variantes.md](docs/case-variantes.md#--alavanca-arcade-stick-com-sanwa-jlf-e-layout-vewlix).
 
 ## Configuração
@@ -171,7 +187,24 @@ Com o controle ligado, segure **`S1` (Select) + `S2` (Start)** e aperte:
 | `R1` | Próximo modo das direções (D-pad → analógico esq. → analógico dir.) |
 | `A1` (Home) | Liga/desliga a trava de Select, Start e Home |
 
-Enquanto Select+Start estão segurados, o controle não envia nada ao jogo, e cada botão usado no atalho só volta a valer depois de solto. A mudança é salva na flash quando você solta Select ou Start. O LED da DevKit fica azul (HID), verde (XInput) ou vermelho (Switch); laranja com a trava ligada, branco durante um atalho e roxo no modo configuração por Wi-Fi.
+Enquanto Select+Start estão segurados, o controle não envia nada ao jogo, e cada botão usado no atalho só volta a valer depois de solto. A mudança é salva na flash quando você solta Select ou Start. O LED da DevKit fica azul (HID), verde (XInput) ou vermelho (Switch); laranja com a trava ligada, branco durante um atalho ou no menu e roxo no modo configuração por Wi-Fi.
+
+### Menu no display OLED
+
+Com o display (opcional), segure **`S1` + `S2` por 2 segundos**, sem outro botão, e o menu abre na tela. Dá para ajustar tudo sem computador:
+
+| Botão | No menu |
+|-------|---------|
+| `↑` / `↓` | Escolhe o item (segurado, repete) |
+| `←` / `→` | Muda o valor |
+| `B1` | Confirma / entra |
+| `B2` | Volta; no menu principal, sai |
+
+- **Itens:** perfil, SOCD, direções (D-pad ou analógicos), giro das direções, trava, modo USB, remapear, telemetria (versão, leituras por segundo, maior intervalo, apertos e repiques, com o botão que mais repica), modo Wi-Fi e padrão de fábrica (os dois pedem confirmação).
+- **Remapear:** aperte o botão físico que quer mudar (direções, `B1` e `B2` navegam, então para eles ande com `↑`/`↓`) e escolha o destino com `←`/`→`; `B1` volta ao padrão.
+- **Durante o menu o jogo recebe tudo solto.** Ao sair, os botões ainda segurados só valem depois de soltos, e a configuração é salva uma vez. Trocar o modo USB reinicia o controle ao sair.
+- **Com a trava ligada, o menu não abre**, para não abrir sem querer numa partida. Sem nenhum botão por 60 s, ele fecha sozinho.
+- Com a alavanca, `↑ ↓ ← →` seguem o giro configurado.
 
 ### Pelo Wi-Fi do próprio controle (celular ou computador)
 

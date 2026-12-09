@@ -54,12 +54,12 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 SKETCH_UNICO = FW / "arduino" / "leverless_unico"
 ORDEM = ["lib/core/src/version.h", "lib/core/src/buttons.h", "lib/core/src/socd.h",
          "lib/core/src/debounce.h", "lib/core/src/report.h", "lib/core/src/config.h",
-         "lib/core/src/hotkeys.h", "lib/core/src/consoles.h",
+         "lib/core/src/hotkeys.h", "lib/core/src/menu.h", "lib/core/src/consoles.h",
          "lib/core/src/telemetry.h", "lib/core/src/web_api.h", "include/pins.h",
          "src/usb_saida.h", "src/leds.h", "src/oled.h", "src/web_page.h", "src/web_mode.h",
          "lib/core/src/socd.cpp", "lib/core/src/debounce.cpp",
          "lib/core/src/report.cpp", "lib/core/src/config.cpp",
-         "lib/core/src/hotkeys.cpp", "lib/core/src/consoles.cpp",
+         "lib/core/src/hotkeys.cpp", "lib/core/src/menu.cpp", "lib/core/src/consoles.cpp",
          "lib/core/src/telemetry.cpp", "lib/core/src/web_api.cpp",
          "src/usb_saida.cpp", "src/leds.cpp", "src/oled.cpp", "src/web_mode.cpp"]
 LOCAIS = {pathlib.Path(r).name for r in ORDEM}

@@ -33,9 +33,9 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 // Includes de todos os módulos (ver gerar_sketch.py).
 #include <stdint.h>
 #include <stddef.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdarg.h>
 #include "esp_mac.h"
 #include "freertos/FreeRTOS.h"
 #include <Wire.h>
@@ -340,6 +340,7 @@ bool decodeConfig(const uint8_t* in, size_t len, Config& cfg);
 // botão usado no atalho só volta a valer depois de solto: nada "vaza" para o
 // jogo. A mudança é salva na flash quando S1 ou S2 é solto.
 // Os atalhos leem os botões físicos, antes do remapeamento e da trava.
+// Segurar S1+S2 sozinhos por 2 s abre o menu do OLED (menu.h).
 
 
 
@@ -382,6 +383,100 @@ class Hotkeys {
 
 // Aplica o atalho na configuração; devolve true se algo mudou.
 bool applyAction(Action a, Config& cfg);
+
+// ==========================================================================
+// lib/core/src/menu.h
+// ==========================================================================
+// Menu no display OLED, navegado pelos próprios botões.
+//
+// Abrir: segure S1 (Select) + S2 (Start), sem outro botão, por 2 segundos.
+//        Com a trava de Select/Start/Home ligada, o menu não abre (evita
+//        abrir sem querer no meio de uma partida de torneio).
+// No menu:  ↑ ↓  escolhe o item      ← →  muda o valor
+//           B1   confirma / entra    B2   volta (no menu principal: sai)
+// Enquanto o menu está aberto o jogo recebe tudo solto. Ao sair, os botões
+// ainda segurados só voltam a valer depois de soltos (nada vaza para o jogo)
+// e a configuração é salva uma vez só. Sem nenhum botão por 60 s, o menu
+// fecha sozinho.
+//
+// Os botões chegam já com o giro das direções (alavanca de lado): ↑ é sempre
+// o ↑ de quem joga.
+
+
+
+constexpr uint32_t kMenuHoldUs = 2000000;         // S1+S2 até abrir
+constexpr uint32_t kMenuIdleUs = 60000000;        // fecha sozinho sem uso
+constexpr uint32_t kMenuRepeatDelayUs = 400000;   // ↑↓←→ segurados repetem
+constexpr uint32_t kMenuRepeatUs = 120000;
+constexpr uint8_t kMenuLines = 6;                 // 64 px / 10 px por linha
+constexpr uint8_t kMenuCols = 21;                 // 128 px / 6 px por letra
+
+// O que o menu pede ao firmware (uma vez, na varredura em que fecha).
+enum class MenuCommand : uint8_t {
+  None,
+  Closed,          // fechou: salve se a configuração mudou
+  WebMode,         // fechou pedindo o modo configuração por Wi-Fi
+  Factory,         // fechou pedindo o padrão de fábrica
+  ResetTelemetry,  // continua aberto: zere os contadores
+};
+
+// Números da tela de telemetria (o menu só mostra).
+struct MenuInfo {
+  const char* version = "";
+  uint32_t loopsPerSecond = 0;
+  uint32_t maxGapUs = 0;
+  const uint32_t* presses = nullptr;  // kButtons valores, ou nullptr
+  const uint32_t* bounces = nullptr;
+};
+
+// Texto pronto para o display: só maiúsculas, dígitos e alguns sinais.
+struct MenuView {
+  char line[kMenuLines][kMenuCols + 1];
+  int8_t highlight;  // linha em destaque (invertida), -1 = nenhuma
+};
+
+class Menu {
+ public:
+  // `held`: botões físicos sem trepidação, já girados. Devolve a máscara que
+  // segue para os atalhos e o jogo (0 com o menu aberto). Pode mudar `cfg`.
+  uint32_t process(uint32_t held, uint32_t nowUs, Config& cfg, MenuCommand& cmd);
+
+  bool isOpen() const { return open_; }
+  // Muda a cada mudança de tela, cursor ou valor: redesenhe quando mudar.
+  uint32_t revision() const { return revision_; }
+  // true na tela de telemetria (os números mudam sozinhos).
+  bool showsTelemetry() const { return open_ && screen_ == Screen::Telemetry; }
+
+  void render(const Config& cfg, const MenuInfo& info, MenuView& v) const;
+
+ private:
+  enum class Screen : uint8_t { Main, Remap, Telemetry, ConfirmWeb, ConfirmFactory };
+
+  void openMenu(uint32_t held, uint32_t nowUs, const Config& cfg);
+  void close(uint32_t held, MenuCommand reason, MenuCommand& cmd);
+  void handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd);
+  void handleRemap(uint32_t ev, Config& cfg);
+
+  bool open_ = false;
+  bool holding_ = false;
+  uint32_t holdStartUs_ = 0;
+  uint32_t suppressed_ = 0;  // segurados ao fechar: fora do jogo até soltar
+  uint32_t ignore_ = 0;      // segurados ao abrir: fora do menu até soltar
+  uint32_t prev_ = 0;
+  uint32_t repeatStartUs_ = 0, lastRepeatUs_ = 0;
+  uint32_t lastInputUs_ = 0;
+  Screen screen_ = Screen::Main;
+  uint8_t cursor_ = 0;       // item do menu principal
+  uint8_t remapCursor_ = 0;  // botão físico na tela de remapeamento
+  InputMode openMode_ = InputMode::Hid;
+  uint32_t revision_ = 0;
+};
+
+// Nomes curtos (maiúsculas, sem acento) usados no display.
+const char* socdName(SocdMode m);
+const char* modeName(InputMode m);
+const char* dpadName(DpadMode m);
+const char* buttonName(uint8_t bit);  // bit de buttons.h; "--" se fora
 
 // ==========================================================================
 // lib/core/src/consoles.h
@@ -454,9 +549,9 @@ void packSwitch(const SwitchReport& r, uint8_t* out);  // kSwitchReportSize byte
 // ==========================================================================
 // lib/core/src/telemetry.h
 // ==========================================================================
-// Telemetria do modo configuração por Wi-Fi: apertos e repiques por botão e
-// velocidade do loop de leitura. Só roda no modo configuração; no modo de
-// jogo o loop não paga nada por ela.
+// Telemetria: apertos e repiques por botão e velocidade do loop de leitura.
+// Aparece na página do modo Wi-Fi e na tela de telemetria do menu do OLED.
+// Por volta do loop custa poucas instruções (só contadores).
 
 
 
@@ -571,10 +666,6 @@ constexpr size_t kCount = sizeof(kMap) / sizeof(kMap[0]);
 // LED RGB (WS2812) da própria DevKit: mostra o modo. YD-ESP32-S3: GPIO48.
 constexpr int kStatusLed = 48;
 
-// Fita de LEDs WS2812 por botão (um LED embaixo de cada botão, na ordem de
-// kMap acima): acende o botão apertado.
-constexpr int kLedStrip = 21;
-
 // Display OLED SSD1306 128x64 I2C (endereço 0x3C). Detectado no boot: sem
 // display ligado, nada acontece.
 constexpr int kOledSda = 41;
@@ -612,8 +703,8 @@ bool usbTakeConfig(Config& out, bool& reboot);
 // ==========================================================================
 // src/leds.h
 // ==========================================================================
-// LED RGB de status da DevKit e fita WS2812 opcional (um LED por botão),
-// pelo periférico RMT do ESP32-S3 (API do núcleo, sem biblioteca externa).
+// LED RGB de status da DevKit, pelo periférico RMT do ESP32-S3 (API do
+// núcleo, sem biblioteca externa).
 
 
 
@@ -622,16 +713,15 @@ void ledsBegin();
 // Modo configuração por Wi-Fi: o LED de status fica roxo.
 void ledsSetWebMode(bool on);
 
-// Chame a cada volta do loop; só transmite quando algo muda, e sem esperar
-// (a transmissão da fita roda em segundo plano no RMT).
-// `physical`: botões físicos segurados; `hotkeyLayer`: S1+S2 segurados.
-void ledsUpdate(const Config& cfg, uint32_t physical, bool hotkeyLayer);
+// Chame a cada volta do loop; só escreve no LED quando a cor muda.
+// `hotkeyLayer`: S1+S2 segurados ou menu do OLED aberto (LED branco).
+void ledsUpdate(const Config& cfg, bool hotkeyLayer);
 
 // ==========================================================================
 // src/oled.h
 // ==========================================================================
 // Display OLED SSD1306 128x64 (I2C, 0x3C) opcional: mostra modo, SOCD,
-// perfil, trava e os botões apertados. Roda numa tarefa de baixa prioridade
+// perfil, trava e os botões apertados, e o menu de ajustes (menu.h). Roda numa tarefa de baixa prioridade
 // no núcleo 0, longe do loop de leitura (núcleo 1): a transferência I2C de
 // um quadro (~25 ms) nunca atrasa o controle.
 
@@ -645,6 +735,11 @@ void oledSetWebInfo(const char* ssid);
 
 // Copia o estado para a tarefa do display (barato: só copia e marca).
 void oledUpdate(const Config& cfg, uint32_t physical);
+
+// Menu (menu.h): mostra a tela pronta no lugar do estado, até oledHideMenu.
+struct MenuView;
+void oledShowMenu(const MenuView& v);
+void oledHideMenu();
 
 // ==========================================================================
 // src/web_page.h
@@ -1518,6 +1613,366 @@ bool applyAction(Action a, Config& cfg) {
 }
 
 // ==========================================================================
+// lib/core/src/menu.cpp
+// ==========================================================================
+namespace {
+
+enum Item : uint8_t {
+  kProfile,
+  kSocd,
+  kDpad,
+  kRotation,
+  kLock,
+  kUsb,
+  kRemap,
+  kTelemetry,
+  kWifi,
+  kFactory,
+  kExit,
+  kItems,
+};
+
+constexpr const char* kLabels[kItems] = {
+    "PERFIL", "SOCD", "DIRECOES", "GIRO", "TRAVA", "MODO USB",
+    "REMAPEAR", "TELEMETRIA", "MODO WIFI", "FABRICA", "SAIR",
+};
+
+constexpr const char* kButtonNames[kButtons] = {
+    "UP", "DOWN", "LEFT", "RIGHT", "B1", "B2", "B3", "B4", "L1",
+    "R1", "L2", "R2", "S1", "S2", "L3", "R3", "A1",
+};
+
+constexpr const char* kRotationNames[kRotations] = {"0", "90", "180", "270"};
+
+constexpr uint8_t kItemRows = kMenuLines - 1;  // a 1ª linha é o título
+
+bool hasValue(uint8_t item) { return item <= kUsb; }
+
+// Avança `v` em `d` (+1/-1) dentro de 0..n-1, dando a volta.
+uint8_t step(uint8_t v, int d, uint8_t n) {
+  return static_cast<uint8_t>((v + n + d) % n);
+}
+
+// Evento desta varredura, um por vez, nesta ordem de prioridade.
+uint32_t firstEvent(uint32_t ev) {
+  constexpr uint32_t kOrder[] = {btn::UP, btn::DOWN, btn::LEFT, btn::RIGHT, btn::B1, btn::B2};
+  for (uint32_t b : kOrder)
+    if (ev & b) return b;
+  return ev & (~ev + 1);  // outro botão: o de bit mais baixo
+}
+
+void setLine(MenuView& v, uint8_t row, const char* s) {
+  snprintf(v.line[row], sizeof(v.line[row]), "%s", s);
+}
+
+// Primeira linha da janela de `rows` itens que mostra `cursor` no meio.
+uint8_t windowStart(uint8_t cursor, uint8_t total, uint8_t rows) {
+  if (total <= rows) return 0;
+  int first = cursor - rows / 2;
+  if (first < 0) first = 0;
+  if (first > total - rows) first = total - rows;
+  return static_cast<uint8_t>(first);
+}
+
+const char* valueText(uint8_t item, const Config& cfg, char* buf, size_t len) {
+  switch (item) {
+    case kProfile:
+      snprintf(buf, len, "P%u", cfg.active + 1u);
+      return buf;
+    case kSocd: return socdName(cfg.profile().socd);
+    case kDpad: return dpadName(cfg.profile().dpad);
+    case kRotation: return kRotationNames[cfg.rotation % kRotations];
+    case kLock: return cfg.lockMenu ? "SIM" : "NAO";
+    case kUsb: return modeName(cfg.mode);
+    default: return "";
+  }
+}
+
+void changeValue(uint8_t item, int d, Config& cfg) {
+  Profile& p = cfg.profile();
+  switch (item) {
+    case kProfile:
+      cfg.active = step(cfg.active, d, kProfiles);
+      break;
+    case kSocd:
+      p.socd = static_cast<SocdMode>(
+          step(static_cast<uint8_t>(p.socd), d, static_cast<uint8_t>(kLastSocdMode) + 1));
+      break;
+    case kDpad:
+      p.dpad = static_cast<DpadMode>(
+          step(static_cast<uint8_t>(p.dpad), d, static_cast<uint8_t>(DpadMode::RightStick) + 1));
+      break;
+    case kRotation:
+      cfg.rotation = step(cfg.rotation, d, kRotations);
+      break;
+    case kLock:
+      cfg.lockMenu = !cfg.lockMenu;
+      break;
+    case kUsb:
+      cfg.mode = static_cast<InputMode>(
+          step(static_cast<uint8_t>(cfg.mode), d, static_cast<uint8_t>(kLastInputMode) + 1));
+      break;
+    default:
+      break;
+  }
+}
+
+// Destino do remapeamento: os 17 botões e, depois, "desligado".
+uint8_t stepTarget(uint8_t t, int d) {
+  const uint8_t idx = t == kNoButton ? kButtons : t;
+  const uint8_t next = step(idx, d, kButtons + 1);
+  return next == kButtons ? kNoButton : next;
+}
+
+}  // namespace
+
+const char* socdName(SocdMode m) {
+  switch (m) {
+    case SocdMode::UpPriority: return "CIMA";
+    case SocdMode::Neutral: return "NEUTRO";
+    case SocdMode::LastWin: return "ULTIMA";
+    case SocdMode::FirstWin: return "PRIMEIRA";
+    case SocdMode::Bypass: return "BYPASS";
+  }
+  return "?";
+}
+
+const char* modeName(InputMode m) {
+  switch (m) {
+    case InputMode::Hid: return "HID";
+    case InputMode::XInput: return "XINPUT";
+    case InputMode::Switch: return "SWITCH";
+  }
+  return "?";
+}
+
+const char* dpadName(DpadMode m) {
+  switch (m) {
+    case DpadMode::Dpad: return "DPAD";
+    case DpadMode::LeftStick: return "ANALOG E";
+    case DpadMode::RightStick: return "ANALOG D";
+  }
+  return "?";
+}
+
+const char* buttonName(uint8_t bit) { return bit < kButtons ? kButtonNames[bit] : "--"; }
+
+uint32_t Menu::process(uint32_t held, uint32_t nowUs, Config& cfg, MenuCommand& cmd) {
+  cmd = MenuCommand::None;
+  if (!open_) {
+    if (held == (btn::S1 | btn::S2) && !cfg.lockMenu) {
+      if (!holding_) {
+        holding_ = true;
+        holdStartUs_ = nowUs;
+      } else if (nowUs - holdStartUs_ >= kMenuHoldUs) {
+        openMenu(held, nowUs, cfg);
+        return 0;
+      }
+    } else {
+      holding_ = false;
+    }
+    suppressed_ &= held;  // botão solto volta a valer
+    return held & ~suppressed_;
+  }
+
+  ignore_ &= held;
+  const uint32_t live = held & ~ignore_;
+  const uint32_t pressed = live & ~prev_;
+  prev_ = live;
+  uint32_t ev = pressed;
+  const uint32_t dir = live & btn::DIRECTIONS;
+  if (pressed & btn::DIRECTIONS) {
+    repeatStartUs_ = lastRepeatUs_ = nowUs;
+  } else if (dir && (dir & (dir - 1)) == 0 && nowUs - repeatStartUs_ >= kMenuRepeatDelayUs &&
+             nowUs - lastRepeatUs_ >= kMenuRepeatUs) {
+    ev |= dir;  // direção segurada repete
+    lastRepeatUs_ = nowUs;
+  }
+
+  if (!ev) {
+    if (nowUs - lastInputUs_ >= kMenuIdleUs) close(held, MenuCommand::Closed, cmd);
+    return 0;
+  }
+  lastInputUs_ = nowUs;
+  ++revision_;
+  ev = firstEvent(ev);
+
+  switch (screen_) {
+    case Screen::Main:
+      handleMain(ev, cfg, held, cmd);
+      break;
+    case Screen::Remap:
+      handleRemap(ev, cfg);
+      break;
+    case Screen::Telemetry:
+      if (ev == btn::B1) cmd = MenuCommand::ResetTelemetry;
+      if (ev == btn::B2) screen_ = Screen::Main;
+      break;
+    case Screen::ConfirmWeb:
+    case Screen::ConfirmFactory:
+      if (ev == btn::B1)
+        close(held, screen_ == Screen::ConfirmWeb ? MenuCommand::WebMode : MenuCommand::Factory, cmd);
+      if (ev == btn::B2) screen_ = Screen::Main;
+      break;
+  }
+  return 0;
+}
+
+void Menu::openMenu(uint32_t held, uint32_t nowUs, const Config& cfg) {
+  open_ = true;
+  holding_ = false;
+  ignore_ = held;  // S1+S2 que abriram o menu não contam até soltar
+  prev_ = 0;
+  screen_ = Screen::Main;
+  cursor_ = 0;
+  openMode_ = cfg.mode;
+  lastInputUs_ = nowUs;
+  ++revision_;
+}
+
+void Menu::close(uint32_t held, MenuCommand reason, MenuCommand& cmd) {
+  open_ = false;
+  holding_ = false;
+  suppressed_ = held;  // nada do que está segurado vaza para o jogo
+  screen_ = Screen::Main;
+  cmd = reason;
+  ++revision_;
+}
+
+void Menu::handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd) {
+  if (ev == btn::UP) {
+    cursor_ = step(cursor_, -1, kItems);
+  } else if (ev == btn::DOWN) {
+    cursor_ = step(cursor_, +1, kItems);
+  } else if ((ev == btn::LEFT || ev == btn::RIGHT) && hasValue(cursor_)) {
+    changeValue(cursor_, ev == btn::LEFT ? -1 : +1, cfg);
+  } else if (ev == btn::B1) {
+    switch (cursor_) {
+      case kRemap:
+        screen_ = Screen::Remap;
+        remapCursor_ = 0;
+        break;
+      case kTelemetry:
+        screen_ = Screen::Telemetry;
+        break;
+      case kWifi:
+        screen_ = Screen::ConfirmWeb;
+        break;
+      case kFactory:
+        screen_ = Screen::ConfirmFactory;
+        break;
+      case kExit:
+        close(held, MenuCommand::Closed, cmd);
+        break;
+      default:
+        changeValue(cursor_, +1, cfg);
+        break;
+    }
+  } else if (ev == btn::B2) {
+    close(held, MenuCommand::Closed, cmd);
+  }
+}
+
+void Menu::handleRemap(uint32_t ev, Config& cfg) {
+  uint8_t& target = cfg.profile().remap[remapCursor_];
+  if (ev == btn::UP) {
+    remapCursor_ = step(remapCursor_, -1, kButtons);
+  } else if (ev == btn::DOWN) {
+    remapCursor_ = step(remapCursor_, +1, kButtons);
+  } else if (ev == btn::LEFT || ev == btn::RIGHT) {
+    target = stepTarget(target, ev == btn::LEFT ? -1 : +1);
+  } else if (ev == btn::B1) {
+    target = remapCursor_;  // volta ao próprio botão
+  } else if (ev == btn::B2) {
+    screen_ = Screen::Main;
+  } else {
+    // Qualquer outro botão leva o cursor até ele.
+    const int bit = __builtin_ctz(ev);
+    if (bit < kButtons) remapCursor_ = static_cast<uint8_t>(bit);
+  }
+}
+
+void Menu::render(const Config& cfg, const MenuInfo& info, MenuView& v) const {
+  memset(&v, 0, sizeof(v));
+  v.highlight = -1;
+  char buf[kMenuCols + 1];
+  char val[12];
+
+  switch (screen_) {
+    case Screen::Main: {
+      setLine(v, 0, cfg.mode != openMode_ ? "MENU REINICIA AO SAIR" : "MENU");
+      const uint8_t first = windowStart(cursor_, kItems, kItemRows);
+      for (uint8_t r = 0; r < kItemRows; ++r) {
+        const uint8_t item = first + r;
+        if (hasValue(item))
+          snprintf(buf, sizeof(buf), "%-10s%11s", kLabels[item], valueText(item, cfg, val, sizeof(val)));
+        else if (item == kExit)
+          snprintf(buf, sizeof(buf), "%s", kLabels[item]);
+        else
+          snprintf(buf, sizeof(buf), "%-20s>", kLabels[item]);
+        setLine(v, r + 1, buf);
+        if (item == cursor_) v.highlight = static_cast<int8_t>(r + 1);
+      }
+      break;
+    }
+    case Screen::Remap: {
+      snprintf(buf, sizeof(buf), "REMAP P%u  B1=PADRAO", cfg.active + 1u);
+      setLine(v, 0, buf);
+      const uint8_t first = windowStart(remapCursor_, kButtons, kItemRows);
+      for (uint8_t r = 0; r < kItemRows; ++r) {
+        const uint8_t b = first + r;
+        snprintf(buf, sizeof(buf), "%-6s -> %s", buttonName(b), buttonName(cfg.profile().remap[b]));
+        setLine(v, r + 1, buf);
+        if (b == remapCursor_) v.highlight = static_cast<int8_t>(r + 1);
+      }
+      break;
+    }
+    case Screen::Telemetry: {
+      setLine(v, 0, "TELEMETRIA  B1 ZERA");
+      snprintf(buf, sizeof(buf), "VERSAO %s", info.version);
+      setLine(v, 1, buf);
+      snprintf(buf, sizeof(buf), "LEITURAS/S %lu", static_cast<unsigned long>(info.loopsPerSecond));
+      setLine(v, 2, buf);
+      snprintf(buf, sizeof(buf), "MAIOR INTERV %luUS", static_cast<unsigned long>(info.maxGapUs));
+      setLine(v, 3, buf);
+      unsigned long presses = 0, bounces = 0, worst = 0;
+      uint8_t worstBit = kNoButton;
+      for (uint8_t i = 0; i < kButtons; ++i) {
+        if (info.presses) presses += info.presses[i];
+        if (info.bounces) {
+          bounces += info.bounces[i];
+          if (info.bounces[i] > worst) {
+            worst = info.bounces[i];
+            worstBit = i;
+          }
+        }
+      }
+      snprintf(buf, sizeof(buf), "APERTOS %lu", presses);
+      setLine(v, 4, buf);
+      if (worstBit == kNoButton)
+        snprintf(buf, sizeof(buf), "REPIQUES %lu", bounces);
+      else
+        snprintf(buf, sizeof(buf), "REPIQUES %lu MAX %s", bounces, buttonName(worstBit));
+      setLine(v, 5, buf);
+      break;
+    }
+    case Screen::ConfirmWeb:
+      setLine(v, 0, "MODO WIFI?");
+      setLine(v, 1, "REINICIA NO MODO DE");
+      setLine(v, 2, "CONFIGURACAO PELO");
+      setLine(v, 3, "WIFI (SEM JOGO)");
+      setLine(v, 5, "B1 CONFIRMA  B2 VOLTA");
+      break;
+    case Screen::ConfirmFactory:
+      setLine(v, 0, "PADRAO DE FABRICA?");
+      setLine(v, 1, "APAGA PERFIS, REMAP");
+      setLine(v, 2, "E A SENHA DO WIFI");
+      setLine(v, 5, "B1 CONFIRMA  B2 VOLTA");
+      break;
+  }
+}
+
+// ==========================================================================
 // lib/core/src/consoles.cpp
 // ==========================================================================
 namespace {
@@ -2257,58 +2712,20 @@ Rgb Rgb::forStatus(const Config& cfg, bool layer) {
   return forMode(cfg.mode);
 }
 
-// --- fita WS2812 pelo RMT (10 MHz: 1 tique = 0,1 us) ---------------------
-constexpr int kStripLeds = static_cast<int>(pins::kCount);
-rmt_data_t gStrip[kStripLeds * 24];
-bool gStripOk = false;
-uint32_t gStripShown = 0xFFFFFFFF;
-InputMode gStripMode = InputMode::Hid;
-
-void setPixel(int i, uint8_t r, uint8_t g, uint8_t b) {
-  const uint32_t grb = (uint32_t(g) << 16) | (uint32_t(r) << 8) | b;  // ordem WS2812
-  for (int bit = 0; bit < 24; ++bit) {
-    const bool one = grb & (1u << (23 - bit));
-    rmt_data_t& d = gStrip[i * 24 + bit];
-    d.level0 = 1;
-    d.duration0 = one ? 8 : 4;  // 0,8 us / 0,4 us em nível alto
-    d.level1 = 0;
-    d.duration1 = one ? 4 : 8;
-  }
-}
-
 Rgb gLastStatus = {1, 2, 3};
 
 }  // namespace
 
-void ledsBegin() {
-  if (pins::kLedStrip >= 0) {
-    gStripOk = rmtInit(pins::kLedStrip, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000);
-  }
-}
+void ledsBegin() {}
 
 void ledsSetWebMode(bool on) { gLedWebMode = on; }
 
-void ledsUpdate(const Config& cfg, uint32_t physical, bool hotkeyLayer) {
-  if (pins::kStatusLed >= 0) {
-    const Rgb c = Rgb::forStatus(cfg, hotkeyLayer);
-    if (!(c == gLastStatus)) {
-      rgbLedWrite(pins::kStatusLed, c.r, c.g, c.b);  // raro: só quando muda
-      gLastStatus = c;
-    }
-  }
-
-  if (!gStripOk) return;
-  if (physical == gStripShown && cfg.mode == gStripMode) return;
-  if (!rmtTransmitCompleted(pins::kLedStrip)) return;  // tenta na próxima volta
-  const Rgb idle = Rgb::forMode(cfg.mode);
-  for (int i = 0; i < kStripLeds; ++i) {
-    const bool on = physical & pins::kMap[i].button;
-    if (on) setPixel(i, 90, 90, 90);
-    else setPixel(i, idle.r, idle.g, idle.b);
-  }
-  if (rmtWriteAsync(pins::kLedStrip, gStrip, kStripLeds * 24)) {
-    gStripShown = physical;
-    gStripMode = cfg.mode;
+void ledsUpdate(const Config& cfg, bool hotkeyLayer) {
+  if (pins::kStatusLed < 0) return;
+  const Rgb c = Rgb::forStatus(cfg, hotkeyLayer);
+  if (!(c == gLastStatus)) {
+    rgbLedWrite(pins::kStatusLed, c.r, c.g, c.b);  // raro: só quando muda
+    gLastStatus = c;
   }
 }
 
@@ -2322,7 +2739,7 @@ constexpr int kW = 128, kH = 64;
 uint8_t gFb[kW * kH / 8];
 
 // Fonte 5x7 (colunas, bit 0 em cima), só os caracteres usados.
-constexpr char kGlyphs[] = " -./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+constexpr char kGlyphs[] = " -./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ>=?,";
 constexpr uint8_t kFont[][5] = {
     {0x00, 0x00, 0x00, 0x00, 0x00}, {0x08, 0x08, 0x08, 0x08, 0x08},
     {0x00, 0x60, 0x60, 0x00, 0x00}, {0x20, 0x10, 0x08, 0x04, 0x02},
@@ -2344,21 +2761,26 @@ constexpr uint8_t kFont[][5] = {
     {0x01, 0x01, 0x7F, 0x01, 0x01}, {0x3F, 0x40, 0x40, 0x40, 0x3F},
     {0x1F, 0x20, 0x40, 0x20, 0x1F}, {0x3F, 0x40, 0x38, 0x40, 0x3F},
     {0x63, 0x14, 0x08, 0x14, 0x63}, {0x07, 0x08, 0x70, 0x08, 0x07},
-    {0x61, 0x51, 0x49, 0x45, 0x43},
+    {0x61, 0x51, 0x49, 0x45, 0x43}, {0x00, 0x41, 0x22, 0x14, 0x08},
+    {0x14, 0x14, 0x14, 0x14, 0x14}, {0x02, 0x01, 0x51, 0x09, 0x06},
+    {0x00, 0x50, 0x30, 0x00, 0x00},
 };
 static_assert(sizeof(kFont) / sizeof(kFont[0]) == sizeof(kGlyphs) - 1, "fonte incompleta");
 
-void pixel(int x, int y) {
-  if (x >= 0 && x < kW && y >= 0 && y < kH) gFb[(y / 8) * kW + x] |= 1u << (y % 8);
+void pixel(int x, int y, bool on = true) {
+  if (x < 0 || x >= kW || y < 0 || y >= kH) return;
+  uint8_t& b = gFb[(y / 8) * kW + x];
+  if (on) b |= 1u << (y % 8); else b &= ~(1u << (y % 8));
 }
 
-void text(int x, int y, const char* s) {
+// `inverse`: letra apagada (sobre uma faixa acesa).
+void text(int x, int y, const char* s, bool inverse = false) {
   for (; *s; ++s, x += 6) {
     const char* g = strchr(kGlyphs, *s);
     const int idx = g ? static_cast<int>(g - kGlyphs) : 0;
     for (int c = 0; c < 5; ++c)
       for (int r = 0; r < 7; ++r)
-        if (kFont[idx][c] & (1u << r)) pixel(x + c, y + r);
+        if (kFont[idx][c] & (1u << r)) pixel(x + c, y + r, !inverse);
   }
 }
 
@@ -2402,38 +2824,11 @@ constexpr Spot kSpots[] = {
     {btn::R3, 116, 60},
 };
 
-const char* socdName(SocdMode m) {
-  switch (m) {
-    case SocdMode::UpPriority: return "CIMA";
-    case SocdMode::Neutral: return "NEUTRO";
-    case SocdMode::LastWin: return "ULTIMA";
-    case SocdMode::FirstWin: return "PRIMEIRA";
-    case SocdMode::Bypass: return "BYPASS";
-  }
-  return "?";
-}
-
-const char* modeName(InputMode m) {
-  switch (m) {
-    case InputMode::Hid: return "HID";
-    case InputMode::XInput: return "XINPUT";
-    case InputMode::Switch: return "SWITCH";
-  }
-  return "?";
-}
-
-const char* dpadName(DpadMode m) {
-  switch (m) {
-    case DpadMode::Dpad: return "DPAD";
-    case DpadMode::LeftStick: return "ANALOG E";
-    case DpadMode::RightStick: return "ANALOG D";
-  }
-  return "?";
-}
-
 struct Snapshot {
   Config cfg;
   uint32_t physical = 0;
+  bool menu = false;
+  MenuView view{};
 };
 
 portMUX_TYPE gOledMux = portMUX_INITIALIZER_UNLOCKED;
@@ -2441,6 +2836,20 @@ Snapshot gOledShared;
 volatile bool gDirty = true;
 bool gPresent = false;
 char gOledWeb[24] = "";  // nome da rede no modo configuração (maiúsculas)
+
+// Menu: 6 linhas de 10 px; a linha em destaque vai invertida.
+void drawMenu(const MenuView& v) {
+  memset(gFb, 0, sizeof(gFb));
+  for (int i = 0; i < kMenuLines; ++i) {
+    const int y = i * 10 + 1;
+    const bool hl = i == v.highlight;
+    if (hl)
+      for (int yy = y - 1; yy < y + 8; ++yy)
+        for (int x = 0; x < kW; ++x) pixel(x, yy);
+    text(1, y, v.line[i], hl);
+  }
+  for (int x = 0; x < kW; x += 2) pixel(x, 9);  // linha pontilhada sob o título
+}
 
 void draw(const Config& cfg, uint32_t physical) {
   memset(gFb, 0, sizeof(gFb));
@@ -2468,7 +2877,7 @@ void task(void*) {
       portENTER_CRITICAL(&gOledMux);
       const Snapshot s = gOledShared;
       portEXIT_CRITICAL(&gOledMux);
-      draw(s.cfg, s.physical);
+      if (s.menu) drawMenu(s.view); else draw(s.cfg, s.physical);
       flush();
     }
     vTaskDelay(pdMS_TO_TICKS(16));  // ~60 quadros/s no máximo
@@ -2499,6 +2908,23 @@ void oledSetWebInfo(const char* ssid) {
   for (; ssid[i] && i + 1 < sizeof(gOledWeb); ++i)
     gOledWeb[i] = (ssid[i] >= 'a' && ssid[i] <= 'z') ? ssid[i] - 'a' + 'A' : ssid[i];
   gOledWeb[i] = 0;
+  gDirty = true;
+}
+
+void oledShowMenu(const MenuView& v) {
+  if (!gPresent) return;
+  portENTER_CRITICAL(&gOledMux);
+  gOledShared.menu = true;
+  gOledShared.view = v;
+  portEXIT_CRITICAL(&gOledMux);
+  gDirty = true;
+}
+
+void oledHideMenu() {
+  if (!gPresent) return;
+  portENTER_CRITICAL(&gOledMux);
+  gOledShared.menu = false;
+  portEXIT_CRITICAL(&gOledMux);
   gDirty = true;
 }
 
@@ -2849,8 +3275,8 @@ void webErasePassword() {
 // Leverless arcade controller — ESP32-S3, USB com fio.
 //
 // Fluxo por varredura:
-//   GPIO cru -> debounce -> giro das direções -> atalhos (S1+S2) -> remapeamento -> trava de menu
-//   -> limpeza SOCD -> relatório USB (HID, XInput ou Switch)
+//   GPIO cru -> debounce -> giro das direções -> menu do OLED (S1+S2 por 2 s) -> atalhos (S1+S2)
+//   -> remapeamento -> trava de menu -> limpeza SOCD -> relatório USB (HID, XInput ou Switch)
 // A lógica fica em lib/core (testada no PC com `pio test -e native`); aqui só
 // fica o que depende do hardware.
 //
@@ -2858,7 +3284,7 @@ void webErasePassword() {
 //   - USB:   TinyUSB direto (usb_saida.cpp; XInput com driver de classe próprio)
 //   - NVS:   nvs_open / nvs_get_blob / nvs_set_blob
 //   - GPIO:  gpio_config + leitura única de GPIO_IN_REG
-//   - LEDs:  RMT do núcleo (rgbLedWrite / rmtWriteAsync)
+//   - LED:   RMT do núcleo (rgbLedWrite), só o LED RGB da DevKit
 //   - OLED:  Wire do núcleo, numa tarefa separada
 //   - tempo: esp_timer_get_time
 //   - Wi-Fi: esp_wifi + esp_http_server, só no modo configuração (web_mode.cpp)
@@ -2878,7 +3304,9 @@ constexpr const char* kNvsNamespace = "leverless";
 Debouncer debouncer(kDebounceUs);
 SocdCleaner socd;
 Hotkeys hotkeys;
+Menu menu;
 Config config;
+Config gBeforeMenu;  // configuração quando o menu abriu (para saber se salva)
 bool gWebMode = false;  // modo configuração por Wi-Fi (S2 segurado no boot)
 Telemetry telemetry;
 uint32_t gLastPublishUs = 0;
@@ -2996,6 +3424,87 @@ void latencyBegin() {}
 void latencyLoop(uint32_t, bool) {}
 #endif
 
+// ------------------------------------------------------- menu do OLED ----
+
+// Pedido do menu para o próximo boot entrar no modo configuração por Wi-Fi.
+constexpr const char* kWebNextKey = "web_next";
+
+void setWebNext() {
+  nvs_handle_t h;
+  if (nvs_open(kNvsNamespace, NVS_READWRITE, &h) != ESP_OK) return;
+  nvs_set_u8(h, kWebNextKey, 1);
+  nvs_commit(h);
+  nvs_close(h);
+}
+
+bool takeWebNext() {
+  nvs_handle_t h;
+  if (nvs_open(kNvsNamespace, NVS_READWRITE, &h) != ESP_OK) return false;
+  uint8_t v = 0;
+  const bool set = nvs_get_u8(h, kWebNextKey, &v) == ESP_OK && v;
+  if (set) {
+    nvs_erase_key(h, kWebNextKey);
+    nvs_commit(h);
+  }
+  nvs_close(h);
+  return set;
+}
+
+void restartNow(const char* why);
+
+// Desenha o menu quando algo muda (e a telemetria 4 vezes por segundo).
+void menuDraw(uint32_t now) {
+  static uint32_t lastRev = 0xFFFFFFFF, lastDrawUs = 0;
+  if (menu.revision() == lastRev && !(menu.showsTelemetry() && now - lastDrawUs >= 250000)) return;
+  lastRev = menu.revision();
+  lastDrawUs = now;
+  uint32_t presses[kButtons], bounces[kButtons];
+  for (uint8_t i = 0; i < kButtons; ++i) {
+    presses[i] = telemetry.presses(i);
+    bounces[i] = telemetry.bounces(i);
+  }
+  MenuInfo info;
+  info.version = FW_VERSION_STRING;
+  info.loopsPerSecond = telemetry.loopsPerSecond();
+  info.maxGapUs = telemetry.maxGapUs();
+  info.presses = presses;
+  info.bounces = bounces;
+  MenuView v;
+  menu.render(config, info, v);
+  oledShowMenu(v);
+}
+
+// Aplica o que o menu pediu ao fechar.
+void menuCommand(MenuCommand cmd) {
+  switch (cmd) {
+    case MenuCommand::None:
+      return;
+    case MenuCommand::ResetTelemetry:
+      telemetry.reset();
+      return;
+    case MenuCommand::Factory:
+      config = Config{};
+      saveConfig();
+      webErasePassword();
+      restartNow("padrão de fábrica (menu)");
+      return;
+    case MenuCommand::WebMode:
+      if (config != gBeforeMenu) saveConfig();
+      setWebNext();
+      restartNow("modo configuração (menu)");
+      return;
+    case MenuCommand::Closed:
+      oledHideMenu();
+      if (config == gBeforeMenu) return;
+      saveConfig();
+      configChanged();
+      logConfig("menu salvo");
+      // O modo USB novo só vale depois de enumerar de novo.
+      if (config.mode != gBeforeMenu.mode) restartNow("modo USB trocado no menu");
+      return;
+  }
+}
+
 // --------------------------------------------- modo configuração Wi-Fi ----
 // Sem USB de controle: lê os botões, aplica remapeamento, trava e SOCD só
 // para mostrar na página, e atende o que a página pedir.
@@ -3057,7 +3566,7 @@ void webModeLoop(uint32_t now, uint32_t raw, uint32_t physical, uint32_t oriente
   }
   if (webIdleExpired(now)) restartNow("modo configuração sem uso");
 
-  ledsUpdate(config, physical, false);
+  ledsUpdate(config, false);
   oledUpdate(config, physical);
 }
 
@@ -3071,7 +3580,7 @@ void setup() {
 
   loadConfig();
   const uint32_t held = readRaw();
-  gWebMode = isWebConfigCombo(held);
+  gWebMode = isWebConfigCombo(held) || takeWebNext();
   if (held == (btn::S1 | btn::S2 | btn::A1)) webErasePassword();  // fábrica: senha também
   if (applyBootCombo(applyRotation(held, config.rotation), config)) {
     saveConfig();
@@ -3114,8 +3623,19 @@ void loop() {
     return;
   }
 
+  // Telemetria (apertos, repiques, leituras por segundo) para a tela do menu:
+  // só contadores, poucas instruções por volta.
+  telemetry.update(raw, physical, now);
+
+  // Menu do OLED: aberto, nada segue para o jogo.
+  const bool menuWasOpen = menu.isOpen();
+  MenuCommand menuCmd;
+  const uint32_t afterMenu = menu.process(oriented, now, config, menuCmd);
+  if (!menuWasOpen && menu.isOpen()) gBeforeMenu = config;
+  menuCommand(menuCmd);
+
   Action action;
-  const uint32_t passed = hotkeys.process(oriented, action);
+  const uint32_t passed = hotkeys.process(afterMenu, action);
   if (action != Action::None && applyAction(action, config)) {
     hotkeys.markChanged();
     configChanged();
@@ -3145,8 +3665,12 @@ void loop() {
   const uint32_t logical = applyLock(applyRemap(passed, p), config);
   const bool sent = usbSend(socd.apply(logical), p.dpad);
 
-  ledsUpdate(config, physical, hotkeys.layerActive());
-  oledUpdate(config, physical);
+  ledsUpdate(config, hotkeys.layerActive() || menu.isOpen());
+  if (menu.isOpen()) {
+    menuDraw(now);
+  } else {
+    oledUpdate(config, physical);
+  }
   latencyLoop(now, sent);
 }
 

@@ -43,8 +43,7 @@ Todos são opcionais: sem nada ligado, o controle funciona igual. Os pinos ficam
 
 | GPIO | Borne | Uso |
 |------|-------|-----|
-| 48 | — (na DevKit) | LED RGB da placa: azul = HID, verde = XInput, vermelho = Switch, laranja = trava ligada, branco = atalho em uso. Na DevKitC-1 v1.1 oficial o LED fica no 38: mude `kStatusLed`. |
-| 21 | IO21 | Dados de uma fita **WS2812** com 17 LEDs, um embaixo de cada botão, na ordem da tabela acima (UP, DOWN, LEFT, RIGHT, B1…). Alimente a fita pelo 5V e ligue o GND junto. |
+| 48 | — (na DevKit) | LED RGB da placa: azul = HID, verde = XInput, vermelho = Switch, laranja = trava ligada, branco = atalho ou menu em uso. Na DevKitC-1 v1.1 oficial o LED fica no 38: mude `kStatusLed`. |
 | 41 | IO41 | **SDA** do display OLED SSD1306 128×64 I²C (endereço 0x3C) |
 | 42 | IO42 | **SCL** do display OLED |
 | 47 | IO47 | Pulso de medição de latência (só com `-D MEDIR_LATENCIA`), ver [latencia.md](latencia.md) |

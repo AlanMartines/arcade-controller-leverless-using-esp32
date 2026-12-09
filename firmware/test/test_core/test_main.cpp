@@ -5,6 +5,7 @@
 #include "config.h"
 #include "consoles.h"
 #include "hotkeys.h"
+#include "menu.h"
 #include "debounce.h"
 #include "report.h"
 #include "socd.h"
@@ -522,6 +523,211 @@ void test_info_json_escapes() {
   TEST_ASSERT_NULL(strstr(out, "particao"));
 }
 
+// ------------------------------------------------------------------ menu ----
+
+namespace {
+// Segura S1+S2 até abrir o menu e solta; devolve o instante seguinte.
+uint32_t openMenu(Menu& m, Config& c, uint32_t t = 1000) {
+  MenuCommand cmd;
+  m.process(S1 | S2, t, c, cmd);
+  m.process(S1 | S2, t + kMenuHoldUs, c, cmd);
+  m.process(0, t + kMenuHoldUs + 1000, c, cmd);
+  return t + kMenuHoldUs + 2000;
+}
+// Aperta e solta um botão; devolve o próximo instante.
+uint32_t tap(Menu& m, Config& c, uint32_t b, uint32_t t, MenuCommand* last = nullptr) {
+  MenuCommand cmd;
+  m.process(b, t, c, cmd);
+  if (last) *last = cmd;
+  m.process(0, t + 1000, c, cmd);
+  return t + 2000;
+}
+}  // namespace
+
+void test_menu_opens_after_hold_and_blocks_game() {
+  Menu m;
+  Config c;
+  MenuCommand cmd;
+  // Antes de 2 s, S1+S2 passam (os atalhos cuidam deles) e o menu fica fechado.
+  TEST_ASSERT_EQUAL_HEX32(S1 | S2, m.process(S1 | S2, 0, c, cmd));
+  TEST_ASSERT_EQUAL_HEX32(S1 | S2, m.process(S1 | S2, kMenuHoldUs - 1, c, cmd));
+  TEST_ASSERT_FALSE(m.isOpen());
+  TEST_ASSERT_EQUAL_HEX32(0, m.process(S1 | S2, kMenuHoldUs, c, cmd));
+  TEST_ASSERT_TRUE(m.isOpen());
+  // Aberto: nada vai para o jogo.
+  TEST_ASSERT_EQUAL_HEX32(0, m.process(B3 | LEFT, kMenuHoldUs + 10, c, cmd));
+}
+
+void test_menu_needs_exact_combo_and_no_lock() {
+  Menu m;
+  Config c;
+  MenuCommand cmd;
+  m.process(S1 | S2 | B1, 0, c, cmd);
+  m.process(S1 | S2 | B1, kMenuHoldUs * 2, c, cmd);
+  TEST_ASSERT_FALSE(m.isOpen());
+  // Soltar e voltar a segurar recomeça a contagem.
+  m.process(S1 | S2, 10 * kMenuHoldUs, c, cmd);
+  m.process(S1, 10 * kMenuHoldUs + 1000, c, cmd);
+  m.process(S1 | S2, 11 * kMenuHoldUs, c, cmd);
+  TEST_ASSERT_FALSE(m.isOpen());
+  // Com a trava ligada não abre.
+  Menu m2;
+  c.lockMenu = true;
+  m2.process(S1 | S2, 0, c, cmd);
+  m2.process(S1 | S2, kMenuHoldUs * 3, c, cmd);
+  TEST_ASSERT_FALSE(m2.isOpen());
+}
+
+void test_menu_changes_values_and_closes_without_leak() {
+  Menu m;
+  Config c;
+  uint32_t t = openMenu(m, c);
+  t = tap(m, c, DOWN, t);   // SOCD
+  t = tap(m, c, RIGHT, t);  // Neutro (1) -> Última (2)
+  TEST_ASSERT_EQUAL(static_cast<int>(SocdMode::LastWin), static_cast<int>(c.profile().socd));
+  t = tap(m, c, LEFT, t);
+  t = tap(m, c, LEFT, t);   // -> Cima prioritário (0)
+  TEST_ASSERT_EQUAL(static_cast<int>(SocdMode::UpPriority), static_cast<int>(c.profile().socd));
+  t = tap(m, c, UP, t);     // Perfil
+  t = tap(m, c, LEFT, t);   // P1 -> P4 (dá a volta)
+  TEST_ASSERT_EQUAL(3, c.active);
+  // B2 fecha; B2 continua segurado e não vaza para o jogo até ser solto.
+  MenuCommand cmd;
+  TEST_ASSERT_EQUAL_HEX32(0, m.process(B2, t, c, cmd));
+  TEST_ASSERT_EQUAL(static_cast<int>(MenuCommand::Closed), static_cast<int>(cmd));
+  TEST_ASSERT_FALSE(m.isOpen());
+  TEST_ASSERT_EQUAL_HEX32(B1, m.process(B2 | B1, t + 10, c, cmd));
+  TEST_ASSERT_EQUAL_HEX32(0, m.process(0, t + 20, c, cmd));
+  TEST_ASSERT_EQUAL_HEX32(B2, m.process(B2, t + 30, c, cmd));
+}
+
+void test_menu_ignores_opening_buttons_until_released() {
+  Menu m;
+  Config c;
+  MenuCommand cmd;
+  m.process(S1 | S2, 0, c, cmd);
+  m.process(S1 | S2, kMenuHoldUs, c, cmd);
+  const uint32_t rev = m.revision();
+  // S1+S2 ainda segurados + DOWN: só o DOWN conta.
+  m.process(S1 | S2 | DOWN, kMenuHoldUs + 10, c, cmd);
+  TEST_ASSERT_NOT_EQUAL(rev, m.revision());
+  MenuView v;
+  m.render(c, MenuInfo{}, v);
+  TEST_ASSERT_EQUAL(2, v.highlight);  // cursor no 2º item (SOCD)
+  TEST_ASSERT_EQUAL_STRING("MENU", v.line[0]);
+}
+
+void test_menu_repeat_and_idle_timeout() {
+  Menu m;
+  Config c;
+  uint32_t t = openMenu(m, c);
+  MenuCommand cmd;
+  m.process(RIGHT, t, c, cmd);  // cursor em PERFIL: P1 -> P2
+  m.process(RIGHT, t + kMenuRepeatDelayUs, c, cmd);  // repete: P3
+  m.process(RIGHT, t + kMenuRepeatDelayUs + kMenuRepeatUs, c, cmd);  // P4
+  TEST_ASSERT_EQUAL(3, c.active);
+  m.process(0, t + kMenuRepeatDelayUs + kMenuRepeatUs + 1, c, cmd);
+  const uint32_t last = t + kMenuRepeatDelayUs + kMenuRepeatUs;
+  m.process(0, last + kMenuIdleUs - 1, c, cmd);
+  TEST_ASSERT_TRUE(m.isOpen());
+  m.process(0, last + kMenuIdleUs, c, cmd);
+  TEST_ASSERT_FALSE(m.isOpen());
+  TEST_ASSERT_EQUAL(static_cast<int>(MenuCommand::Closed), static_cast<int>(cmd));
+}
+
+void test_menu_remap_screen() {
+  Menu m;
+  Config c;
+  uint32_t t = openMenu(m, c);
+  for (int i = 0; i < 6; ++i) t = tap(m, c, DOWN, t);  // REMAPEAR
+  t = tap(m, c, B1, t);
+  t = tap(m, c, R1, t);     // cursor vai até R1 (bit 9)
+  t = tap(m, c, RIGHT, t);  // R1 -> L2 (bit 10)
+  TEST_ASSERT_EQUAL(10, c.profile().remap[9]);
+  t = tap(m, c, LEFT, t);
+  t = tap(m, c, LEFT, t);   // -> L1 (8)
+  TEST_ASSERT_EQUAL(8, c.profile().remap[9]);
+  MenuView v;
+  m.render(c, MenuInfo{}, v);
+  TEST_ASSERT_EQUAL_STRING("R1     -> L1", v.line[v.highlight]);
+  t = tap(m, c, B1, t);     // volta ao padrão
+  TEST_ASSERT_EQUAL(9, c.profile().remap[9]);
+  t = tap(m, c, UP, t);     // L1 (8)... e dá a volta até o desligado
+  for (int i = 0; i < 8; ++i) t = tap(m, c, LEFT, t);  // 8 -> 0
+  t = tap(m, c, LEFT, t);   // 0 -> desligado
+  TEST_ASSERT_EQUAL(kNoButton, c.profile().remap[8]);
+  TEST_ASSERT_TRUE(isValid(c));
+  t = tap(m, c, B2, t);     // volta ao menu principal (continua aberto)
+  TEST_ASSERT_TRUE(m.isOpen());
+}
+
+void test_menu_confirm_commands() {
+  Menu m;
+  Config c;
+  uint32_t t = openMenu(m, c);
+  for (int i = 0; i < 9; ++i) t = tap(m, c, DOWN, t);  // FABRICA
+  t = tap(m, c, B1, t);
+  t = tap(m, c, B2, t);   // desiste
+  TEST_ASSERT_TRUE(m.isOpen());
+  MenuCommand cmd;
+  t = tap(m, c, B1, t);
+  t = tap(m, c, B1, t, &cmd);
+  TEST_ASSERT_EQUAL(static_cast<int>(MenuCommand::Factory), static_cast<int>(cmd));
+  TEST_ASSERT_FALSE(m.isOpen());
+
+  Menu w;
+  t = openMenu(w, c, t);
+  t = tap(w, c, UP, t);   // dá a volta: SAIR
+  t = tap(w, c, UP, t);   // FABRICA
+  t = tap(w, c, UP, t);   // MODO WIFI
+  t = tap(w, c, B1, t);
+  t = tap(w, c, B1, t, &cmd);
+  TEST_ASSERT_EQUAL(static_cast<int>(MenuCommand::WebMode), static_cast<int>(cmd));
+}
+
+void test_menu_render_main_and_usb_note() {
+  Menu m;
+  Config c;
+  uint32_t t = openMenu(m, c);
+  MenuView v;
+  m.render(c, MenuInfo{}, v);
+  TEST_ASSERT_EQUAL_STRING("PERFIL             P1", v.line[1]);
+  TEST_ASSERT_EQUAL_STRING("SOCD           NEUTRO", v.line[2]);
+  for (int i = 0; i < 5; ++i) t = tap(m, c, DOWN, t);  // MODO USB
+  t = tap(m, c, RIGHT, t);
+  TEST_ASSERT_EQUAL(static_cast<int>(InputMode::XInput), static_cast<int>(c.mode));
+  m.render(c, MenuInfo{}, v);
+  TEST_ASSERT_EQUAL_STRING("MENU REINICIA AO SAIR", v.line[0]);
+  for (uint8_t i = 0; i < kMenuLines; ++i) TEST_ASSERT_TRUE(strlen(v.line[i]) <= kMenuCols);
+}
+
+void test_menu_telemetry_screen() {
+  Menu m;
+  Config c;
+  uint32_t t = openMenu(m, c);
+  for (int i = 0; i < 7; ++i) t = tap(m, c, DOWN, t);  // TELEMETRIA
+  t = tap(m, c, B1, t);
+  TEST_ASSERT_TRUE(m.showsTelemetry());
+  uint32_t presses[kButtons] = {}, bounces[kButtons] = {};
+  presses[4] = 10;
+  bounces[6] = 3;
+  bounces[4] = 1;
+  MenuInfo info;
+  info.version = "2.1.0";
+  info.loopsPerSecond = 123456;
+  info.presses = presses;
+  info.bounces = bounces;
+  MenuView v;
+  m.render(c, info, v);
+  TEST_ASSERT_EQUAL_STRING("VERSAO 2.1.0", v.line[1]);
+  TEST_ASSERT_EQUAL_STRING("APERTOS 10", v.line[4]);
+  TEST_ASSERT_EQUAL_STRING("REPIQUES 4 MAX B3", v.line[5]);
+  MenuCommand cmd;
+  t = tap(m, c, B1, t, &cmd);
+  TEST_ASSERT_EQUAL(static_cast<int>(MenuCommand::ResetTelemetry), static_cast<int>(cmd));
+  TEST_ASSERT_TRUE(m.isOpen());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_socd_up_priority);
@@ -566,5 +772,14 @@ int main() {
   RUN_TEST(test_dns_other_types_and_bad_packets);
   RUN_TEST(test_status_json);
   RUN_TEST(test_info_json_escapes);
+  RUN_TEST(test_menu_opens_after_hold_and_blocks_game);
+  RUN_TEST(test_menu_needs_exact_combo_and_no_lock);
+  RUN_TEST(test_menu_changes_values_and_closes_without_leak);
+  RUN_TEST(test_menu_ignores_opening_buttons_until_released);
+  RUN_TEST(test_menu_repeat_and_idle_timeout);
+  RUN_TEST(test_menu_remap_screen);
+  RUN_TEST(test_menu_confirm_commands);
+  RUN_TEST(test_menu_render_main_and_usb_note);
+  RUN_TEST(test_menu_telemetry_screen);
   return UNITY_END();
 }

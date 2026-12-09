@@ -9,7 +9,7 @@ A pesquisa ([pesquisa-melhorias.md](pesquisa-melhorias.md)) não achou mediçõe
 - Lê os 17 botões numa única leitura de registrador (`GPIO_IN_REG`), a cada volta do `loop()`.
 - O debounce é "ansioso": o primeiro contato vale na hora, e só as trepidações dos 3 ms seguintes são ignoradas.
 - Só envia um relatório quando algo muda. O endpoint USB pede polling a cada 1 ms (`bInterval = 1`).
-- LEDs e display rodam fora do caminho crítico: a fita WS2812 é transmitida pelo RMT em segundo plano, e o OLED fica numa tarefa no outro núcleo.
+- LED e display rodam fora do caminho crítico: o LED da DevKit só é escrito quando a cor muda, e o OLED fica numa tarefa no outro núcleo.
 - Gravar na flash (atalhos, página web) só acontece quando a camada de atalhos fecha ou quando a página manda salvar.
 - Wi-Fi e Bluetooth ficam desligados.
 
@@ -42,7 +42,7 @@ Repita pelo menos 100 vezes e publique a média, o mínimo, o máximo e o desvio
 
 ## 3. LED + câmera lenta (de ponta a ponta, com o jogo)
 
-1. Ligue um LED com resistor de 330 Ω em paralelo com o botão (pelo 3V3), de forma que acenda quando o botão fecha. Ou use a fita WS2812, que acende o LED do botão apertado; ela acrescenta até uns 0,6 ms.
+1. Ligue um LED com resistor de 330 Ω em paralelo com o botão (pelo 3V3), de forma que acenda quando o botão fecha.
 2. Filme o LED e a tela juntos a 240 fps ou mais (muitos celulares fazem isso no modo câmera lenta).
 3. Conte os quadros entre o LED acender e a reação na tela. Use um jogo ou um testador com resposta imediata.
 4. Faça o mesmo, com o mesmo monitor e o mesmo jogo, com outro controle de referência (por exemplo, GP2040-CE num RP2040). Só a diferença entre os dois controles é comparável; o atraso absoluto inclui monitor e jogo.

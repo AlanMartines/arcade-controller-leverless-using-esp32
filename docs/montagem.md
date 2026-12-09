@@ -41,11 +41,7 @@ Siga a tabela botão → borne em [wiring.md](wiring.md).
 2. **Sinal:** um fio de cada botão até o borne do GPIO dele.
 3. **GND em cadeia:** um fio passa pelo segundo terminal de todos os botões, na ordem de [wiring.md](wiring.md), e termina num borne GND.
 4. **Não use** os bornes IO0, IO3, IO45, IO46, IO19, IO20, RX, TX, 5V, 3.3V nem RST. São de boot, de USB ou de alimentação.
-5. Opcionais:
-   - **OLED** no IO41 (SDA) e IO42 (SCL), mais 3V3 e GND;
-   - **fita WS2812** no IO21, mais 5V e GND.
-   
-   Detalhes em [pinout.md](pinout.md).
+5. Opcional: **display OLED** no IO41 (SDA) e IO42 (SCL), mais 3V3 e GND. Detalhes em [wiring.md](wiring.md#display-oled-opcional).
 6. Prenda os fios com abraçadeiras, longe dos parafusos.
 
 ## 6. Testar antes de fechar

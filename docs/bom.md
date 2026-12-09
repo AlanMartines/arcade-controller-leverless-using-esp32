@@ -21,8 +21,8 @@
 
 | Qtd | Peça | Observação |
 |-----|------|------------|
-| 1 | Display OLED SSD1306 128×64 I²C (4 pinos, 0,96") | Mostra modo, SOCD, perfil, trava e os botões apertados. Bornes IO41/IO42 + 3V3 + GND. Modelos SH1106 (1,3") não são suportados. |
-| 17 | LEDs WS2812B (fita de 60 LED/m cortada, ou módulos individuais) | Um embaixo de cada botão, acende ao apertar. Dados no IO21, alimentação no 5V. Precisa de botões translúcidos. |
+| 1 | Display OLED SSD1306 128×64 I²C (4 pinos, 0,96") | Mostra modo, SOCD, perfil, trava, os botões apertados e o menu de ajustes. Bornes IO41/IO42 + 3V3 + GND. Modelos SH1106 (1,3") não são suportados. Case com janela: `gerar_case.py --oled`. |
+| 4 | Parafuso M2 × 5 auto-atarraxante (para plástico) | Só com o display: prende o módulo nos pinos impressos por baixo do tampo. |
 
 ## Opções de botão
 

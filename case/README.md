@@ -17,7 +17,7 @@ Cores só de exemplo: direcionais brancos, ataque vermelhos, auxiliares amarelos
 | Tampo | [tampo.stl](saida/tampo.stl), `.3mf`, `.step` | 248 × 200 × 10 mm | Face de cima **virada para a mesa** (nervuras para cima), sem suporte, brim de 5–8 mm |
 | Base | [base.stl](saida/base.stl), `.3mf`, `.step` | 248 × 200 × 52,4 mm | Fundo na mesa, sem suporte, brim de 5–8 mm (a abertura USB é uma ponte de 27 mm) |
 | Pés (4) | [pes_tpu.stl](saida/pes_tpu.stl), `.3mf` | Ø16 × 3,7 mm cada | **TPU 95A**, sapata na mesa |
-| Peça de teste | [teste_encaixe.stl](saida/teste_encaixe.stl), `.3mf`, `.step` | 112 × 94 × 12 mm | Face lisa na mesa. **Imprima esta primeiro** |
+| Peça de teste | [teste_encaixe.stl](saida/teste_encaixe.stl), `.3mf`, `.step` | 112 × 94 × 4,6 mm | Face lisa na mesa. **Imprima esta primeiro** |
 | Montagem (só para ver) | [montagem_visualizacao.stl](saida/montagem_visualizacao.stl), [montagem_web.glb](saida/montagem_web.glb) (colorido, para a web), `montagem.glb`, `montagem.step` | — | Não imprimir: botões e eletrônica simplificados |
 
 No GitHub, clique num `.stl` para girar o modelo no navegador.
@@ -44,7 +44,7 @@ Material recomendado: **PETG** (suporta 68–76 °C; o PLA amolece a ~59 °C). U
 
 ## Variantes
 
-Tampo de acrílico com ímãs (gabarito DXF/SVG), conector USB-C de painel com alívio de tensão, case em duas metades com cauda de andorinha (mesas a partir de 203 mm), espaçamento de 31 mm e grupos das mãos girados em sentidos opostos (`--lados-inclinados`) e a versão arcade stick, com alavanca Sanwa JLF e layout Vewlix (`--alavanca`). Ative por flag: ver [../docs/case-variantes.md](../docs/case-variantes.md).
+Tampo de acrílico com ímãs (gabarito DXF/SVG), conector USB-C de painel com alívio de tensão, case em duas metades com cauda de andorinha (mesas a partir de 203 mm), espaçamento de 31 mm e grupos das mãos girados em sentidos opostos (`--lados-inclinados`) a versão arcade stick, com alavanca Sanwa JLF e layout Vewlix (`--alavanca`), e a janela do display OLED (`--oled`). Ative por flag: ver [../docs/case-variantes.md](../docs/case-variantes.md).
 
 ## Medidas usadas e de onde vieram
 
@@ -85,8 +85,7 @@ O gerador para com erro se alguma falhar. O resultado fica em [saida/relatorio.j
 1. Imprima a **peça de teste** e encaixe um botão de 30 e um de 24 mm. Cada furo tem gravado por baixo "furo/chapa":
    - fileira de cima, furos de 24,1 / 24,3 / 24,5 mm com chapa de 2,5: qual entra sem forçar e não balança? Ajuste `FOLGA_FURO_BOTAO`;
    - fileira de baixo, 24,3 com chapa de 2,0 e de 3,0, e o de 30,3: em qual a trava prende firme? Ajuste `ESPESSURA_TRAVA`;
-   - as travas abriram sem raspar no rebaixo? Senão, aumente `REBAIXO_DIAM`;
-   - o inserto M3 entrou bem no ressalto?
+   - as travas abriram sem raspar no rebaixo? Senão, aumente `REBAIXO_DIAM`.
 2. Meça com paquímetro e ajuste no gerador: posição dos furos da placa de expansão (`ADAPT_FURO`), altura do barramento fêmea (`ALTURA_BARRAMENTO`) e a altura da porta USB-C (`ALTURA_CENTRO_USB`). Confira se o seu cabo USB-C alcança a porta, que fica a ~16 mm da face externa. Se não alcançar, use uma extensão USB-C de painel.
 3. Se a sua mesa não tiver 256 mm, ajuste `MESA`. O gerador avisa se a peça não couber; nesse caso, use `--duas-metades`.
 

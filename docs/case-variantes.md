@@ -17,7 +17,7 @@ Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) implementadas no 
 ```bash
 cd case
 ../.venv-cad/bin/python gerar_case.py                  # case padrão
-../.venv-cad/bin/python gerar_case.py --variantes      # as 6 variantes, uma por vez
+../.venv-cad/bin/python gerar_case.py --variantes      # as 7 variantes, uma por vez, e --alavanca --oled
 ../.venv-cad/bin/python gerar_case.py --duas-metades --acrilico   # dá para combinar
 ```
 
@@ -85,9 +85,32 @@ Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/
   | Tampo acima da placa | até 5 mm com a haste comum | Fontes divergem; o tampo tem 4 mm |
 
 - **Imprima primeiro o `gabarito_alavanca`**: um pedaço do tampo, na espessura real, com o furo da haste, os 4 furos M4 e o rebaixo da arruela. Prenda a sua JLF nele e confira a furação, se a placa encosta e a altura da bola. Se algo não bater, corrija `JLF_FUROS`, `JLF_PLACA` ou `JLF_CORPO` no gerador e gere de novo.
-- Sai em STL e 3MF: `base`, `tampo` e `gabarito_alavanca`. Ainda **não combina com outras flags** (o gerador para com erro).
+- Sai em STL e 3MF: `base`, `tampo` e `gabarito_alavanca`. Só combina com `--oled` (o gerador para com erro nas outras).
 - Resultados completos em `case/saida/variantes/alavanca/relatorio.json`.
-- **Modelo 3D:** [`visualizador/?versao=alavanca`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?versao=alavanca), gerado por `gerar_case.py --so-web --alavanca` (grava `docs/visualizador/arcade_stick.glb.gz`).
+- **Modelo 3D:** [`visualizador/?versao=alavanca`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?versao=alavanca), gerado por `gerar_case.py --so-web --alavanca` (grava `docs/visualizador/arcade_stick.glb.gz`; os modelos do site são gerados com `--oled`).
+
+### `--oled`: janela e fixação do display OLED
+
+![Prévia do case com o display](../case/saida/variantes/oled/previa.png)
+
+- Display **0,96" SSD1306 128×64 I²C** de 4 pinos, preso por baixo do tampo atrás de uma janela de 24,3 × 13,8 mm (área visível de 23,74 × 13,2 mm, mais 0,3 mm de folga), com chanfro de 1,5 mm na face de cima para ver de lado.
+- **Posição:** no leverless, no canto de trás à esquerda (centro da placa do módulo em x = −5, y = 44), na área livre entre a parede, o S1 e o LEFT. Com `--alavanca`, na frente, entre as mãos (x = 75, y = −85), porque o canto de trás é da placa da alavanca. Os pinos ficam para trás, para o texto ficar de pé para quem joga.
+- **Fixação:** 4 pinos de 3,4 mm e 2 mm de altura saem da face de baixo do tampo; o vidro encosta no tampo entre eles, e 4 parafusos M2 × 5 auto-atarraxantes prendem a placa do módulo nos furos piloto de 1,6 mm. Não há aba nem nervura do tampo na área do módulo, e os ressaltos ficam longe dela.
+- **Medidas, com a origem:**
+
+  | Medida | Valor usado | Origem |
+  |---|---|---|
+  | Placa do módulo | 27,5 × 27,8 × 1,6 mm | Desenho do módulo |
+  | Vidro | 26,7 × 19,26 mm, a 4,5 mm da borda dos pinos | Desenho do módulo |
+  | Área visível | 23,74 × 13,204 mm, a 5,6 mm da borda dos pinos, centrada no outro sentido | Desenho do módulo |
+  | Furos de fixação | 23,5 × 23,8 mm entre centros, M2 | **Estimativa** (comum nesses módulos; o desenho não cota) |
+  | Vidro acima da placa | 2 mm (altura dos pinos do tampo) | **Estimativa** |
+  | Espaço abaixo da placa | 20 mm reservados | Barra de pinos e fios |
+
+- **Imprima primeiro o `gabarito_oled`**: um pedaço do tampo, na espessura real, com a janela e os 4 pinos. Confira a furação e se a área visível fica no meio da janela. Se não bater, corrija `OLED_FUROS`, `OLED_VIDRO_ALT` ou `OLED_POSICAO` no gerador.
+- Sai em STL e 3MF: `tampo` e `gabarito_oled` (com `--alavanca`, também a `base`). Combina com `--alavanca`, `--usb-painel`, `--espacamento-31` e `--lados-inclinados`; **não combina** com `--acrilico` nem com `--duas-metades` (o gerador para com erro).
+- Verificações extras: o espaço do módulo não pode tocar a base, o tampo, a placa de expansão e os fios, o espaço sob os botões, os botões e a alavanca.
+- Resultados em `case/saida/variantes/oled/relatorio.json` e `case/saida/variantes/alavanca_oled/relatorio.json`. Os modelos do [visualizador 3D](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/) mostram o display.
 
 ## Verificações automáticas
 

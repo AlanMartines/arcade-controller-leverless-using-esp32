@@ -431,6 +431,61 @@ def eletronica(g):
 
 # -------------------------------------------------------------- conjunto ----
 
+# ------------------------------------------------------------------- OLED ----
+
+# Pinos do módulo (vistos pela frente, da esquerda para a direita), cor do fio
+# e borne: GND, VCC (3,3 V), SCL e SDA. Alguns módulos trocam GND e VCC:
+# confira a serigrafia.
+PINOS_OLED = [("GND", "preto", ("TX/RX", 21)), ("VCC", "vermelho", ("IO", 20)),
+              ("SCL", "amarelo", "IO42"), ("SDA", "azul", "IO41")]
+
+
+def _pinos_oled(g):
+    """[(x, y, z da ponta)] dos 4 pinos, que saem por baixo da placa."""
+    cx, cy = g.OLED_CENTRO
+    z_pcb = g.Z_TAMPO_BAIXO - g.OLED_VIDRO_ALT - g.OLED_PCB[2]
+    yp = cy + g.OLED_PCB[1] / 2 - 2.2
+    return [(cx + (i - 1.5) * 2.54, yp, z_pcb - 8.5) for i in range(4)]
+
+
+def oled(g):
+    """{nome: (malha, cor, metálico, rugosidade)}: módulo ilustrativo."""
+    cx, cy = g.OLED_CENTRO
+    zv = g.Z_TAMPO_BAIXO - g.OLED_VIDRO_ALT
+    zp = zv - g.OLED_PCB[2]
+    pw, ph, _ = g.OLED_PCB
+    p = {k: [] for k in ("placa", "vidro", "tela", "pinos", "barra", "parafusos")}
+    p["placa"].append(caixa(cx - pw / 2, cx + pw / 2, cy - ph / 2, cy + ph / 2, zp, zv))
+    vy = cy + g.OLED_VIDRO_DY
+    p["vidro"].append(caixa(cx - g.OLED_VIDRO[0] / 2, cx + g.OLED_VIDRO[0] / 2,
+                            vy - g.OLED_VIDRO[1] / 2, vy + g.OLED_VIDRO[1] / 2, zv, g.Z_TAMPO_BAIXO - 0.3))
+    # "tela": algumas linhas acesas na área visível, como o menu
+    ay = cy + g.OLED_VA_DY
+    for k in range(5):
+        y = ay + g.OLED_VA[1] / 2 - 1.3 - k * 2.6
+        larg = (18.0, 12.0, 15.0, 10.0, 16.0)[k]
+        x0 = cx - g.OLED_VA[0] / 2 + 0.8
+        p["tela"].append(caixa(x0, x0 + larg, y - 0.6, y + 0.6, g.Z_TAMPO_BAIXO - 0.29, g.Z_TAMPO_BAIXO - 0.25))
+    for x, y, z in _pinos_oled(g):
+        p["pinos"].append(caixa(x - 0.32, x + 0.32, y - 0.32, y + 0.32, z, zv + 1.0))
+        p["barra"].append(caixa(x - 1.27, x + 1.27, y - 1.27, y + 1.27, zp - 2.5, zp))
+    for fx, fy in g.OLED_FUROS:
+        p["parafusos"].append(cil(cx + fx, cy + fy, zp - 1.4, zp, 1.9, 16))
+    cores = {"placa": ((0.10, 0.22, 0.55), 0.0, 0.5), "vidro": ((0.03, 0.03, 0.04), 0.1, 0.15),
+             "tela": ((0.55, 0.85, 1.00), 0.0, 0.3), "pinos": OURO, "barra": PLASTICO_PRETO,
+             "parafusos": METAL}
+    return {n: (juntar(ms), *cores[n]) for n, ms in p.items() if ms}
+
+
+def fios_oled(g):
+    """{cor: malha}: 4 fios dos pinos do display até os bornes."""
+    saida = {}
+    for i, ((_, cor, borne), (x, y, z)) in enumerate(zip(PINOS_OLED, _pinos_oled(g))):
+        saida[cor] = juntar([tubo(rota_ate_borne(g, (x, y, z), borne, 30 + i)),
+                             cil(x, y, z - 1.0, z + 4.0, 1.25, 16)])
+    return saida
+
+
 def partes_web(g, cores_grupo):
     """Lista de (nome, malha, cor, metálico, rugosidade) para o GLB.
     Nomes: botoes_* -> camada Botões; fios_* -> camada Fios; o resto ->
@@ -467,4 +522,12 @@ def partes_web(g, cores_grupo):
             saida.append((f"alavanca_{nome}", malha, cor, metal, rug))
         for cor, malha in fios_alavanca(g).items():
             saida.append((f"fios_alavanca_{cor}", malha, CORES_CHICOTE[cor], 0.0, 0.45))
+    if g.OLED_ATIVO:
+        # oled_* -> camada Eletrônica, mas sobe com o tampo (preso nele);
+        # fios_oled_* -> camada Fios, ponta de cima sobe com o tampo
+        for nome, (malha, cor, metal, rug) in oled(g).items():
+            saida.append((f"oled_{nome}", malha, cor, metal, rug))
+        for cor, malha in fios_oled(g).items():
+            rgb = COR_GND if cor == "preto" else CORES_FIOS[cor]
+            saida.append((f"fios_oled_{cor}", malha, rgb, 0.0, 0.45))
     return saida

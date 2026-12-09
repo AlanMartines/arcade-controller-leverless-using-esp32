@@ -59,6 +59,21 @@ Atenção à ordem: direita vem antes da esquerda no conector, mas os bornes sã
 - A placa da JLF vai **girada 90°** no case. Se as direções saírem trocadas, use "Girar as direções" na página de configuração (passos de 90°) em vez de refazer a ligação.
 - Os botões auxiliares e de ação seguem a tabela abaixo, sem mudança.
 
+## Display OLED (opcional)
+
+Display 0,96" SSD1306 128×64 I²C, de 4 pinos. Pela frente, com os pinos em cima, a ordem do módulo das fotos é `GND`, `VCC`, `SCL`, `SDA` (na serigrafia, `VSS VDD SCK SDA`). **Alguns módulos trocam `GND` e `VCC`:** confira a serigrafia do seu antes de ligar.
+
+| Pino do display | Borne | Fileira |
+|---|---|---|
+| `GND` (`VSS`) | `GND` | TX/RX (qualquer `GND` serve) |
+| `VCC` (`VDD`) | `3.3V` | IO |
+| `SCL` (`SCK`) | `IO42` | TX/RX |
+| `SDA` | `IO41` | TX/RX |
+
+- Alimente com **3,3 V**. O módulo também aceita 5 V, mas aí o I²C sobe para 5 V nos pinos do ESP32-S3, que não toleram isso.
+- O endereço I²C é `0x3C`, o padrão desses módulos. O firmware procura o display no boot; sem ele, nada muda.
+- No case com `--oled`, o módulo fica preso por baixo do tampo com 4 parafusos M2 × 5. Os pinos ficam do lado de trás (para o texto ficar de pé) e os fios descem até os bornes.
+
 ## Com a placa de expansão de bornes (padrão)
 
 ![Esquema de ligação com a placa de expansão](esquema_ligacao.svg)
@@ -113,7 +128,7 @@ A DevKitC-1 encaixa nos dois barramentos fêmea da PCB. Cada botão tem um conec
 - pino 1 = sinal (vai ao GPIO);
 - pino 2 = GND.
 
-O conector `EXP` (3V3, GND, GPIO41/SDA, GPIO42/SCL) fica reservado para um display OLED I²C no futuro.
+O conector `EXP` (3V3, GND, GPIO41/SDA, GPIO42/SCL) é o do display OLED I²C (ver [Display OLED](#display-oled-opcional)).
 
 ## Sem PCB (protótipo)
 

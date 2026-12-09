@@ -15,7 +15,7 @@ Itens marcados com **(não verificado)** vieram de busca ou de dedução e não 
 | 13 (latência) | Método e instrumentação prontos ([latencia.md](latencia.md)); **medição pendente** |
 | 14 (CHANGELOG, CONTRIBUTING, guia de montagem) | **Implementado**; fotos pendentes |
 | 15–20 (case) | Ver [case-variantes.md](case-variantes.md) |
-| P4: LEDs WS2812 e OLED | **Implementado** (opcional; sem teste em hardware) |
+| P4: LEDs WS2812 e OLED | OLED **implementado**, com menu de ajustes (opcional; sem teste em hardware). Fita WS2812 por botão **removida** do projeto |
 | P4: Hall effect, Choc v2 | Futuro |
 | PS4/PS5 | Fora do escopo |
 
@@ -76,7 +76,7 @@ Falta também imprimir o case e conferir os encaixes na peça real.
 
 | Item | Situação |
 |---|---|
-| LEDs WS2812 por botão, pelo periférico RMT, sem biblioteca | **Feito**; sem teste em hardware |
+| LEDs WS2812 por botão, pelo periférico RMT, sem biblioteca | **Removido**: feito e depois tirado do projeto, por decisão de escopo |
 | Display OLED SSD1306 por `Wire`, com framebuffer próprio | **Feito**; sem teste em hardware |
 | Botões de baixo perfil (Kailh Choc v2) numa placa separada | **Pendente** |
 | Botões Hall effect (rapid trigger). O ESP32-S3 tem 20 canais de ADC, o que dá para 17 sensores sem multiplexador | **Pendente**; antes é preciso medir a leitura de 17 canais a 1 kHz |

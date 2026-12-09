@@ -7,6 +7,7 @@
 #include "buttons.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "menu.h"
 #include "pins.h"
 
 namespace {
@@ -16,7 +17,7 @@ constexpr int kW = 128, kH = 64;
 uint8_t gFb[kW * kH / 8];
 
 // Fonte 5x7 (colunas, bit 0 em cima), só os caracteres usados.
-constexpr char kGlyphs[] = " -./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+constexpr char kGlyphs[] = " -./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ>=?,";
 constexpr uint8_t kFont[][5] = {
     {0x00, 0x00, 0x00, 0x00, 0x00}, {0x08, 0x08, 0x08, 0x08, 0x08},
     {0x00, 0x60, 0x60, 0x00, 0x00}, {0x20, 0x10, 0x08, 0x04, 0x02},
@@ -38,21 +39,26 @@ constexpr uint8_t kFont[][5] = {
     {0x01, 0x01, 0x7F, 0x01, 0x01}, {0x3F, 0x40, 0x40, 0x40, 0x3F},
     {0x1F, 0x20, 0x40, 0x20, 0x1F}, {0x3F, 0x40, 0x38, 0x40, 0x3F},
     {0x63, 0x14, 0x08, 0x14, 0x63}, {0x07, 0x08, 0x70, 0x08, 0x07},
-    {0x61, 0x51, 0x49, 0x45, 0x43},
+    {0x61, 0x51, 0x49, 0x45, 0x43}, {0x00, 0x41, 0x22, 0x14, 0x08},
+    {0x14, 0x14, 0x14, 0x14, 0x14}, {0x02, 0x01, 0x51, 0x09, 0x06},
+    {0x00, 0x50, 0x30, 0x00, 0x00},
 };
 static_assert(sizeof(kFont) / sizeof(kFont[0]) == sizeof(kGlyphs) - 1, "fonte incompleta");
 
-void pixel(int x, int y) {
-  if (x >= 0 && x < kW && y >= 0 && y < kH) gFb[(y / 8) * kW + x] |= 1u << (y % 8);
+void pixel(int x, int y, bool on = true) {
+  if (x < 0 || x >= kW || y < 0 || y >= kH) return;
+  uint8_t& b = gFb[(y / 8) * kW + x];
+  if (on) b |= 1u << (y % 8); else b &= ~(1u << (y % 8));
 }
 
-void text(int x, int y, const char* s) {
+// `inverse`: letra apagada (sobre uma faixa acesa).
+void text(int x, int y, const char* s, bool inverse = false) {
   for (; *s; ++s, x += 6) {
     const char* g = strchr(kGlyphs, *s);
     const int idx = g ? static_cast<int>(g - kGlyphs) : 0;
     for (int c = 0; c < 5; ++c)
       for (int r = 0; r < 7; ++r)
-        if (kFont[idx][c] & (1u << r)) pixel(x + c, y + r);
+        if (kFont[idx][c] & (1u << r)) pixel(x + c, y + r, !inverse);
   }
 }
 
@@ -96,38 +102,11 @@ constexpr Spot kSpots[] = {
     {btn::R3, 116, 60},
 };
 
-const char* socdName(SocdMode m) {
-  switch (m) {
-    case SocdMode::UpPriority: return "CIMA";
-    case SocdMode::Neutral: return "NEUTRO";
-    case SocdMode::LastWin: return "ULTIMA";
-    case SocdMode::FirstWin: return "PRIMEIRA";
-    case SocdMode::Bypass: return "BYPASS";
-  }
-  return "?";
-}
-
-const char* modeName(InputMode m) {
-  switch (m) {
-    case InputMode::Hid: return "HID";
-    case InputMode::XInput: return "XINPUT";
-    case InputMode::Switch: return "SWITCH";
-  }
-  return "?";
-}
-
-const char* dpadName(DpadMode m) {
-  switch (m) {
-    case DpadMode::Dpad: return "DPAD";
-    case DpadMode::LeftStick: return "ANALOG E";
-    case DpadMode::RightStick: return "ANALOG D";
-  }
-  return "?";
-}
-
 struct Snapshot {
   Config cfg;
   uint32_t physical = 0;
+  bool menu = false;
+  MenuView view{};
 };
 
 portMUX_TYPE gOledMux = portMUX_INITIALIZER_UNLOCKED;
@@ -135,6 +114,20 @@ Snapshot gOledShared;
 volatile bool gDirty = true;
 bool gPresent = false;
 char gOledWeb[24] = "";  // nome da rede no modo configuração (maiúsculas)
+
+// Menu: 6 linhas de 10 px; a linha em destaque vai invertida.
+void drawMenu(const MenuView& v) {
+  memset(gFb, 0, sizeof(gFb));
+  for (int i = 0; i < kMenuLines; ++i) {
+    const int y = i * 10 + 1;
+    const bool hl = i == v.highlight;
+    if (hl)
+      for (int yy = y - 1; yy < y + 8; ++yy)
+        for (int x = 0; x < kW; ++x) pixel(x, yy);
+    text(1, y, v.line[i], hl);
+  }
+  for (int x = 0; x < kW; x += 2) pixel(x, 9);  // linha pontilhada sob o título
+}
 
 void draw(const Config& cfg, uint32_t physical) {
   memset(gFb, 0, sizeof(gFb));
@@ -162,7 +155,7 @@ void task(void*) {
       portENTER_CRITICAL(&gOledMux);
       const Snapshot s = gOledShared;
       portEXIT_CRITICAL(&gOledMux);
-      draw(s.cfg, s.physical);
+      if (s.menu) drawMenu(s.view); else draw(s.cfg, s.physical);
       flush();
     }
     vTaskDelay(pdMS_TO_TICKS(16));  // ~60 quadros/s no máximo
@@ -193,6 +186,23 @@ void oledSetWebInfo(const char* ssid) {
   for (; ssid[i] && i + 1 < sizeof(gOledWeb); ++i)
     gOledWeb[i] = (ssid[i] >= 'a' && ssid[i] <= 'z') ? ssid[i] - 'a' + 'A' : ssid[i];
   gOledWeb[i] = 0;
+  gDirty = true;
+}
+
+void oledShowMenu(const MenuView& v) {
+  if (!gPresent) return;
+  portENTER_CRITICAL(&gOledMux);
+  gOledShared.menu = true;
+  gOledShared.view = v;
+  portEXIT_CRITICAL(&gOledMux);
+  gDirty = true;
+}
+
+void oledHideMenu() {
+  if (!gPresent) return;
+  portENTER_CRITICAL(&gOledMux);
+  gOledShared.menu = false;
+  portEXIT_CRITICAL(&gOledMux);
   gDirty = true;
 }
 

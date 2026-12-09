@@ -13,19 +13,24 @@ const VERSOES = {
   leverless: {
     modelo: 'leverless.glb.gz',
     titulo: 'Leverless ESP32-S3',
-    sub: 'Case impresso em 3D · 17 botões japoneses · fios até a placa de expansão de bornes',
+    sub: 'Case impresso em 3D · 17 botões japoneses · display OLED (opcional) · placa de expansão de bornes',
   },
   alavanca: {
     modelo: 'arcade_stick.glb.gz',
     titulo: 'Arcade stick ESP32-S3',
-    sub: 'Alavanca Sanwa JLF · 8 botões no layout Vewlix · mesma eletrônica do leverless',
+    sub: 'Alavanca Sanwa JLF · 8 botões no layout Vewlix · display OLED (opcional) · mesma eletrônica',
   },
 };
 const VERSAO = params.get('versao') === 'alavanca' ? 'alavanca' : 'leverless';
 const MODELO = VERSOES[VERSAO].modelo;
-// Quanto cada camada sobe no modo "Abrir" (metros). A alavanca fica presa
-// por baixo do tampo e sobe com ele.
-const ABERTURA = { tampo: 0.06, botoes: 0.085, alavanca: 0.06 };
+// Quanto cada peça sobe no modo "Abrir" (metros). A alavanca e o display
+// ficam presos por baixo do tampo e sobem com ele.
+const ABERTURA = { tampo: 0.06, botoes: 0.085 };
+function subidaDe(nome) {
+  if (nome === 'tampo' || nome.startsWith('alavanca') || nome.startsWith('oled')) return ABERTURA.tampo;
+  if (nome.startsWith('botoes')) return ABERTURA.botoes;
+  return 0;
+}
 // Fios (case/detalhes_web.py): abaixo de FIO_FIXO ficam presos nos bornes;
 // acima de FIO_SOBE sobem com os botões; entre os dois, esticam (metros).
 const FIO_FIXO = 0.0133;
@@ -39,6 +44,7 @@ function camadaDe(nome) {
   if (nome === 'tampo') return 'tampo';
   if (nome.startsWith('botoes')) return 'botoes';
   if (nome.startsWith('alavanca')) return 'alavanca';
+  if (nome.startsWith('oled')) return 'eletronica';  // display (sobe com o tampo)
   if (nome.startsWith('fios')) return 'fios';
   return 'eletronica';
 }
@@ -85,6 +91,7 @@ const camadas = { tampo: [], botoes: [], alavanca: [], fios: [], eletronica: [],
 // (os do chicote da alavanca sobem com o tampo; os outros, com os botões).
 const fiosOriginais = new Map();
 const alturaBase = new Map();     // posição y original de cada grupo
+const sobem = [];                 // [grupo, quanto sobe] no "Abrir"
 let abertura = 0;                 // 0 = fechado, 1 = aberto (animado)
 let aberturaAlvo = 0;
 let vistaInicial = null;
@@ -113,9 +120,7 @@ function quadro() {
   } else {
     abertura = aberturaAlvo;
   }
-  for (const [nome, sobe] of Object.entries(ABERTURA)) {
-    for (const g of camadas[nome]) g.position.y = alturaBase.get(g) + sobe * abertura;
-  }
+  for (const [g, sobe] of sobem) g.position.y = alturaBase.get(g) + sobe * abertura;
   esticarFios(abertura);
   renderer.render(cena, camera);
 }
@@ -164,13 +169,15 @@ async function iniciar() {
     const c = camadaDe(g.name);
     camadas[c].push(g);
     alturaBase.set(g, g.position.y);
+    if (subidaDe(g.name)) sobem.push([g, subidaDe(g.name)]);
     g.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true;
       o.receiveShadow = true;
       if (c === 'fios') {
         const atrib = o.geometry.getAttribute('position');
-        const sobe = g.name.startsWith('fios_alavanca') ? ABERTURA.alavanca : ABERTURA.botoes;
+        const presoNoTampo = g.name.startsWith('fios_alavanca') || g.name.startsWith('fios_oled');
+        const sobe = presoNoTampo ? ABERTURA.tampo : ABERTURA.botoes;
         fiosOriginais.set(atrib, { orig: atrib.array.slice(), sobe });
         o.frustumCulled = false;  // a caixa envolvente muda ao esticar
       }

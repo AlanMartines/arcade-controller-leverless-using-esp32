@@ -20,7 +20,10 @@ Variantes opcionais (saem em saida/variantes/<nome>/, ver docs/case-variantes.md
   --lados-inclinados  grupo da mão esquerda girado no sentido horário e o da
                    direita no anti-horário (ANGULO_LADOS, 12° por padrão)
   --alavanca       arcade stick: alavanca Sanwa JLF + 8 botões de 30 mm no
-                   layout Vewlix (sem os 4 botões de direção); só sozinha
+                   layout Vewlix (sem os 4 botões de direção); só com --oled
+  --oled           janela e fixação do display OLED 0,96" (SSD1306 128x64)
+                   por baixo do tampo; não combina com --acrilico nem
+                   --duas-metades
   --variantes      gera cada uma das variantes acima, uma por vez
 As flags podem ser combinadas (ex.: --duas-metades --acrilico).
 
@@ -278,6 +281,28 @@ FOLGA_ABAS_MIN = 1.0                    # entre abas de botões vizinhos
 FOLGA_ABAS_MIN_VEWLIX = 0.9             # o Vewlix tem pares a 35.5 mm: 0.97 com a aba de 34.5 da Seimitsu
 ALAVANCA_ATIVA = False
 
+# Display OLED 0,96" SSD1306 128x64 I2C (variante --oled), preso por baixo do
+# tampo com 4 parafusos M2, atrás de uma janela. Medidas do desenho do módulo
+# (placa 27,5 x 27,8, vidro 26,7 x 19,26 a 4,5 mm da borda dos pinos, área
+# visível 23,74 x 13,204 a 5,6 mm). Os pinos ficam do lado de trás (+y): o
+# texto fica de pé para quem joga.
+OLED_PCB = (27.5, 27.8, 1.6)            # x, y, espessura da placa
+OLED_VA = (23.74, 13.204)               # área visível (centrada em x)
+OLED_VA_DY = 27.8 / 2 - (5.6 + 13.204 / 2)      # centro da área visível acima do centro da placa
+OLED_VIDRO = (26.7, 19.26)
+OLED_VIDRO_DY = 27.8 / 2 - (4.5 + 19.26 / 2)    # centro do vidro em relação ao da placa
+OLED_VIDRO_ALT = 2.0                    # ESTIMATIVA: vidro + fita acima da placa (pinos do tampo têm essa altura)
+OLED_FUROS = [(sx * 11.75, sy * 11.9) for sx in (-1, 1) for sy in (-1, 1)]  # ESTIMATIVA 23,5 x 23,8 (o desenho não cota)
+OLED_PINO_D, OLED_PILOTO = 3.4, 1.6     # pino no tampo e furo piloto para M2 auto-atarraxante
+OLED_PILOTO_PROF = 2.0                  # quanto o piloto entra no tampo (sobra 2 mm de chapa)
+OLED_ABAIXO = 20.0                      # pinos, conector e fios abaixo da placa
+OLED_JANELA_FOLGA, OLED_JANELA_CHANFRO = 0.3, 1.5
+OLED_FOLGA = 0.5
+OLED_POSICAO = {False: (-5.0, 44.0),    # leverless: canto de trás, à esquerda (livre entre parede, S1 e LEFT)
+                True: (75.0, -85.0)}    # arcade stick: na frente, entre as mãos
+OLED_ATIVO = False
+OLED_CENTRO = (0.0, 0.0)                # centro da placa do módulo (aplicar_oled)
+
 # Contorno externo (y para cima)
 X0, X1 = -37.5, 210.5
 Y0, Y1 = -126.0, 74.0
@@ -341,6 +366,10 @@ def posicoes_ressaltos():
             dx = max(JLF_PLACA[0], JLF_CORPO[0]) / 2 + JLF_FOLGA + m + 1
             dy = max(JLF_PLACA[1], JLF_CORPO[1]) / 2 + JLF_FOLGA + m + 1
             perto_botao = perto_botao or (abs(x - lx) < dx and abs(y - ly) < dy)
+        if OLED_ATIVO:
+            ox, oy = OLED_CENTRO
+            perto_botao = perto_botao or (abs(x - ox) < OLED_PCB[0] / 2 + OLED_FOLGA + m + 1
+                                          and abs(y - oy) < OLED_PCB[1] / 2 + OLED_FOLGA + m + 1)
         if not (perto_carrier or perto_botao):
             ok.append((x, y))
     return ok
@@ -437,6 +466,65 @@ def aplicar_alavanca():
     ALAVANCA_ATIVA = True
     FOLGA_ABAS_MIN = FOLGA_ABAS_MIN_VEWLIX
     RESSALTOS = posicoes_ressaltos()
+
+
+def aplicar_oled():
+    """Variante --oled: posição do módulo conforme a versão (chame depois de
+    aplicar_alavanca, aplicar_espacamento e aplicar_inclinacao)."""
+    global OLED_ATIVO, OLED_CENTRO, RESSALTOS
+    OLED_ATIVO = True
+    OLED_CENTRO = OLED_POSICAO[ALAVANCA_ATIVA]
+    RESSALTOS = posicoes_ressaltos()
+
+
+def caixa_oled(dx, dy, z0, z1, oy=0.0, folga=0.0):
+    cx, cy = OLED_CENTRO
+    return caixa(cx - dx / 2 - folga, cx + dx / 2 + folga, cy + oy - dy / 2 - folga, cy + oy + dy / 2 + folga, z0, z1)
+
+
+def zona_oled():
+    """Espaço do módulo sob o tampo: vidro, placa e o que sai por baixo."""
+    z_pcb = Z_TAMPO_BAIXO - OLED_VIDRO_ALT
+    vidro = caixa_oled(OLED_VIDRO[0], OLED_VIDRO[1], z_pcb, Z_TAMPO_BAIXO - 0.01, OLED_VIDRO_DY)
+    placa = caixa_oled(OLED_PCB[0], OLED_PCB[1], z_pcb - OLED_PCB[2] - OLED_ABAIXO, z_pcb, 0.0, OLED_FOLGA)
+    return vidro.union(placa)
+
+
+def furos_oled(peca, z_topo, z_baixo, pinos=True):
+    """Janela com chanfro na face de cima e os 4 pinos com furo piloto."""
+    cx, cy = OLED_CENTRO
+    w, h = OLED_VA[0] + 2 * OLED_JANELA_FOLGA, OLED_VA[1] + 2 * OLED_JANELA_FOLGA
+    yv = cy + OLED_VA_DY
+    peca = peca.cut(caixa(cx - w / 2, cx + w / 2, yv - h / 2, yv + h / 2, z_baixo - 1, z_topo + 1))
+    c = OLED_JANELA_CHANFRO
+    chanfro = cq.Solid.makeLoft([
+        cq.Wire.makePolygon([cq.Vector(cx + sx * w / 2, yv + sy * h / 2, z_topo - c)
+                             for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], close=True),
+        cq.Wire.makePolygon([cq.Vector(cx + sx * (w / 2 + c + 0.02), yv + sy * (h / 2 + c + 0.02), z_topo + 0.02)
+                             for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], close=True)])
+    peca = peca.cut(cq.Workplane("XY").add(chanfro))
+    for fx, fy in OLED_FUROS:
+        x, y = cx + fx, cy + fy
+        if pinos:
+            peca = peca.union(cilindro(x, y, z_baixo - OLED_VIDRO_ALT, z_baixo + 0.5, OLED_PINO_D))
+        peca = peca.cut(cilindro(x, y, z_baixo - OLED_VIDRO_ALT - 1, z_baixo + OLED_PILOTO_PROF, OLED_PILOTO))
+    return peca
+
+
+def gerar_oled_vis():
+    """Módulo simplificado (placa e vidro), só para ver."""
+    z_pcb = Z_TAMPO_BAIXO - OLED_VIDRO_ALT
+    m = caixa_oled(OLED_PCB[0], OLED_PCB[1], z_pcb - OLED_PCB[2], z_pcb)
+    return m.union(caixa_oled(OLED_VIDRO[0], OLED_VIDRO[1], z_pcb, Z_TAMPO_BAIXO - 0.3, OLED_VIDRO_DY))
+
+
+def gerar_teste_oled():
+    """Gabarito do display: pedaço do tampo, na espessura real, com a janela
+    e os 4 pinos. Confira a furação e a posição da área visível."""
+    cx, cy = OLED_CENTRO
+    p = caixa(cx - 22, cx + 22, cy - 22, cy + 22, Z_TAMPO_BAIXO, Z_TOPO, 3)
+    p = furos_oled(p, Z_TOPO, Z_TAMPO_BAIXO)
+    return p.translate((-cx, -cy, -Z_TAMPO_BAIXO + OLED_VIDRO_ALT))
 
 
 def rebaixo_alavanca(acrilico=False) -> float:
@@ -786,6 +874,8 @@ def gerar_nervuras(z0n):
 def gerar_tampo(acrilico=False):
     if ALAVANCA_ATIVA and acrilico:
         raise SystemExit("--alavanca ainda não combina com --acrilico")
+    if OLED_ATIVO and acrilico:
+        raise SystemExit("--oled ainda não combina com --acrilico")
     tampo = caixa(X0, X1, Y0, Y1, Z_TAMPO_BAIXO, Z_TOPO, RAIO_CANTO).faces(">Z").chamfer(CHANFRO_TAMPO)
     # Aba que encaixa por dentro das paredes
     g = FOLGA_ENCAIXE
@@ -810,6 +900,11 @@ def gerar_tampo(acrilico=False):
             caixa_alavanca(JLF_CORPO[0], JLF_CORPO[1], z_a, Z_TAMPO_BAIXO, JLF_FOLGA + 1.0))
         livre = livre.union(area)
         nervuras = nervuras.cut(area)
+    if OLED_ATIVO:
+        # o módulo encosta no tampo: nada de aba nem nervura ali
+        area = caixa_oled(OLED_PCB[0], OLED_PCB[1], z0n - ABA_TAMPO_ALT - 1, Z_TAMPO_BAIXO, 0.0, OLED_FOLGA + 1.0)
+        livre = livre.union(area)
+        nervuras = nervuras.cut(area)
     tampo = tampo.union(aba.cut(livre)).union(nervuras)
     d_ima, prof_ima, r_bossa = alojamento_ima()
     imas = posicoes_imas() if acrilico else []
@@ -830,6 +925,8 @@ def gerar_tampo(acrilico=False):
         if reb > 0:
             tampo = tampo.cut(caixa_alavanca(JLF_PLACA[0], JLF_PLACA[1], z0n - 1, Z_TAMPO_BAIXO + reb, JLF_FOLGA))
         tampo = furos_alavanca(tampo, Z_TOPO, acrilico)
+    if OLED_ATIVO:
+        tampo = furos_oled(tampo, Z_TOPO, Z_TAMPO_BAIXO)
     return tampo
 
 
@@ -837,7 +934,7 @@ def gerar_teste_encaixe():
     """Calibra furo e chapa antes de imprimir o tampo. Fileira de cima: furos
     de 24 mm com 3 folgas (24.1 / 24.3 / 24.5) e chapa de 2.5. Fileira de
     baixo: 24.3 com chapa de 2.0 e 3.0, e o furo de 30 (30.3, chapa 2.5).
-    Mais um ressalto com inserto M3. Imprima com a face de cima na mesa."""
+    Placa lisa, sem ressalto. Imprima com a face de cima na mesa."""
     # (tamanho, x, y, furo, chapa)
     furos = [(24, 0.0, 22.0, 24.1, 2.5), (24, 32.0, 22.0, 24.3, 2.5), (24, 64.0, 22.0, 24.5, 2.5),
              (24, 0.0, -22.0, 24.3, 2.0), (24, 32.0, -22.0, 24.3, 3.0), (30, 70.0, -22.0, 30.3, 2.5)]
@@ -845,9 +942,6 @@ def gerar_teste_encaixe():
     for t, x, y, furo, chapa in furos:
         p = p.cut(cilindro(x, y, -1, TAMPO + 1, furo))
         p = p.cut(cilindro(x, y, -1, TAMPO - chapa, REBAIXO_DIAM[t]))
-    # Ressalto com inserto M3, pendurado como os da base
-    p = p.union(cilindro(84, 38, -8, 0, RESSALTO_DIAM))
-    p = p.cut(cilindro(84, 38, -9, -8 + INSERTO_COMPR + 1, INSERTO_FURO))
     # Furo / chapa em relevo na face de baixo, espelhado para ler por baixo
     for t, x, y, furo, chapa in furos:
         ty = 40.5 if y > 0 else -42.5
@@ -1185,6 +1279,18 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
             "alavanca_x_espaco_dos_botoes": vol(za, envelope_fios().union(envelope_sob_chapa())),
             "alavanca_x_eletronica": vol(za, eletronica),
         })
+    if OLED_ATIVO:
+        zo = zona_oled()
+        checagens.update({
+            "oled_x_base": vol(zo, base),
+            "oled_x_tampo": vol(zo, tampo),
+            "oled_x_zona_placa_e_fios": vol(zo, zona_placa),
+            "oled_x_espaco_dos_botoes": vol(zo, envelope_fios().union(envelope_sob_chapa())),
+            "oled_x_eletronica": vol(zo, eletronica),
+            "oled_x_botoes": vol(zo, botoes),
+        })
+        if ALAVANCA_ATIVA:
+            checagens["oled_x_alavanca"] = vol(zo, zona_alavanca())
     if "acrilico" in extras:
         checagens["acrilico_x_botoes"] = vol(extras["acrilico"], botoes)
         checagens["acrilico_x_tampo"] = vol(extras["acrilico"], tampo)
@@ -1678,7 +1784,9 @@ def concluir(relatorio, falhas, pasta):
 
 
 FLAGS_VARIANTE = ("--acrilico", "--usb-painel", "--duas-metades", "--espacamento-31", "--lados-inclinados",
-                  "--alavanca")
+                  "--alavanca", "--oled")
+# Além de cada flag sozinha, o --variantes gera estas combinações.
+VARIANTES_COMBINADAS = (("--alavanca", "--oled"),)
 
 
 def gerar_variante(flags):
@@ -1690,15 +1798,19 @@ def gerar_variante(flags):
     acr, usb = "--acrilico" in flags, "--usb-painel" in flags
     esp, met = "--espacamento-31" in flags, "--duas-metades" in flags
     inc = "--lados-inclinados" in flags
-    alv = "--alavanca" in flags
-    if alv and len(flags) > 1:
-        raise SystemExit("--alavanca é uma variante sozinha (não combina com outras flags)")
+    alv, oled = "--alavanca" in flags, "--oled" in flags
+    if alv and set(flags) - {"--alavanca", "--oled"}:
+        raise SystemExit("--alavanca só combina com --oled")
+    if oled and (acr or met):
+        raise SystemExit("--oled não combina com --acrilico nem com --duas-metades")
     if alv:
         aplicar_alavanca()
     if esp:
         aplicar_espacamento(PASSO_VARIANTE)
     if inc:
         aplicar_inclinacao(ANGULO_LADOS)
+    if oled:
+        aplicar_oled()
     print(f"variante {nome}: gerando peças...")
     base, tampo = gerar_base(usb), gerar_tampo(acr)
     botoes, eletronica = gerar_visualizacao()
@@ -1720,6 +1832,13 @@ def gerar_variante(flags):
             "topo_da_bola_acima_do_tampo_mm": round(JLF_ALTURA_BOLA - (TAMPO - rebaixo_alavanca()), 1),
             "profundidade_case_mm": round(Y1 - Y0, 1),
         }
+    if oled:
+        relatorio["oled"] = {
+            "centro_da_placa_mm": list(OLED_CENTRO), "placa_mm": list(OLED_PCB),
+            "janela_mm": [round(OLED_VA[0] + 2 * OLED_JANELA_FOLGA, 2), round(OLED_VA[1] + 2 * OLED_JANELA_FOLGA, 2)],
+            "furos_entre_centros_mm": [2 * OLED_FUROS[-1][0], 2 * OLED_FUROS[-1][1]],
+            "altura_dos_pinos_mm": OLED_VIDRO_ALT, "espaco_abaixo_mm": OLED_ABAIXO,
+        }
     malhas = []
     if met:
         partes, info = dividir_case(base, tampo, usb, acr)
@@ -1730,10 +1849,13 @@ def gerar_variante(flags):
     else:
         if usb or esp or inc:
             malhas += exportar("base", base, exts=("stl", "3mf"), pasta=pasta)
-        if acr or esp or inc or alv:
+        if acr or esp or inc or alv or oled:
             malhas += exportar("tampo", tampo, exts=("stl", "3mf"), pasta=pasta)
-        if alv:
+        if oled:
+            malhas += exportar("gabarito_oled", gerar_teste_oled(), exts=("stl", "3mf"), pasta=pasta)
+        if (alv or oled) and not (usb or esp or inc):  # com o display, os ressaltos podem mudar de lugar
             malhas += exportar("base", base, exts=("stl", "3mf"), pasta=pasta)
+        if alv:
             malhas += exportar("gabarito_alavanca", gerar_teste_alavanca(), exts=("stl", "3mf"), pasta=pasta)
     if acr:
         relatorio["gabarito_acrilico"] = exportar_gabarito_acrilico(pasta)
@@ -1753,11 +1875,19 @@ def gerar_variante(flags):
         renderizar("previa_tampo_baixo", [(tampo, CLARO)], -60, -60, pasta=pasta)
     elif usb:
         renderizar("previa", [(base, CINZA), (eletronica, VERDE)], 30, -150, pasta=pasta)
-    elif alv:
+    elif alv or oled:
         renderizar("previa_tampo_cima", [(tampo, CLARO)], 90, -90, pasta=pasta)
-        renderizar("previa", [(base, GRAFITE), (tampo, CINZA), (gerar_alavanca_vis(), VERM),
-                              (gerar_botoes(GRUPOS_BOTOES["ataque"]), VERM),
-                              (gerar_botoes(GRUPOS_BOTOES["auxiliares"]), AMARELO)], 35, -60, pasta=pasta)
+        cena = [(base, GRAFITE), (tampo, CINZA)]
+        if alv:
+            cena += [(gerar_alavanca_vis(), VERM), (gerar_botoes(GRUPOS_BOTOES["ataque"]), VERM),
+                     (gerar_botoes(GRUPOS_BOTOES["auxiliares"]), AMARELO)]
+        else:
+            cena += botoes_coloridos()
+        if oled:
+            cena.append((gerar_oled_vis(), (0.12, 0.30, 0.70)))
+            renderizar("previa_tampo_baixo", [(tampo, CLARO), (gerar_oled_vis(), (0.12, 0.30, 0.70))],
+                       -60, -60, pasta=pasta)
+        renderizar("previa", cena, 35, -60, pasta=pasta)
     elif esp or inc:
         if inc:
             renderizar("previa_tampo_cima", [(tampo, CLARO)], 90, -90, pasta=pasta)
@@ -1769,8 +1899,8 @@ def main():
     SAIDA.mkdir(exist_ok=True)
     args = sys.argv[1:]
     if "--variantes" in args:
-        for f in FLAGS_VARIANTE:
-            r = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), f], cwd=AQUI)
+        for f in [(f,) for f in FLAGS_VARIANTE] + list(VARIANTES_COMBINADAS):
+            r = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), *f], cwd=AQUI)
             if r.returncode:
                 sys.exit(r.returncode)
         return
@@ -1779,8 +1909,10 @@ def main():
         gerar_variante(flags)
         return
     if "--so-web" in args:
+        # Os modelos do site mostram o display opcional.
         if "--alavanca" in args:
             aplicar_alavanca()
+        aplicar_oled()
         exportar_web(gerar_base(), gerar_tampo(), pes_montados())
         return
     gerar_esquema_svg(AQUI.parent / "docs" / "esquema_ligacao.svg")
@@ -1811,7 +1943,6 @@ def main():
     relatorio["malhas"], f = checar_malhas(malhas)
     falhas += f
 
-    exportar_web(base, tampo, pes)
     print("renderizando prévias...")
     grupos = botoes_coloridos()
     renderizar("previa_montagem", [(base, GRAFITE), (pes, TPU), (tampo, CINZA)] + grupos, 35, -60)
@@ -1821,6 +1952,9 @@ def main():
     renderizar("previa_base", [(base, CINZA), (eletronica, VERDE)], 55, -55)
     renderizar("previa_teste_encaixe", [(teste, CLARO)], -45, -60, (900, 450))
     renderizar("previa_pes_tpu", [(pes_imp, (0.25, 0.25, 0.27))], 45, -60, (600, 450))
+    # O modelo do site mostra o display opcional (como gerar_case.py --so-web).
+    aplicar_oled()
+    exportar_web(gerar_base(), gerar_tampo(), pes)
     concluir(relatorio, falhas, SAIDA)
 
 

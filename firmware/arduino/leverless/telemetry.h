@@ -1,6 +1,6 @@
-// Telemetria do modo configuração por Wi-Fi: apertos e repiques por botão e
-// velocidade do loop de leitura. Só roda no modo configuração; no modo de
-// jogo o loop não paga nada por ela.
+// Telemetria: apertos e repiques por botão e velocidade do loop de leitura.
+// Aparece na página do modo Wi-Fi e na tela de telemetria do menu do OLED.
+// Por volta do loop custa poucas instruções (só contadores).
 #pragma once
 
 #include <stdint.h>

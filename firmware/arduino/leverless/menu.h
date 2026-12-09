@@ -1,0 +1,94 @@
+// Menu no display OLED, navegado pelos próprios botões.
+//
+// Abrir: segure S1 (Select) + S2 (Start), sem outro botão, por 2 segundos.
+//        Com a trava de Select/Start/Home ligada, o menu não abre (evita
+//        abrir sem querer no meio de uma partida de torneio).
+// No menu:  ↑ ↓  escolhe o item      ← →  muda o valor
+//           B1   confirma / entra    B2   volta (no menu principal: sai)
+// Enquanto o menu está aberto o jogo recebe tudo solto. Ao sair, os botões
+// ainda segurados só voltam a valer depois de soltos (nada vaza para o jogo)
+// e a configuração é salva uma vez só. Sem nenhum botão por 60 s, o menu
+// fecha sozinho.
+//
+// Os botões chegam já com o giro das direções (alavanca de lado): ↑ é sempre
+// o ↑ de quem joga.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "config.h"
+
+constexpr uint32_t kMenuHoldUs = 2000000;         // S1+S2 até abrir
+constexpr uint32_t kMenuIdleUs = 60000000;        // fecha sozinho sem uso
+constexpr uint32_t kMenuRepeatDelayUs = 400000;   // ↑↓←→ segurados repetem
+constexpr uint32_t kMenuRepeatUs = 120000;
+constexpr uint8_t kMenuLines = 6;                 // 64 px / 10 px por linha
+constexpr uint8_t kMenuCols = 21;                 // 128 px / 6 px por letra
+
+// O que o menu pede ao firmware (uma vez, na varredura em que fecha).
+enum class MenuCommand : uint8_t {
+  None,
+  Closed,          // fechou: salve se a configuração mudou
+  WebMode,         // fechou pedindo o modo configuração por Wi-Fi
+  Factory,         // fechou pedindo o padrão de fábrica
+  ResetTelemetry,  // continua aberto: zere os contadores
+};
+
+// Números da tela de telemetria (o menu só mostra).
+struct MenuInfo {
+  const char* version = "";
+  uint32_t loopsPerSecond = 0;
+  uint32_t maxGapUs = 0;
+  const uint32_t* presses = nullptr;  // kButtons valores, ou nullptr
+  const uint32_t* bounces = nullptr;
+};
+
+// Texto pronto para o display: só maiúsculas, dígitos e alguns sinais.
+struct MenuView {
+  char line[kMenuLines][kMenuCols + 1];
+  int8_t highlight;  // linha em destaque (invertida), -1 = nenhuma
+};
+
+class Menu {
+ public:
+  // `held`: botões físicos sem trepidação, já girados. Devolve a máscara que
+  // segue para os atalhos e o jogo (0 com o menu aberto). Pode mudar `cfg`.
+  uint32_t process(uint32_t held, uint32_t nowUs, Config& cfg, MenuCommand& cmd);
+
+  bool isOpen() const { return open_; }
+  // Muda a cada mudança de tela, cursor ou valor: redesenhe quando mudar.
+  uint32_t revision() const { return revision_; }
+  // true na tela de telemetria (os números mudam sozinhos).
+  bool showsTelemetry() const { return open_ && screen_ == Screen::Telemetry; }
+
+  void render(const Config& cfg, const MenuInfo& info, MenuView& v) const;
+
+ private:
+  enum class Screen : uint8_t { Main, Remap, Telemetry, ConfirmWeb, ConfirmFactory };
+
+  void openMenu(uint32_t held, uint32_t nowUs, const Config& cfg);
+  void close(uint32_t held, MenuCommand reason, MenuCommand& cmd);
+  void handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd);
+  void handleRemap(uint32_t ev, Config& cfg);
+
+  bool open_ = false;
+  bool holding_ = false;
+  uint32_t holdStartUs_ = 0;
+  uint32_t suppressed_ = 0;  // segurados ao fechar: fora do jogo até soltar
+  uint32_t ignore_ = 0;      // segurados ao abrir: fora do menu até soltar
+  uint32_t prev_ = 0;
+  uint32_t repeatStartUs_ = 0, lastRepeatUs_ = 0;
+  uint32_t lastInputUs_ = 0;
+  Screen screen_ = Screen::Main;
+  uint8_t cursor_ = 0;       // item do menu principal
+  uint8_t remapCursor_ = 0;  // botão físico na tela de remapeamento
+  InputMode openMode_ = InputMode::Hid;
+  uint32_t revision_ = 0;
+};
+
+// Nomes curtos (maiúsculas, sem acento) usados no display.
+const char* socdName(SocdMode m);
+const char* modeName(InputMode m);
+const char* dpadName(DpadMode m);
+const char* buttonName(uint8_t bit);  // bit de buttons.h; "--" se fora

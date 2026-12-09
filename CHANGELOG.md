@@ -5,12 +5,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ## [Não lançado]
 
 ### Adicionado
+- **Menu no display OLED**, navegado pelos próprios botões: segure Select + Start por 2 s (não abre com a trava ligada). Ajusta perfil, SOCD, direções, giro, trava, modo USB e remapeamento; mostra a telemetria; entra no modo Wi-Fi e volta ao padrão de fábrica, com confirmação. O jogo recebe tudo solto enquanto o menu está aberto, nada vaza ao sair, e a configuração é salva uma vez. Lógica em `lib/core/src/menu.*`, com testes no PC. A telemetria passa a rodar também no modo de jogo (só contadores).
+- **Variante de case `--oled`**: janela com chanfro e 4 pinos M2 por baixo do tampo para o display 0,96". No leverless fica no canto de trás, à esquerda; com `--alavanca`, na frente, entre as mãos. Gabarito `gabarito_oled`. O visualizador 3D mostra o display e os fios nas duas versões.
 - **Giro das direções** (0°, 90°, 180° ou 270°), para alavanca montada de lado. Aplicado logo depois do debounce, antes dos atalhos e do remapeamento; LEDs, OLED e telemetria continuam mostrando os botões como estão ligados. Configurável nas duas páginas.
 - **Modo configuração por Wi-Fi**: segurando S2 ao conectar, o controle cria a rede `Leverless-XXXX` (WPA2, senha padrão `leverless`, trocável pela página) e serve uma página própria em `http://192.168.4.1`, com portal cativo. A página mostra os botões ao vivo (físico e o que sairia para o jogo), telemetria (leituras por segundo, maior intervalo, temperatura, apertos e repiques por botão) e toda a configuração. A página só configura: o firmware é atualizado sempre pela USB. O Wi-Fi só liga nesse modo, sem USB de controle; desliga sozinho depois de 10 minutos sem a página aberta. Só APIs do ESP-IDF (`esp_wifi`, `esp_http_server`). Sem teste em hardware.
 - `firmware/tools/gerar_pagina.py`: compacta `firmware/web/` em `firmware/src/web_page.h`; o CI confere se está em dia.
 - **Arcade stick no visualizador 3D** (`?versao=alavanca`, com um seletor no painel): alavanca ilustrada (placa, carcaça, microswitches, conector, haste e bola), chicote de 5 fios até os bornes e camada própria, que sobe com o tampo no "Abrir".
 - **Versão arcade stick (`gerar_case.py --alavanca`)**: alavanca Sanwa JLF-TP-8YT e 8 botões de 30 mm no layout Vewlix, mesmo firmware e mesma eletrônica (o chicote da alavanca vai nos bornes das 4 direções). Case de 248 × 224 mm, placa da JLF girada 90° e presa por 4 M4 escareados, e um `gabarito_alavanca` para conferir as medidas da JLF, que não foram verificadas. README, ligação e lista de peças explicam as duas versões.
 - **Variante de case `--lados-inclinados`**: o grupo da mão esquerda gira 12° no sentido horário e o da direita 12° no anti-horário, com a mesma folga entre abas do layout padrão. Não combina com `--duas-metades`.
+
+### Removido
+- **Ressalto com inserto M3 da peça de teste** (`teste_encaixe`): a peça agora é só a placa com os furos.
+- **Fita WS2812 por botão** (um LED embaixo de cada botão, no IO21): saiu do firmware e da documentação. O LED RGB da DevKit continua mostrando o modo. O IO21 fica livre.
 
 ### Mudado
 - Medidas da JLF pelos desenhos do vendedor: rasgos de 82,5 × 40 mm, placa de 54 × 95 mm, corpo de 62 × 65 × 34 mm e 69 mm até o topo da bola. O tampo ganha um rebaixo para a arruela de poeira. A ordem das cores do chicote segue o desenho do vendedor.

@@ -33,8 +33,8 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 // Leverless arcade controller — ESP32-S3, USB com fio.
 //
 // Fluxo por varredura:
-//   GPIO cru -> debounce -> giro das direções -> atalhos (S1+S2) -> remapeamento -> trava de menu
-//   -> limpeza SOCD -> relatório USB (HID, XInput ou Switch)
+//   GPIO cru -> debounce -> giro das direções -> menu do OLED (S1+S2 por 2 s) -> atalhos (S1+S2)
+//   -> remapeamento -> trava de menu -> limpeza SOCD -> relatório USB (HID, XInput ou Switch)
 // A lógica fica em lib/core (testada no PC com `pio test -e native`); aqui só
 // fica o que depende do hardware.
 //
@@ -42,7 +42,7 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 //   - USB:   TinyUSB direto (usb_saida.cpp; XInput com driver de classe próprio)
 //   - NVS:   nvs_open / nvs_get_blob / nvs_set_blob
 //   - GPIO:  gpio_config + leitura única de GPIO_IN_REG
-//   - LEDs:  RMT do núcleo (rgbLedWrite / rmtWriteAsync)
+//   - LED:   RMT do núcleo (rgbLedWrite), só o LED RGB da DevKit
 //   - OLED:  Wire do núcleo, numa tarefa separada
 //   - tempo: esp_timer_get_time
 //   - Wi-Fi: esp_wifi + esp_http_server, só no modo configuração (web_mode.cpp)
@@ -61,6 +61,7 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 #include "esp_timer.h"
 #include "hotkeys.h"
 #include "leds.h"
+#include "menu.h"
 #include "nvs.h"
 #include "oled.h"
 #include "pins.h"
@@ -79,7 +80,9 @@ constexpr const char* kNvsNamespace = "leverless";
 Debouncer debouncer(kDebounceUs);
 SocdCleaner socd;
 Hotkeys hotkeys;
+Menu menu;
 Config config;
+Config gBeforeMenu;  // configuração quando o menu abriu (para saber se salva)
 bool gWebMode = false;  // modo configuração por Wi-Fi (S2 segurado no boot)
 Telemetry telemetry;
 uint32_t gLastPublishUs = 0;
@@ -197,6 +200,87 @@ void latencyBegin() {}
 void latencyLoop(uint32_t, bool) {}
 #endif
 
+// ------------------------------------------------------- menu do OLED ----
+
+// Pedido do menu para o próximo boot entrar no modo configuração por Wi-Fi.
+constexpr const char* kWebNextKey = "web_next";
+
+void setWebNext() {
+  nvs_handle_t h;
+  if (nvs_open(kNvsNamespace, NVS_READWRITE, &h) != ESP_OK) return;
+  nvs_set_u8(h, kWebNextKey, 1);
+  nvs_commit(h);
+  nvs_close(h);
+}
+
+bool takeWebNext() {
+  nvs_handle_t h;
+  if (nvs_open(kNvsNamespace, NVS_READWRITE, &h) != ESP_OK) return false;
+  uint8_t v = 0;
+  const bool set = nvs_get_u8(h, kWebNextKey, &v) == ESP_OK && v;
+  if (set) {
+    nvs_erase_key(h, kWebNextKey);
+    nvs_commit(h);
+  }
+  nvs_close(h);
+  return set;
+}
+
+void restartNow(const char* why);
+
+// Desenha o menu quando algo muda (e a telemetria 4 vezes por segundo).
+void menuDraw(uint32_t now) {
+  static uint32_t lastRev = 0xFFFFFFFF, lastDrawUs = 0;
+  if (menu.revision() == lastRev && !(menu.showsTelemetry() && now - lastDrawUs >= 250000)) return;
+  lastRev = menu.revision();
+  lastDrawUs = now;
+  uint32_t presses[kButtons], bounces[kButtons];
+  for (uint8_t i = 0; i < kButtons; ++i) {
+    presses[i] = telemetry.presses(i);
+    bounces[i] = telemetry.bounces(i);
+  }
+  MenuInfo info;
+  info.version = FW_VERSION_STRING;
+  info.loopsPerSecond = telemetry.loopsPerSecond();
+  info.maxGapUs = telemetry.maxGapUs();
+  info.presses = presses;
+  info.bounces = bounces;
+  MenuView v;
+  menu.render(config, info, v);
+  oledShowMenu(v);
+}
+
+// Aplica o que o menu pediu ao fechar.
+void menuCommand(MenuCommand cmd) {
+  switch (cmd) {
+    case MenuCommand::None:
+      return;
+    case MenuCommand::ResetTelemetry:
+      telemetry.reset();
+      return;
+    case MenuCommand::Factory:
+      config = Config{};
+      saveConfig();
+      webErasePassword();
+      restartNow("padrão de fábrica (menu)");
+      return;
+    case MenuCommand::WebMode:
+      if (config != gBeforeMenu) saveConfig();
+      setWebNext();
+      restartNow("modo configuração (menu)");
+      return;
+    case MenuCommand::Closed:
+      oledHideMenu();
+      if (config == gBeforeMenu) return;
+      saveConfig();
+      configChanged();
+      logConfig("menu salvo");
+      // O modo USB novo só vale depois de enumerar de novo.
+      if (config.mode != gBeforeMenu.mode) restartNow("modo USB trocado no menu");
+      return;
+  }
+}
+
 // --------------------------------------------- modo configuração Wi-Fi ----
 // Sem USB de controle: lê os botões, aplica remapeamento, trava e SOCD só
 // para mostrar na página, e atende o que a página pedir.
@@ -258,7 +342,7 @@ void webModeLoop(uint32_t now, uint32_t raw, uint32_t physical, uint32_t oriente
   }
   if (webIdleExpired(now)) restartNow("modo configuração sem uso");
 
-  ledsUpdate(config, physical, false);
+  ledsUpdate(config, false);
   oledUpdate(config, physical);
 }
 
@@ -272,7 +356,7 @@ void setup() {
 
   loadConfig();
   const uint32_t held = readRaw();
-  gWebMode = isWebConfigCombo(held);
+  gWebMode = isWebConfigCombo(held) || takeWebNext();
   if (held == (btn::S1 | btn::S2 | btn::A1)) webErasePassword();  // fábrica: senha também
   if (applyBootCombo(applyRotation(held, config.rotation), config)) {
     saveConfig();
@@ -315,8 +399,19 @@ void loop() {
     return;
   }
 
+  // Telemetria (apertos, repiques, leituras por segundo) para a tela do menu:
+  // só contadores, poucas instruções por volta.
+  telemetry.update(raw, physical, now);
+
+  // Menu do OLED: aberto, nada segue para o jogo.
+  const bool menuWasOpen = menu.isOpen();
+  MenuCommand menuCmd;
+  const uint32_t afterMenu = menu.process(oriented, now, config, menuCmd);
+  if (!menuWasOpen && menu.isOpen()) gBeforeMenu = config;
+  menuCommand(menuCmd);
+
   Action action;
-  const uint32_t passed = hotkeys.process(oriented, action);
+  const uint32_t passed = hotkeys.process(afterMenu, action);
   if (action != Action::None && applyAction(action, config)) {
     hotkeys.markChanged();
     configChanged();
@@ -346,7 +441,11 @@ void loop() {
   const uint32_t logical = applyLock(applyRemap(passed, p), config);
   const bool sent = usbSend(socd.apply(logical), p.dpad);
 
-  ledsUpdate(config, physical, hotkeys.layerActive());
-  oledUpdate(config, physical);
+  ledsUpdate(config, hotkeys.layerActive() || menu.isOpen());
+  if (menu.isOpen()) {
+    menuDraw(now);
+  } else {
+    oledUpdate(config, physical);
+  }
   latencyLoop(now, sent);
 }
