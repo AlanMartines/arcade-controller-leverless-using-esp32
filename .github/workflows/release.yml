@@ -49,7 +49,7 @@ jobs:
           if-no-files-found: error
 
   case:
-    name: Case (STL)
+    name: Case (STL e variantes)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -63,12 +63,23 @@ jobs:
       - run: pip install -r case/requirements.txt
       - name: Gerar peças e verificar
         run: python case/gerar_case.py
-      - name: Separar STL
+      - name: Gerar variantes e verificar
+        # cada variante sai com código 1 se alguma verificação falhar
+        run: python case/gerar_case.py --variantes
+      - name: Separar STL e pacotes das variantes
         run: |
           mkdir -p dist
-          for f in tampo base teste_encaixe; do
-            cp "case/saida/$f.stl" "dist/leverless-case-$f-${GITHUB_REF_NAME}.stl"
+          v="${GITHUB_REF_NAME}"
+          for f in tampo base teste_encaixe pes_tpu; do
+            cp "case/saida/$f.stl" "dist/leverless-case-$f-$v.stl"
           done
+          # um zip por variante: STL, 3MF, gabaritos (peças de teste, DXF/SVG do acrílico), relatório e prévias
+          cd case/saida/variantes
+          for d in */; do
+            d="${d%/}"
+            zip -qr "../../../dist/leverless-case-variante-$d-$v.zip" "$d"
+          done
+          cd ../../../dist && sha256sum *.stl *.zip > SHA256SUMS-case.txt
       - uses: actions/upload-artifact@v7
         with:
           name: case
@@ -95,8 +106,14 @@ jobs:
             - `*-merged.bin`: binário único (bootloader + partições + app), gravar no endereço `0x0`.
               Também dá para gravar pelo navegador: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/
             - `*-app.bin`: só a aplicação, para gravar em `0x10000` sobre um bootloader já instalado.
-            - `leverless-case-*.stl`: peças do case (imprima primeiro a peça de teste).
+            - `leverless-case-*.stl`: peças do case padrão (leverless). Imprima primeiro a peça de teste (`teste_encaixe`).
+            - `leverless-case-variante-*.zip`: uma variante por arquivo (arcade stick, display OLED, acrílico,
+              duas metades, USB de painel, espaçamento 31, lados inclinados e combinações). Cada zip traz STL e 3MF
+              das peças que a variante troca, os gabaritos (alavanca, display, DXF/SVG do acrílico), o relatório e
+              as prévias. Detalhes em `docs/case-variantes.md`.
           files: |
             dist/*.bin
             dist/*.stl
+            dist/*.zip
             dist/SHA256SUMS-firmware.txt
+            dist/SHA256SUMS-case.txt

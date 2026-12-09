@@ -167,13 +167,14 @@
       34.0
     ],
     "topo_da_bola_acima_do_tampo_mm": 65.0,
+    "topo_da_bola_acima_do_acrilico_mm": null,
     "profundidade_case_mm": 224.0
   },
   "malhas": {
-    "tampo.stl": "estanque",
-    "tampo.3mf": "estanque",
     "base.stl": "estanque",
     "base.3mf": "estanque",
+    "tampo.stl": "estanque",
+    "tampo.3mf": "estanque",
     "gabarito_alavanca.stl": "estanque",
     "gabarito_alavanca.3mf": "estanque"
   }

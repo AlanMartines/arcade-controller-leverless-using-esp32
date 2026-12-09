@@ -173,11 +173,11 @@
     "espaco_abaixo_mm": 20.0
   },
   "malhas": {
+    "base.stl": "estanque",
+    "base.3mf": "estanque",
     "tampo.stl": "estanque",
     "tampo.3mf": "estanque",
     "gabarito_oled.stl": "estanque",
-    "gabarito_oled.3mf": "estanque",
-    "base.stl": "estanque",
-    "base.3mf": "estanque"
+    "gabarito_oled.3mf": "estanque"
   }
 }

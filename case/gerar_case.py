@@ -20,12 +20,12 @@ Variantes opcionais (saem em saida/variantes/<nome>/, ver docs/case-variantes.md
   --lados-inclinados  grupo da mão esquerda girado no sentido horário e o da
                    direita no anti-horário (ANGULO_LADOS, 12° por padrão)
   --alavanca       arcade stick: alavanca Sanwa JLF + 8 botões de 30 mm no
-                   layout Vewlix (sem os 4 botões de direção); só com --oled
+                   layout Vewlix (sem os 4 botões de direção); não combina
+                   com --espacamento-31, --lados-inclinados nem --duas-metades
   --oled           janela e fixação do display OLED 0,96" (SSD1306 128x64)
-                   por baixo do tampo; não combina com --acrilico nem
-                   --duas-metades
+                   por baixo do tampo
   --variantes      gera cada uma das variantes acima, uma por vez
-As flags podem ser combinadas (ex.: --duas-metades --acrilico).
+As flags podem ser combinadas (ex.: --duas-metades --acrilico --oled).
 
 Corrija sempre ESTE arquivo, nunca os arquivos exportados.
 Uso:  ../.venv-cad/bin/python gerar_case.py [flags]
@@ -86,6 +86,7 @@ BOTAO = {t: envelope(t) for t in MODELOS_BOTAO}
 # Faixa de chapa que a trava aceita: Seimitsu 1.2–3.0, Sanwa até 3.9 (OFICIAL).
 # Comunidade (FDM) usa 2.0–3.0. Valor comum às duas marcas: 2.5 mm.
 ESPESSURA_TRAVA = 2.5
+ESPESSURA_TRAVA_COM_ACRILICO = 3.0      # arcade stick com acrílico: aba sobre o acrílico, trava pega tampo + acrílico
 ESPESSURA_TRAVA_FAIXA = (2.0, 3.0)      # faixa comum Sanwa/Seimitsu (verificada)
 
 # Placa de expansão de bornes "MRD076A — ESP32-S3 Terminal Adapter" (comprada
@@ -301,6 +302,7 @@ OLED_FOLGA = 0.5
 OLED_POSICAO = {False: (-5.0, 44.0),    # leverless: canto de trás, à esquerda (livre entre parede, S1 e LEFT)
                 True: (75.0, -85.0)}    # arcade stick: na frente, entre as mãos
 OLED_ATIVO = False
+ACRILICO_ATIVO = False                  # --acrilico (a alavanca desce a placa)
 OLED_CENTRO = (0.0, 0.0)                # centro da placa do módulo (aplicar_oled)
 
 # Contorno externo (y para cima)
@@ -468,6 +470,12 @@ def aplicar_alavanca():
     RESSALTOS = posicoes_ressaltos()
 
 
+def aplicar_acrilico():
+    """Variante --acrilico: a placa da alavanca desce mais (tampo + acrílico)."""
+    global ACRILICO_ATIVO
+    ACRILICO_ATIVO = True
+
+
 def aplicar_oled():
     """Variante --oled: posição do módulo conforme a versão (chame depois de
     aplicar_alavanca, aplicar_espacamento e aplicar_inclinacao)."""
@@ -527,9 +535,11 @@ def gerar_teste_oled():
     return p.translate((-cx, -cy, -Z_TAMPO_BAIXO + OLED_VIDRO_ALT))
 
 
-def rebaixo_alavanca(acrilico=False) -> float:
+def rebaixo_alavanca(acrilico=None) -> float:
     """Quanto o tampo é rebaixado por baixo, na área da placa, para que o que
-    fica acima da placa não passe de JLF_PAINEL_MAX."""
+    fica acima da placa (tampo e acrílico) não passe de JLF_PAINEL_MAX."""
+    if acrilico is None:
+        acrilico = ACRILICO_ATIVO
     return max(0.0, TAMPO + (ACRILICO_ESP if acrilico else 0.0) - JLF_PAINEL_MAX)
 
 
@@ -538,7 +548,7 @@ def caixa_alavanca(dx, dy, z0, z1, folga=0.0):
     return caixa(lx - dx / 2 - folga, lx + dx / 2 + folga, ly - dy / 2 - folga, ly + dy / 2 + folga, z0, z1)
 
 
-def zona_alavanca(acrilico=False):
+def zona_alavanca(acrilico=None):
     """Espaço reservado para a alavanca sob o tampo: placa e corpo, com folga."""
     zp = Z_TAMPO_BAIXO - rebaixo_alavanca(acrilico)
     placa = caixa_alavanca(JLF_PLACA[0], JLF_PLACA[1], zp - JLF_PLACA[2], zp, JLF_FOLGA)
@@ -547,7 +557,7 @@ def zona_alavanca(acrilico=False):
     return placa.union(corpo)
 
 
-def gerar_alavanca_vis(acrilico=False):
+def gerar_alavanca_vis(acrilico=None):
     """Alavanca simplificada (placa, corpo, haste e bola), só para ver."""
     lx, ly = ALAVANCA
     zp = Z_TAMPO_BAIXO - rebaixo_alavanca(acrilico)
@@ -559,12 +569,12 @@ def gerar_alavanca_vis(acrilico=False):
     return a.union(bola)
 
 
-def furos_alavanca(peca, z_topo, acrilico=False):
+def furos_alavanca(peca, z_topo, acrilico=None):
     """Furo da haste e 4 furos M4 escareados (cabeça embutida na face de cima)."""
     lx, ly = ALAVANCA
     peca = peca.cut(cilindro(lx, ly, -1000, z_topo + 1, JLF_FURO_HASTE))
     d, h = JLF_ARRUELA_REBAIXO  # rebaixo da arruela de poeira, na face de baixo
-    z_baixo = z_topo - TAMPO - (ACRILICO_ESP if acrilico else 0.0) + rebaixo_alavanca(acrilico)
+    z_baixo = z_topo - TAMPO + rebaixo_alavanca(acrilico)   # z_topo: face de cima do tampo
     peca = peca.cut(cilindro(lx, ly, z_baixo - 1, z_baixo + h, d))
     for fx, fy in JLF_FUROS:
         x, y = lx + fx, ly + fy
@@ -583,6 +593,9 @@ def gerar_teste_alavanca():
     w, h = JLF_PLACA[0] + 16, JLF_PLACA[1] + 16
     lx, ly = ALAVANCA
     p = caixa(lx - w / 2, lx + w / 2, ly - h / 2, ly + h / 2, Z_TAMPO_BAIXO, Z_TOPO, 3)
+    reb = rebaixo_alavanca()
+    if reb > 0:
+        p = p.cut(caixa_alavanca(JLF_PLACA[0], JLF_PLACA[1], Z_TAMPO_BAIXO - 1, Z_TAMPO_BAIXO + reb, JLF_FOLGA))
     p = furos_alavanca(p, Z_TOPO)
     return p.translate((-lx, -ly, -Z_TAMPO_BAIXO))
 
@@ -743,15 +756,70 @@ def gerar_alivio():
 
 # ---- acrílico ------------------------------------------------------------------
 
-def contorno_acrilico():
+def aba_sobre_acrilico() -> bool:
+    """Arcade stick com acrílico: no Vewlix não sobra ponte entre furos do
+    tamanho da aba, então o acrílico tem o furo do botão, a aba apoia nele e a
+    trava pega tampo + acrílico (como nos sticks comerciais)."""
+    return ALAVANCA_ATIVA and ACRILICO_ATIVO
+
+
+def contorno_acrilico(padrao=False):
     """Contorno do acrílico: recuado o bastante para deixar as cabeças dos
-    parafusos do tampo de fora (abre o case sem tirar o acrílico)."""
+    parafusos do tampo de fora (abre o case sem tirar o acrílico). No arcade
+    stick o acrílico cobre os parafusos (cabeça embutida no rebaixo) e vai até
+    o chanfro: a fileira de cima fica perto da borda. padrao=True: contorno
+    normal (o anel dos ímãs usa sempre ele, longe das paredes)."""
     recuo = max(PAREDE + RESSALTO_DIAM / 2 - 1.0 + CABECA_PARAFUSO / 2 + FOLGA_ACRILICO, CHANFRO_TAMPO)
+    if aba_sobre_acrilico() and not padrao:
+        recuo = CHANFRO_TAMPO
     return X0 + recuo, X1 - recuo, Y0 + recuo, Y1 - recuo
 
 
+def chapa_tampo() -> float:
+    """Chapa impressa que sobra sobre o rebaixo das travas."""
+    return ESPESSURA_TRAVA_COM_ACRILICO - ACRILICO_ESP if aba_sobre_acrilico() else ESPESSURA_TRAVA
+
+
+def z_aba() -> float:
+    """Altura onde a aba dos botões apoia."""
+    return Z_TOPO + (ACRILICO_ESP if aba_sobre_acrilico() else 0.0)
+
+
 def furo_acrilico(t: int) -> float:
+    if aba_sobre_acrilico():
+        return BOTAO[t]["furo"] + FOLGA_FURO_BOTAO
     return BOTAO[t]["aba"] + FOLGA_ACRILICO
+
+
+def furos_acrilico() -> dict:
+    """nome -> (x, y, diâmetro) de cada furo do acrílico: os botões e, no
+    arcade stick, a haste (os parafusos da alavanca ficam embaixo dele)."""
+    f = {n: (bx, by, furo_acrilico(t)) for n, (bx, by, t) in BOTOES.items()}
+    if ALAVANCA_ATIVA:
+        f["alavanca"] = (*ALAVANCA, JLF_FURO_HASTE + FOLGA_ACRILICO)
+    return f
+
+
+def areas_sob_tampo() -> list:
+    """Retângulos (x0, x1, y0, y1) encostados por baixo do tampo: placa da
+    alavanca e módulo do display. Bossas e emendas ficam longe deles."""
+    r = []
+    if ALAVANCA_ATIVA:
+        lx, ly = ALAVANCA
+        w = max(JLF_CORPO[0], JLF_PLACA[0]) / 2 + JLF_FOLGA
+        h = max(JLF_CORPO[1], JLF_PLACA[1]) / 2 + JLF_FOLGA
+        r.append((lx - w, lx + w, ly - h, ly + h))
+    if OLED_ATIVO:
+        cx, cy = OLED_CENTRO
+        w, h = OLED_PCB[0] / 2 + OLED_FOLGA, OLED_PCB[1] / 2 + OLED_FOLGA
+        r.append((cx - w, cx + w, cy - h, cy + h))
+    return r
+
+
+def dist_retangulo(p, ret) -> float:
+    """Distância de um ponto a um retângulo (0 dentro dele)."""
+    x0, x1, y0, y1 = ret
+    return math.hypot(max(x0 - p[0], 0, p[0] - x1), max(y0 - p[1], 0, p[1] - y1))
 
 
 def alojamento_ima():
@@ -766,7 +834,7 @@ def posicoes_imas():
     """8 posições num anel dentro do acrílico: 4 cantos e 4 meios de lado,
     cada uma deslizada pelo anel até o ponto livre mais próximo (longe dos
     rebaixos dos botões, dos parafusos e dos outros ímãs)."""
-    ax0, ax1, ay0, ay1 = contorno_acrilico()
+    ax0, ax1, ay0, ay1 = contorno_acrilico(padrao=True)
     d_aloj, _, r_bossa = alojamento_ima()
     r_aloj = d_aloj / 2
     k = r_aloj + PAREDE
@@ -788,6 +856,8 @@ def posicoes_imas():
             lim = max(REBAIXO_DIAM[t] / 2 + r_aloj + PAREDE, envelope_raio(t) + r_bossa + NERVURA_FOLGA_BOTAO)
             if math.dist(p, (bx, by)) < lim:
                 return False
+        if any(dist_retangulo(p, ret) < r_bossa + PAREDE for ret in areas_sob_tampo()):
+            return False
         for rx, ry in RESSALTOS:
             lim = max(CABECA_PARAFUSO / 2 + r_aloj + PAREDE, RESSALTO_DIAM / 2 + FOLGA_ENCAIXE + r_bossa)
             if math.dist(p, (rx, ry)) < lim:
@@ -810,8 +880,8 @@ def gerar_acrilico():
     """Chapa de acrílico (só para conferência e visualização)."""
     ax0, ax1, ay0, ay1 = contorno_acrilico()
     placa = caixa(ax0, ax1, ay0, ay1, Z_TOPO, Z_TOPO + ACRILICO_ESP, RAIO_CANTO)
-    for bx, by, t in BOTOES.values():
-        placa = placa.cut(cilindro(bx, by, Z_TOPO - 1, Z_TOPO + ACRILICO_ESP + 1, furo_acrilico(t)))
+    for x, y, d in furos_acrilico().values():
+        placa = placa.cut(cilindro(x, y, Z_TOPO - 1, Z_TOPO + ACRILICO_ESP + 1, d))
     return placa
 
 
@@ -872,10 +942,8 @@ def gerar_nervuras(z0n):
 
 
 def gerar_tampo(acrilico=False):
-    if ALAVANCA_ATIVA and acrilico:
-        raise SystemExit("--alavanca ainda não combina com --acrilico")
-    if OLED_ATIVO and acrilico:
-        raise SystemExit("--oled ainda não combina com --acrilico")
+    if acrilico != ACRILICO_ATIVO:
+        raise SystemExit("gerar_tampo(acrilico=True) pede aplicar_acrilico() antes")
     tampo = caixa(X0, X1, Y0, Y1, Z_TAMPO_BAIXO, Z_TOPO, RAIO_CANTO).faces(">Z").chamfer(CHANFRO_TAMPO)
     # Aba que encaixa por dentro das paredes
     g = FOLGA_ENCAIXE
@@ -910,10 +978,10 @@ def gerar_tampo(acrilico=False):
     imas = posicoes_imas() if acrilico else []
     for x, y in imas:
         tampo = tampo.union(cilindro(x, y, Z_TOPO - prof_ima - PAREDE, Z_TAMPO_BAIXO + 0.5, 2 * r_bossa))
-    # Furos dos botões e rebaixo das travas (deixa ESPESSURA_TRAVA de chapa)
+    # Furos dos botões e rebaixo das travas (deixa chapa_tampo() de chapa)
     for bx, by, t in BOTOES.values():
         tampo = tampo.cut(cilindro(bx, by, z0n - 1, Z_TOPO + 1, BOTAO[t]["furo"] + FOLGA_FURO_BOTAO))
-        tampo = tampo.cut(cilindro(bx, by, z0n - 1, Z_TOPO - ESPESSURA_TRAVA, REBAIXO_DIAM[t]))
+        tampo = tampo.cut(cilindro(bx, by, z0n - 1, Z_TOPO - chapa_tampo(), REBAIXO_DIAM[t]))
     for x, y in RESSALTOS:
         tampo = tampo.cut(cilindro(x, y, z0n - 1, Z_TOPO + 1, PARAFUSO_FOLGA))
         tampo = tampo.cut(cilindro(x, y, Z_TOPO - REBAIXO_CABECA, Z_TOPO + 1, CABECA_PARAFUSO))
@@ -965,9 +1033,10 @@ def gerar_botoes(nomes=None):
         if nomes is not None and nome not in nomes:
             continue
         d = BOTAO[t]
-        b = cilindro(bx, by, Z_TOPO, Z_TOPO + d["acima"] - 2.6, d["aba"])
-        b = b.union(cilindro(bx, by, Z_TOPO, Z_TOPO + d["acima"], d["embolo"]))
-        b = b.union(cilindro(bx, by, Z_TOPO - d["profundidade"] + 6, Z_TOPO, d["corpo"]))
+        z = z_aba()
+        b = cilindro(bx, by, z, z + d["acima"] - 2.6, d["aba"])
+        b = b.union(cilindro(bx, by, z, z + d["acima"], d["embolo"]))
+        b = b.union(cilindro(bx, by, z - d["profundidade"] + 6, z, d["corpo"]))
         botoes = b if botoes is None else botoes.union(b)
     return botoes
 
@@ -1049,8 +1118,10 @@ def escolher_corte(intervalos, x_min, x_max, so_linha=False):
 
 
 def corte_tampo():
-    """A emenda do tampo não pode cruzar furo de botão nem de parafuso."""
-    iv = [(bx - (BOTAO[t]["furo"] + FOLGA_FURO_BOTAO) / 2, bx + (BOTAO[t]["furo"] + FOLGA_FURO_BOTAO) / 2)
+    """A emenda do tampo não pode cruzar furo de botão nem de parafuso, nem a
+    área da alavanca e do display."""
+    iv = [(x0, x1) for x0, x1, _, _ in areas_sob_tampo()]
+    iv += [(bx - (BOTAO[t]["furo"] + FOLGA_FURO_BOTAO) / 2, bx + (BOTAO[t]["furo"] + FOLGA_FURO_BOTAO) / 2)
           for bx, by, t in BOTOES.values()]
     iv += [(x - CABECA_PARAFUSO / 2, x + CABECA_PARAFUSO / 2) for x, _ in RESSALTOS]
     return escolher_corte(iv, X0 + 30, X1 - 30, so_linha=True)
@@ -1069,8 +1140,9 @@ def corte_base(usb_painel=False):
     return escolher_corte(iv, X0 + 30, X1 - 30)
 
 
-def ys_caudas(xc, obstaculos):
-    """Uma cauda por faixa de y, no ponto mais longe dos obstáculos (x, y, r)."""
+def ys_caudas(xc, obstaculos, retangulos=()):
+    """Uma cauda por faixa de y, no ponto mais longe dos obstáculos (x, y, r)
+    e dos retângulos (x0, x1, y0, y1)."""
     m = FOLGA_ENCAIXE + ABA_TAMPO_LARG + DOVETAIL_CABECA / 2 + PAREDE
     lo, hi = YI0 + m, YI1 - m
     a, b = faixa_emenda(xc)
@@ -1083,6 +1155,10 @@ def ys_caudas(xc, obstaculos):
             h = DOVETAIL_CABECA / 2 + FOLGA_DOVETAIL
             folga = min((math.dist((min(max(ox, a), b), min(max(oy, y - h), y + h)), (ox, oy)) - r
                          for ox, oy, r in obstaculos), default=99.0)
+            for rx0, rx1, ry0, ry1 in retangulos:   # distância entre a cauda e o retângulo
+                dx = max(rx0 - b, 0, a - rx1)
+                dy = max(ry0 - (y + h), 0, (y - h) - ry1)
+                folga = min(folga, math.hypot(dx, dy))
             nota = (min(folga, 5 * PAREDE), -abs(y - centro))   # longe dos obstáculos, perto do centro
             if melhor is None or nota > melhor[2]:
                 melhor = (folga, y, nota)
@@ -1110,7 +1186,7 @@ def dividir_case(base, tampo, usb_painel=False, acrilico=False):
     obs_t = [(bx, by, REBAIXO_DIAM[t] / 2) for bx, by, t in BOTOES.values()]
     obs_t += [(x, y, CABECA_PARAFUSO / 2) for x, y in RESSALTOS]
     obs_t += [(x, y, alojamento_ima()[2]) for x, y in (posicoes_imas() if acrilico else [])]
-    ys_t = ys_caudas(xt, obs_t)
+    ys_t = ys_caudas(xt, obs_t, areas_sob_tampo())
     ys_b = ys_caudas(xb, [])
     # Caudas do tampo: só na chapa (Z_TAMPO_BAIXO..Z_TOPO); da base: só no fundo.
     te, td = dividir(tampo, xt, ys_t, Z_TAMPO_BAIXO, Z_TOPO + 1)
@@ -1130,14 +1206,21 @@ def exportar_gabarito_acrilico(pasta: pathlib.Path) -> dict:
     ax0, ax1, ay0, ay1 = contorno_acrilico()
     r = RAIO_CANTO
     W, H = ax1 - ax0, ay1 - ay0
-    furos = [(bx - ax0, by - ay0, furo_acrilico(t) / 2) for bx, by, t in BOTOES.values()]
+    furos = [(x - ax0, y - ay0, d / 2) for x, y, d in furos_acrilico().values()]
     imas = [(x - ax0, y - ay0, IMA_DIAM / 2) for x, y in posicoes_imas()]
+    janela = None   # área visível do display: o acrílico fica inteiro; marca para recortar a arte
+    if OLED_ATIVO:
+        cx, cy = OLED_CENTRO[0] - ax0, OLED_CENTRO[1] + OLED_VA_DY - ay0
+        w, h = OLED_VA[0] / 2 + OLED_JANELA_FOLGA, OLED_VA[1] / 2 + OLED_JANELA_FOLGA
+        janela = (cx - w, cy - h, cx + w, cy + h)
 
     ezdxf.options.write_fixed_meta_data_for_testing = True
     doc = ezdxf.new("R2010", setup=False)
     doc.units = ezdxf.units.MM
     doc.layers.add("CORTE", color=1)
     doc.layers.add("MARCACAO_IMAS", color=5)
+    if janela:
+        doc.layers.add("MARCACAO_DISPLAY", color=3)
     msp = doc.modelspace()
     b = math.tan(math.radians(90) / 4)
     pts = [(r, 0, 0), (W - r, 0, b), (W, r, 0), (W, H - r, b), (W - r, H, 0), (r, H, b), (0, H - r, 0), (0, r, b)]
@@ -1146,23 +1229,36 @@ def exportar_gabarito_acrilico(pasta: pathlib.Path) -> dict:
         msp.add_circle((round(x, 3), round(y, 3)), round(rr, 3), dxfattribs={"layer": "CORTE"})
     for x, y, rr in imas:
         msp.add_circle((round(x, 3), round(y, 3)), round(rr, 3), dxfattribs={"layer": "MARCACAO_IMAS"})
+    if janela:
+        x0, y0, x1, y1 = (round(v, 3) for v in janela)
+        msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True,
+                           dxfattribs={"layer": "MARCACAO_DISPLAY"})
     doc.saveas(pasta / "gabarito_acrilico.dxf")
 
     m = 5.0
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W + 2 * m:.1f}mm" height="{H + 2 * m:.1f}mm" '
            f'viewBox="{-m:.1f} {-m:.1f} {W + 2 * m:.1f} {H + 2 * m:.1f}">',
            f'<!-- Acrilico {ACRILICO_ESP} mm, escala 1:1 em mm. Vermelho = corte; azul = posicao dos imas '
-           f'(nao cortar). Gerado por case/gerar_case.py -->',
+           f'(nao cortar)' + ('; verde = area visivel do display (recorte na arte, nao no acrilico)' if janela else '')
+           + '. Gerado por case/gerar_case.py -->',
            f'<rect x="0" y="0" width="{W:.3f}" height="{H:.3f}" rx="{r}" fill="none" stroke="#ff0000" stroke-width="0.1"/>']
     for x, y, rr in furos:   # SVG tem y para baixo
         out.append(f'<circle cx="{x:.3f}" cy="{H - y:.3f}" r="{rr:.3f}" fill="none" stroke="#ff0000" stroke-width="0.1"/>')
     for x, y, rr in imas:
         out.append(f'<circle cx="{x:.3f}" cy="{H - y:.3f}" r="{rr:.3f}" fill="none" stroke="#0000ff" '
                    f'stroke-width="0.1" stroke-dasharray="1 1"/>')
+    if janela:
+        x0, y0, x1, y1 = janela
+        out.append(f'<rect x="{x0:.3f}" y="{H - y1:.3f}" width="{x1 - x0:.3f}" height="{y1 - y0:.3f}" '
+                   f'fill="none" stroke="#00a000" stroke-width="0.1" stroke-dasharray="2 1"/>')
     out.append("</svg>")
     (pasta / "gabarito_acrilico.svg").write_text("\n".join(out) + "\n")
+    furos_mm = {f"{t} mm": round(furo_acrilico(t), 2) for t in sorted({t for _, _, t in BOTOES.values()})}
+    if ALAVANCA_ATIVA:
+        furos_mm["haste da alavanca"] = round(furos_acrilico()["alavanca"][2], 2)
     return {"contorno_mm": [round(W, 2), round(H, 2)], "raio_canto_mm": r,
-            "furos": {f"{t} mm": round(furo_acrilico(t), 2) for t in sorted(BOTAO)},
+            "furos": furos_mm,
+            **({"janela_display_mm": [round(v, 2) for v in janela]} if janela else {}),
             "imas_no_acrilico_mm": [[round(x, 2), round(y, 2)] for x, y, _ in imas]}
 
 
@@ -1190,14 +1286,14 @@ def envelope_sob_chapa():
     """O que cada botão ocupa abaixo da chapa da trava: diâmetro da aba
     (limite das travas abertas) ou do corpo, o maior, até abaixo das nervuras."""
     z0 = Z_TAMPO_BAIXO - NERVURA_ALT - 5
-    return uniao(cilindro(bx, by, z0, Z_TOPO - ESPESSURA_TRAVA, max(BOTAO[t]["aba"], BOTAO[t]["corpo"]))
+    return uniao(cilindro(bx, by, z0, Z_TOPO - chapa_tampo(), max(BOTAO[t]["aba"], BOTAO[t]["corpo"]))
                  for bx, by, t in BOTOES.values())
 
 
 def envelope_fios():
     """Coluna sob cada botão, da altura dos conectores (FOLGA_TERMINAIS abaixo
     da ponta dos terminais) até o tampo: tem que ficar livre na base."""
-    return uniao(cilindro(bx, by, max(0.0, Z_TOPO - BOTAO[t]["profundidade"] - FOLGA_TERMINAIS),
+    return uniao(cilindro(bx, by, max(0.0, z_aba() - BOTAO[t]["profundidade"] - FOLGA_TERMINAIS),
                           Z_TAMPO_BAIXO, BOTAO[t]["aba"])
                  for bx, by, t in BOTOES.values())
 
@@ -1232,10 +1328,14 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
             falhas.append(f"{nome} não cabe na mesa {MESA}: use --duas-metades")
 
     # Chapa da trava e reforço do tampo
-    relatorio["tampo"] = {"espessura_mm": TAMPO, "chapa_na_trava_mm": ESPESSURA_TRAVA,
-                          "profundidade_do_rebaixo_mm": round(TAMPO - ESPESSURA_TRAVA, 2)}
-    if not ESPESSURA_TRAVA_FAIXA[0] <= ESPESSURA_TRAVA <= ESPESSURA_TRAVA_FAIXA[1]:
-        falhas.append(f"chapa da trava {ESPESSURA_TRAVA} fora de {ESPESSURA_TRAVA_FAIXA}")
+    chapa = round(z_aba() - Z_TOPO + chapa_tampo(), 2)   # o que a trava abraça (tampo, e o acrílico se a aba apoia nele)
+    relatorio["tampo"] = {"espessura_mm": TAMPO, "chapa_na_trava_mm": chapa,
+                          "profundidade_do_rebaixo_mm": round(TAMPO - chapa_tampo(), 2)}
+    if aba_sobre_acrilico():
+        relatorio["tampo"]["aba_apoia_no_acrilico"] = True
+        relatorio["tampo"]["chapa_impressa_na_trava_mm"] = round(chapa_tampo(), 2)
+    if not ESPESSURA_TRAVA_FAIXA[0] <= chapa <= ESPESSURA_TRAVA_FAIXA[1]:
+        falhas.append(f"chapa da trava {chapa} fora de {ESPESSURA_TRAVA_FAIXA}")
     lin = linhas_nervura()
     nerv = {}
     for chave in ("horizontais", "verticais"):
@@ -1253,7 +1353,7 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
     # Interferências 3D (volume da interseção)
     zona_placa = caixa_local(0, ADAPT_W, -FOLGA_FIOS_BORNES, ADAPT_H + FOLGA_FIOS_BORNES,
                              Z_PCB, Z_TOPO_ELETRONICA + FOLGA_COMPONENTES)
-    corpos = uniao(cilindro(bx, by, Z_TOPO - BOTAO[t]["profundidade"], Z_TOPO + 1, BOTAO[t]["corpo"])
+    corpos = uniao(cilindro(bx, by, z_aba() - BOTAO[t]["profundidade"], Z_TOPO + 1, BOTAO[t]["corpo"])
                    for bx, by, t in BOTOES.values())
     checagens = {
         "botoes_x_zona_placa_e_fios": vol(botoes, zona_placa),
@@ -1298,7 +1398,7 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
     falhas += [f"interferência {k}: {v:.2f} mm³" for k, v in checagens.items() if v > 0.01]
 
     # Folga sob os terminais dos botões e acima da eletrônica
-    fundo_terminais = min(Z_TOPO - BOTAO[t]["profundidade"] for *_, t in BOTOES.values())
+    fundo_terminais = min(z_aba() - BOTAO[t]["profundidade"] for *_, t in BOTOES.values())
     relatorio["folga_terminais_ao_fundo_mm"] = round(fundo_terminais, 1)
     z_min_tampo = tampo.val().BoundingBox().zmin
     relatorio["folga_eletronica_ao_tampo_mm"] = round(z_min_tampo - Z_TOPO_ELETRONICA, 1)
@@ -1340,9 +1440,10 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
 
     if "acrilico" in extras:
         ax0, ax1, ay0, ay1 = contorno_acrilico()
-        ponte = min((math.dist(p[:2], q[:2]) - (furo_acrilico(p[2]) + furo_acrilico(q[2])) / 2, a, b)
-                    for (a, p), (b, q) in itertools.combinations(BOTOES.items(), 2))
-        borda = min(min(x - ax0, ax1 - x, y - ay0, ay1 - y) - furo_acrilico(t) / 2 for x, y, t in BOTOES.values())
+        fa = furos_acrilico()
+        ponte = min((math.dist(p[:2], q[:2]) - (p[2] + q[2]) / 2, a, b)
+                    for (a, p), (b, q) in itertools.combinations(fa.items(), 2))
+        borda = min(min(x - ax0, ax1 - x, y - ay0, ay1 - y) - d / 2 for x, y, d in fa.values())
         imas = posicoes_imas()
         d_ima, prof_ima, r_bossa = alojamento_ima()
         relatorio["acrilico"] = {
@@ -1769,9 +1870,12 @@ TPU, ACRILICO_COR = (0.08, 0.08, 0.09), (0.70, 0.82, 0.92)
 
 
 def botoes_coloridos():
-    return [(gerar_botoes(GRUPOS_BOTOES["direcionais"]), BRANCO),
-            (gerar_botoes(GRUPOS_BOTOES["ataque"]), VERM),
-            (gerar_botoes(GRUPOS_BOTOES["auxiliares"]), AMARELO)]
+    """Botões por grupo (e a alavanca, no arcade stick), para as prévias."""
+    cena = [(gerar_botoes(GRUPOS_BOTOES[g]), cor)
+            for g, cor in (("direcionais", BRANCO), ("ataque", VERM), ("auxiliares", AMARELO))]
+    if ALAVANCA_ATIVA:
+        cena.append((gerar_alavanca_vis(), VERM))
+    return [(p, cor) for p, cor in cena if p is not None]
 
 
 def concluir(relatorio, falhas, pasta):
@@ -1786,7 +1890,11 @@ def concluir(relatorio, falhas, pasta):
 FLAGS_VARIANTE = ("--acrilico", "--usb-painel", "--duas-metades", "--espacamento-31", "--lados-inclinados",
                   "--alavanca", "--oled")
 # Além de cada flag sozinha, o --variantes gera estas combinações.
-VARIANTES_COMBINADAS = (("--alavanca", "--oled"),)
+VARIANTES_COMBINADAS = (
+    ("--acrilico", "--oled"), ("--duas-metades", "--oled"),
+    ("--alavanca", "--oled"), ("--alavanca", "--acrilico", "--oled"),
+    ("--alavanca", "--usb-painel", "--oled"),
+)
 
 
 def gerar_variante(flags):
@@ -1794,15 +1902,18 @@ def gerar_variante(flags):
     STL e 3MF (sem STEP); o STEP sai de novo rodando o gerador."""
     nome = "_".join(f.lstrip("-").replace("-", "_") for f in FLAGS_VARIANTE if f in flags)
     pasta = SAIDA / "variantes" / nome
-    pasta.mkdir(parents=True, exist_ok=True)
     acr, usb = "--acrilico" in flags, "--usb-painel" in flags
     esp, met = "--espacamento-31" in flags, "--duas-metades" in flags
     inc = "--lados-inclinados" in flags
     alv, oled = "--alavanca" in flags, "--oled" in flags
-    if alv and set(flags) - {"--alavanca", "--oled"}:
-        raise SystemExit("--alavanca só combina com --oled")
-    if oled and (acr or met):
-        raise SystemExit("--oled não combina com --acrilico nem com --duas-metades")
+    if alv and (esp or inc):
+        raise SystemExit("--alavanca não combina com --espacamento-31 nem --lados-inclinados (o Vewlix é fixo)")
+    if alv and met:
+        raise SystemExit("--alavanca não combina com --duas-metades: o arcade stick já cabe na mesa de 256 mm "
+                         "e a alavanca e o Vewlix não deixam linha livre para a emenda")
+    pasta.mkdir(parents=True, exist_ok=True)
+    if acr:
+        aplicar_acrilico()
     if alv:
         aplicar_alavanca()
     if esp:
@@ -1826,10 +1937,12 @@ def gerar_variante(flags):
         relatorio["alavanca"] = {
             "centro_mm": list(ALAVANCA), "placa_mm": list(JLF_PLACA),
             "furos_entre_centros_mm": [2 * JLF_FUROS[-1][0], 2 * JLF_FUROS[-1][1]],
-            "furo_haste_mm": JLF_FURO_HASTE, "rebaixo_tampo_mm": rebaixo_alavanca(),
+            "furo_haste_mm": JLF_FURO_HASTE, "rebaixo_tampo_mm": round(rebaixo_alavanca(), 2),
             "rebaixo_arruela_mm": list(JLF_ARRUELA_REBAIXO),
             "corpo_reservado_mm": list(JLF_CORPO),
             "topo_da_bola_acima_do_tampo_mm": round(JLF_ALTURA_BOLA - (TAMPO - rebaixo_alavanca()), 1),
+            "topo_da_bola_acima_do_acrilico_mm": (round(JLF_ALTURA_BOLA - (TAMPO + ACRILICO_ESP - rebaixo_alavanca()), 1)
+                                                  if acr else None),
             "profundidade_case_mm": round(Y1 - Y0, 1),
         }
     if oled:
@@ -1847,16 +1960,15 @@ def gerar_variante(flags):
         for n, p in partes.items():
             malhas += exportar(n, p, exts=("stl", "3mf"), pasta=pasta)
     else:
-        if usb or esp or inc:
+        # com a alavanca ou o display, os ressaltos podem mudar de lugar: a base vai junto
+        if usb or esp or inc or alv or oled:
             malhas += exportar("base", base, exts=("stl", "3mf"), pasta=pasta)
         if acr or esp or inc or alv or oled:
             malhas += exportar("tampo", tampo, exts=("stl", "3mf"), pasta=pasta)
-        if oled:
-            malhas += exportar("gabarito_oled", gerar_teste_oled(), exts=("stl", "3mf"), pasta=pasta)
-        if (alv or oled) and not (usb or esp or inc):  # com o display, os ressaltos podem mudar de lugar
-            malhas += exportar("base", base, exts=("stl", "3mf"), pasta=pasta)
-        if alv:
-            malhas += exportar("gabarito_alavanca", gerar_teste_alavanca(), exts=("stl", "3mf"), pasta=pasta)
+    if oled:
+        malhas += exportar("gabarito_oled", gerar_teste_oled(), exts=("stl", "3mf"), pasta=pasta)
+    if alv:
+        malhas += exportar("gabarito_alavanca", gerar_teste_alavanca(), exts=("stl", "3mf"), pasta=pasta)
     if acr:
         relatorio["gabarito_acrilico"] = exportar_gabarito_acrilico(pasta)
     relatorio["malhas"], f = checar_malhas(malhas)
@@ -1872,17 +1984,13 @@ def gerar_variante(flags):
     elif acr:
         renderizar("previa", [(tampo, CINZA), (extras["acrilico"], ACRILICO_COR)] + botoes_coloridos(),
                    40, -60, pasta=pasta)
-        renderizar("previa_tampo_baixo", [(tampo, CLARO)], -60, -60, pasta=pasta)
+        baixo = [(tampo, CLARO)] + ([(gerar_oled_vis(), (0.12, 0.30, 0.70))] if oled else [])
+        renderizar("previa_tampo_baixo", baixo, -60, -60, pasta=pasta)
     elif usb:
         renderizar("previa", [(base, CINZA), (eletronica, VERDE)], 30, -150, pasta=pasta)
     elif alv or oled:
         renderizar("previa_tampo_cima", [(tampo, CLARO)], 90, -90, pasta=pasta)
-        cena = [(base, GRAFITE), (tampo, CINZA)]
-        if alv:
-            cena += [(gerar_alavanca_vis(), VERM), (gerar_botoes(GRUPOS_BOTOES["ataque"]), VERM),
-                     (gerar_botoes(GRUPOS_BOTOES["auxiliares"]), AMARELO)]
-        else:
-            cena += botoes_coloridos()
+        cena = [(base, GRAFITE), (tampo, CINZA)] + botoes_coloridos()
         if oled:
             cena.append((gerar_oled_vis(), (0.12, 0.30, 0.70)))
             renderizar("previa_tampo_baixo", [(tampo, CLARO), (gerar_oled_vis(), (0.12, 0.30, 0.70))],

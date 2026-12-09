@@ -4,6 +4,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+### Adicionado
+- **Mais combinações de variantes do case**: `--oled` passa a combinar com `--acrilico` e com `--duas-metades`, e `--alavanca` com `--acrilico` e `--usb-painel`. O `--variantes` gera também `acrilico_oled`, `duas_metades_oled`, `acrilico_alavanca_oled` e `usb_painel_alavanca_oled`.
+  - Com acrílico, o display fica sob o acrílico inteiro. O gabarito marca a área visível na camada `MARCACAO_DISPLAY`, para recortar a arte.
+  - No arcade stick com acrílico, o acrílico tem o furo do botão (30,3 / 24,3 mm), a aba apoia nele e a trava pega 1 mm de tampo + 2 mm de acrílico. O acrílico cobre os parafusos do tampo e tem o furo da haste. A placa da JLF entra 1 mm no tampo, para que tampo + acrílico acima dela não passem de 5 mm (haste comum).
+  - Os ímãs e a emenda das metades desviam da placa da alavanca e do módulo do display.
+- **Release mais completa**: além dos STL do case padrão (agora com os pés de TPU), um zip por variante com STL, 3MF, gabaritos (alavanca, display, DXF/SVG do acrílico), relatório e prévias. O workflow gera e verifica todas as variantes antes de publicar e grava `SHA256SUMS-case.txt`.
+
+### Alterado
+- Capturas do visualizador no README refeitas (detalhe, aberto e celular), com o seletor de versão e o display.
+- `--alavanca` não combina com `--duas-metades`: o arcade stick já cabe numa mesa de 256 mm, e a alavanca e o Vewlix não deixam linha livre para a emenda. Também não combina com `--espacamento-31` nem `--lados-inclinados` (o Vewlix é fixo). O gerador para com uma mensagem clara.
+
+### Corrigido
+- O rebaixo da arruela da alavanca ficava 2 mm abaixo do lugar quando o tampo tinha acrílico.
+- O `gabarito_alavanca` passa a ter o rebaixo da placa, quando há (arcade stick com acrílico).
+- Uma variante recusada não deixa mais uma pasta vazia em `case/saida/variantes/`.
+
 ## [2.1.0] - 2026-12-08
 
 ### Adicionado

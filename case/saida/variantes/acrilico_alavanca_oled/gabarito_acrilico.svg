@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="254.0mm" height="230.0mm" viewBox="-5.0 -5.0 254.0 230.0">
+<!-- Acrilico 2.0 mm, escala 1:1 em mm. Vermelho = corte; azul = posicao dos imas (nao cortar); verde = area visivel do display (recorte na arte, nao no acrilico). Gerado por case/gerar_case.py -->
+<rect x="0" y="0" width="244.000" height="220.000" rx="6.0" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="117.000" cy="68.000" r="15.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="150.000" cy="54.000" r="15.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="186.000" cy="54.000" r="15.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="222.000" cy="54.000" r="15.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="110.000" cy="106.000" r="15.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="143.000" cy="93.000" r="15.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="179.000" cy="93.000" r="15.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="215.000" cy="93.000" r="15.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="95.500" cy="17.000" r="12.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="127.500" cy="17.000" r="12.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="159.500" cy="17.000" r="12.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="191.500" cy="17.000" r="12.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="223.500" cy="17.000" r="12.150" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="51.000" cy="78.000" r="12.100" fill="none" stroke="#ff0000" stroke-width="0.1"/>
+<circle cx="13.400" cy="206.600" r="5.000" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-dasharray="1 1"/>
+<circle cx="127.000" cy="206.600" r="5.000" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-dasharray="1 1"/>
+<circle cx="230.600" cy="206.600" r="5.000" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-dasharray="1 1"/>
+<circle cx="230.600" cy="115.000" r="5.000" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-dasharray="1 1"/>
+<circle cx="230.600" cy="131.400" r="5.000" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-dasharray="1 1"/>
+<circle cx="73.000" cy="13.400" r="5.000" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-dasharray="1 1"/>
+<circle cx="13.400" cy="13.400" r="5.000" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-dasharray="1 1"/>
+<circle cx="13.400" cy="133.000" r="5.000" fill="none" stroke="#0000ff" stroke-width="0.1" stroke-dasharray="1 1"/>
+<rect x="98.330" y="154.400" width="24.340" height="13.804" fill="none" stroke="#00a000" stroke-width="0.1" stroke-dasharray="2 1"/>
+</svg>

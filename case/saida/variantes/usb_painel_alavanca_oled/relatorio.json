@@ -1,0 +1,226 @@
+{
+  "menor_folga_entre_abas_mm": 0.97,
+  "par_mais_proximo": [
+    "B1",
+    "B2"
+  ],
+  "base_mm": [
+    248.0,
+    224.0,
+    52.4
+  ],
+  "tampo_mm": [
+    248.0,
+    224.0,
+    10.0
+  ],
+  "tampo": {
+    "espessura_mm": 4.0,
+    "chapa_na_trava_mm": 2.5,
+    "profundidade_do_rebaixo_mm": 1.5
+  },
+  "nervuras": {
+    "horizontais": {
+      "passo_mm": 52.0,
+      "linhas_mm": [
+        -111.7,
+        -59.7,
+        -7.7,
+        44.3
+      ],
+      "comprimento_mm": 823.8,
+      "trechos": 4
+    },
+    "verticais": {
+      "passo_mm": 51.0,
+      "linhas_mm": [
+        -8.2,
+        42.8,
+        93.8,
+        144.8,
+        195.8
+      ],
+      "comprimento_mm": 787.4,
+      "trechos": 7
+    },
+    "largura_mm": 2.0,
+    "altura_mm": 6.0
+  },
+  "interferencias_mm3": {
+    "botoes_x_zona_placa_e_fios": 0.0,
+    "botoes_x_base": 0.0,
+    "botoes_x_tampo": 0.0,
+    "botoes_x_eletronica": 0.0,
+    "eletronica_x_base": 0.0,
+    "eletronica_x_tampo": 0.0,
+    "tampo_x_base": 0.0,
+    "base_x_zona_placa_e_fios": 0.0,
+    "corpo_e_terminais_x_tampo": 0.0,
+    "envelope_travas_e_corpo_x_tampo": 0.0,
+    "espaco_dos_fios_sob_botoes_x_base": 0.0,
+    "pes_x_base": 0.0,
+    "alavanca_x_base": 0.0,
+    "alavanca_x_tampo": 0.0,
+    "alavanca_x_zona_placa_e_fios": 0.0,
+    "alavanca_x_espaco_dos_botoes": 0.0,
+    "alavanca_x_eletronica": 0.0,
+    "oled_x_base": 0.0,
+    "oled_x_tampo": 0.0,
+    "oled_x_zona_placa_e_fios": 0.0,
+    "oled_x_espaco_dos_botoes": 0.0,
+    "oled_x_eletronica": 0.0,
+    "oled_x_botoes": 0.0,
+    "oled_x_alavanca": 0.0
+  },
+  "folga_terminais_ao_fundo_mm": 20.0,
+  "folga_eletronica_ao_tampo_mm": 21.8,
+  "portas_usb_ate_face_externa_mm": 15.8,
+  "lastro": {
+    "cavidade_mm": [
+      100.0,
+      190.0,
+      -115.0,
+      -45.0
+    ],
+    "chapa_maxima_mm": [
+      89.0,
+      69.0,
+      3.0
+    ],
+    "altura_moldura_mm": 3.5,
+    "fundo_sob_o_lastro_mm": 2.4
+  },
+  "pes": {
+    "posicoes_mm": [
+      [
+        -22.5,
+        -129.0
+      ],
+      [
+        195.5,
+        -129.0
+      ],
+      [
+        -22.5,
+        65.0
+      ],
+      [
+        195.5,
+        65.0
+      ]
+    ],
+    "sapata_mm": [
+      16.0,
+      3.0
+    ],
+    "pino_mm": [
+      11.7,
+      0.7
+    ],
+    "rebaixo_na_base_mm": [
+      12.0,
+      1.0
+    ]
+  },
+  "usb_painel": {
+    "y_mm": 15.0,
+    "z_centro_mm": 20.3,
+    "abertura_mm": [
+      10.8,
+      9.0
+    ],
+    "parafusos_m3_mm": 18.0,
+    "furo_parafuso_mm": 3.2,
+    "tunel_abracadeira_mm": [
+      4.4,
+      1.9
+    ],
+    "parede_interna_ate_porta_da_devkit_mm": 13.8
+  },
+  "ressaltos": [
+    [
+      -32.5,
+      75.0
+    ],
+    [
+      205.5,
+      75.0
+    ],
+    [
+      205.5,
+      -139.0
+    ],
+    [
+      86.5,
+      -139.0
+    ],
+    [
+      205.5,
+      -32.0
+    ]
+  ],
+  "altura_total_mm": 56.4,
+  "altura_total_com_pes_mm": 59.4,
+  "centro_usb_acima_do_fundo_mm": 20.3,
+  "variante": "usb_painel_alavanca_oled",
+  "alavanca": {
+    "centro_mm": [
+      15.5,
+      0.0
+    ],
+    "placa_mm": [
+      54.0,
+      95.0,
+      1.6
+    ],
+    "furos_entre_centros_mm": [
+      40.0,
+      82.5
+    ],
+    "furo_haste_mm": 24.0,
+    "rebaixo_tampo_mm": 0.0,
+    "rebaixo_arruela_mm": [
+      50.0,
+      2.0
+    ],
+    "corpo_reservado_mm": [
+      62.0,
+      65.0,
+      34.0
+    ],
+    "topo_da_bola_acima_do_tampo_mm": 65.0,
+    "topo_da_bola_acima_do_acrilico_mm": null,
+    "profundidade_case_mm": 224.0
+  },
+  "oled": {
+    "centro_da_placa_mm": [
+      75.0,
+      -85.0
+    ],
+    "placa_mm": [
+      27.5,
+      27.8,
+      1.6
+    ],
+    "janela_mm": [
+      24.34,
+      13.8
+    ],
+    "furos_entre_centros_mm": [
+      23.5,
+      23.8
+    ],
+    "altura_dos_pinos_mm": 2.0,
+    "espaco_abaixo_mm": 20.0
+  },
+  "malhas": {
+    "base.stl": "estanque",
+    "base.3mf": "estanque",
+    "tampo.stl": "estanque",
+    "tampo.3mf": "estanque",
+    "gabarito_oled.stl": "estanque",
+    "gabarito_oled.3mf": "estanque",
+    "gabarito_alavanca.stl": "estanque",
+    "gabarito_alavanca.3mf": "estanque"
+  }
+}

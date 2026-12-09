@@ -17,8 +17,8 @@ Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) implementadas no 
 ```bash
 cd case
 ../.venv-cad/bin/python gerar_case.py                  # case padrão
-../.venv-cad/bin/python gerar_case.py --variantes      # as 7 variantes, uma por vez, e --alavanca --oled
-../.venv-cad/bin/python gerar_case.py --duas-metades --acrilico   # dá para combinar
+../.venv-cad/bin/python gerar_case.py --variantes      # as 7 variantes, uma por vez, e as combinações abaixo
+../.venv-cad/bin/python gerar_case.py --duas-metades --acrilico --oled   # dá para combinar
 ```
 
 Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/variantes/<nome>/`. Cada uma tem o seu `relatorio.json` e uma prévia em PNG. O gerador para com erro se alguma verificação falhar.
@@ -85,7 +85,7 @@ Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/
   | Tampo acima da placa | até 5 mm com a haste comum | Fontes divergem; o tampo tem 4 mm |
 
 - **Imprima primeiro o `gabarito_alavanca`**: um pedaço do tampo, na espessura real, com o furo da haste, os 4 furos M4 e o rebaixo da arruela. Prenda a sua JLF nele e confira a furação, se a placa encosta e a altura da bola. Se algo não bater, corrija `JLF_FUROS`, `JLF_PLACA` ou `JLF_CORPO` no gerador e gere de novo.
-- Sai em STL e 3MF: `base`, `tampo` e `gabarito_alavanca`. Só combina com `--oled` (o gerador para com erro nas outras).
+- Sai em STL e 3MF: `base`, `tampo` e `gabarito_alavanca`. Combina com `--oled`, `--acrilico` e `--usb-painel`. **Não combina** com `--espacamento-31` nem `--lados-inclinados` (o Vewlix é fixo), nem com `--duas-metades`: o case de 248 × 224 mm já cabe numa mesa de 256 mm, e a alavanca e o Vewlix não deixam linha livre para a emenda. O gerador para com erro nessas.
 - Resultados completos em `case/saida/variantes/alavanca/relatorio.json`.
 - **Modelo 3D:** [`visualizador/?versao=alavanca`](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?versao=alavanca), gerado por `gerar_case.py --so-web --alavanca` (grava `docs/visualizador/arcade_stick.glb.gz`; os modelos do site são gerados com `--oled`).
 
@@ -108,9 +108,32 @@ Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/
   | Espaço abaixo da placa | 20 mm reservados | Barra de pinos e fios |
 
 - **Imprima primeiro o `gabarito_oled`**: um pedaço do tampo, na espessura real, com a janela e os 4 pinos. Confira a furação e se a área visível fica no meio da janela. Se não bater, corrija `OLED_FUROS`, `OLED_VIDRO_ALT` ou `OLED_POSICAO` no gerador.
-- Sai em STL e 3MF: `tampo` e `gabarito_oled` (com `--alavanca`, também a `base`). Combina com `--alavanca`, `--usb-painel`, `--espacamento-31` e `--lados-inclinados`; **não combina** com `--acrilico` nem com `--duas-metades` (o gerador para com erro).
+- Sai em STL e 3MF: `base`, `tampo` e `gabarito_oled` (os ressaltos podem mudar de lugar, por isso a base vai junto). Combina com todas as outras flags.
 - Verificações extras: o espaço do módulo não pode tocar a base, o tampo, a placa de expansão e os fios, o espaço sob os botões, os botões e a alavanca.
 - Resultados em `case/saida/variantes/oled/relatorio.json` e `case/saida/variantes/alavanca_oled/relatorio.json`. Os modelos do [visualizador 3D](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/) mostram o display.
+
+## Combinações
+
+O `--variantes` gera, além de cada flag sozinha, as combinações abaixo. As outras também funcionam pela linha de comando, menos as recusadas na seção `--alavanca`.
+
+| Pasta | Flags | O que muda |
+|---|---|---|
+| `alavanca_oled` | `--alavanca --oled` | Display na frente, entre as mãos |
+| `acrilico_oled` | `--acrilico --oled` | O acrílico cobre o display (veja abaixo) |
+| `duas_metades_oled` | `--duas-metades --oled` | A emenda do tampo passa à direita do display (x = 14,5 mm); mesa mínima de 203 mm |
+| `acrilico_alavanca_oled` | `--alavanca --acrilico --oled` | Arcade stick com acrílico (veja abaixo) |
+| `usb_painel_alavanca_oled` | `--alavanca --usb-painel --oled` | Conector de painel na parede esquerda do arcade stick |
+
+**Display sob o acrílico.** O acrílico fica inteiro sobre o display, que aparece através dele e fica protegido. Se houver arte impressa entre o tampo e o acrílico, recorte nela a área visível: ela está no gabarito, na camada `MARCACAO_DISPLAY` do DXF e no retângulo verde tracejado do SVG (não é para cortar o acrílico). Os ímãs desviam da placa do módulo.
+
+**Arcade stick com acrílico.** Furos do tamanho da aba não cabem no Vewlix: sobraria uma ponte de 0,77 mm entre B1 e B2. Por isso o acrílico segue o padrão dos sticks comerciais:
+
+- o acrílico tem o furo do botão (30,3 / 24,3 mm) e a aba apoia nele (menor ponte: 5,17 mm);
+- a trava pega 1 mm de tampo impresso + 2 mm de acrílico, 3,0 mm no total, dentro da faixa Sanwa/Seimitsu. O rebaixo das travas no tampo fica com 3 mm de fundo. Confira com o furo de 24,3 e chapa de 3,0 da peça de teste;
+- o acrílico vai até o chanfro (244 × 220 mm) e cobre as cabeças dos parafusos, que ficam embutidas no rebaixo de 2 mm. Para abrir o case, tire o acrílico, que só está preso pelos ímãs;
+- o furo da haste no acrílico tem 24,2 mm, e a arruela de poeira fica por cima dele;
+- a placa da JLF entra 1 mm no tampo, para que tampo + acrílico acima dela não passem de 5 mm (haste comum). A bola fica 64 mm acima do acrílico;
+- o gabarito do acrílico sai em [acrilico_alavanca_oled/](../case/saida/variantes/acrilico_alavanca_oled/).
 
 ## Verificações automáticas
 
@@ -120,8 +143,8 @@ Rodam a cada geração, no padrão e em cada variante. Todas passaram:
 - envelope dos botões (travas e corpo) livre de material do tampo; espaço dos fios sob cada botão livre de material da base;
 - chapa da trava dentro da faixa de 2,0–3,0 mm; passo das nervuras dentro de 50–60 mm;
 - todos os STL e 3MF exportados são malhas fechadas (estanques), com orientação consistente e volume positivo;
-- acrílico: 8 ímãs posicionados, menor ponte ≥ 0,8 mm e borda ≥ 2 mm;
-- duas metades: sem sobreposição, um sólido por peça, cabem na mesa.
+- acrílico: 8 ímãs posicionados (longe da alavanca e do display), menor ponte ≥ 0,8 mm e borda ≥ 2 mm, incluindo o furo da haste;
+- duas metades: sem sobreposição, um sólido por peça, cabem na mesa; a emenda do tampo não cruza o display.
 
 ## Recomendações de impressão
 

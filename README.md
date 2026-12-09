@@ -62,7 +62,7 @@ Arquivos do modelo:
 | [montagem_visualizacao.stl](case/saida/montagem_visualizacao.stl) | Montagem inteira em um STL só, para ver no GitHub |
 | [case/saida/](case/saida/) | Todos os formatos: STL, 3MF, STEP e GLB |
 
-O tampo tem uma grade de nervuras por baixo, e a base tem uma moldura para lastro (chapa de aço de até 89 × 69 × 3 mm) e encaixes para os pés de TPU. Com flags, o gerador cria as variantes: tampo de acrílico preso por ímãs, conector USB-C de painel com alívio de tensão, case em duas metades com encaixe tipo cauda de andorinha (para mesas a partir de 203 mm), espaçamento de 31 mm e grupos das mãos girados 12° em sentidos opostos. Detalhes e recomendações de impressão em [docs/case-variantes.md](docs/case-variantes.md). O modelo ainda não foi impresso nem montado.
+O tampo tem uma grade de nervuras por baixo, e a base tem uma moldura para lastro (chapa de aço de até 89 × 69 × 3 mm) e encaixes para os pés de TPU. Com flags, o gerador cria as variantes: tampo de acrílico preso por ímãs, conector USB-C de painel com alívio de tensão, case em duas metades com encaixe tipo cauda de andorinha (para mesas a partir de 203 mm), espaçamento de 31 mm e grupos das mãos girados 12° em sentidos opostos. As flags se combinam (por exemplo, arcade stick com acrílico e display). Detalhes e recomendações de impressão em [docs/case-variantes.md](docs/case-variantes.md). O modelo ainda não foi impresso nem montado.
 
 Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` reconstrói as peças, as prévias, o GLB e a cópia `.glb.gz` do visualizador. Com `--so-web`, regera só o GLB e a cópia comprimida. O visualizador ([docs/visualizador/](docs/visualizador/)) usa o Three.js copiado na própria pasta, um leitor de GLB próprio e uma câmera orbital própria, sem CDN.
 
@@ -284,7 +284,7 @@ cd firmware
 pio test -e native
 ```
 
-A cada push, o [CI](.github/workflows/ci.yml) roda esses testes, compila o firmware, confere ERC/DRC da PCB com o `kicad-cli` e gera o case. Uma tag `vX.Y.Z` (igual a [firmware/VERSION](firmware/VERSION)) publica uma release com o `.bin` unificado e os STL. As mudanças de cada versão ficam no [CHANGELOG](CHANGELOG.md), e o [CONTRIBUTING](CONTRIBUTING.md) explica como colaborar.
+A cada push, o [CI](.github/workflows/ci.yml) roda esses testes, compila o firmware, confere ERC/DRC da PCB com o `kicad-cli` e gera o case. Uma tag `vX.Y.Z` (igual a [firmware/VERSION](firmware/VERSION)) publica uma release com o `.bin` unificado, os STL do case padrão e um zip por variante do case (STL, 3MF, gabaritos e relatório). As mudanças de cada versão ficam no [CHANGELOG](CHANGELOG.md), e o [CONTRIBUTING](CONTRIBUTING.md) explica como colaborar.
 
 ### Medir a latência
 
