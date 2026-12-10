@@ -120,7 +120,7 @@
     1,
     4
    ],
-   "quatro_direcoes": true
+   "quatro_direcoes": false
   },
   {
    "id": 5,
@@ -141,7 +141,7 @@
     1,
     4
    ],
-   "quatro_direcoes": true
+   "quatro_direcoes": false
   }
  ],
  "config": [

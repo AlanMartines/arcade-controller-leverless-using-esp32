@@ -443,6 +443,9 @@ void test_ruleset_table() {
   TEST_ASSERT_TRUE(socdAllowedBy(TargetGame::FatalFury, SocdMode::Bypass));
   TEST_ASSERT_FALSE(socdAllowedBy(TargetGame::EvoOther, SocdMode::Bypass));
   TEST_ASSERT_TRUE(socdAllowedBy(TargetGame::SnkOther, SocdMode::UpPriority));
+  TEST_ASSERT_FALSE(fourWayAllowedBy(TargetGame::FatalFury));  // SNK, item 7
+  TEST_ASSERT_FALSE(fourWayAllowedBy(TargetGame::SnkOther));
+  TEST_ASSERT_TRUE(fourWayAllowedBy(TargetGame::Tekken8));
   TEST_ASSERT_FALSE(socdAllowedBy(TargetGame::TwoXKO, SocdMode::LastWin));
   for (uint8_t m = 0; m <= static_cast<uint8_t>(kLastSocdMode); ++m)
     TEST_ASSERT_TRUE(socdAllowedBy(TargetGame::Free, static_cast<SocdMode>(m)));

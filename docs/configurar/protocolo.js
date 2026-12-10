@@ -91,9 +91,9 @@ export const REGRAS = [
   { id: 1, nome: "SF6 (CPT 2026)", socd_permitidos: [1], quatro_direcoes: false, socd_recomendado: 1 },
   { id: 2, nome: "Tekken 8 (TWT/EWC 2026)", socd_permitidos: [0], quatro_direcoes: true, socd_recomendado: 0 },
   { id: 3, nome: "2XKO", socd_permitidos: [0, 1], quatro_direcoes: true, socd_recomendado: 1 },
-  { id: 4, nome: "Fatal Fury CotW (SWC 2026)", socd_permitidos: [1, 4], quatro_direcoes: true, socd_recomendado: 1 },
+  { id: 4, nome: "Fatal Fury CotW (SWC 2026)", socd_permitidos: [1, 4], quatro_direcoes: false, socd_recomendado: 1 },
   { id: 5, nome: "Outros jogos na EVO", socd_permitidos: [0, 1, 2, 3], quatro_direcoes: true, socd_recomendado: 1 },
-  { id: 6, nome: "Outros SNK (SWC 2026)", socd_permitidos: [0, 1, 4], quatro_direcoes: true, socd_recomendado: 1 },
+  { id: 6, nome: "Outros SNK (SWC 2026)", socd_permitidos: [0, 1, 4], quatro_direcoes: false, socd_recomendado: 1 },
 ];
 export const JOGO_MAX = REGRAS.length - 1;
 

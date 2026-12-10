@@ -31,9 +31,9 @@ REGRAS = [
     dict(id=1, nome="SF6 (CPT 2026)", socd_permitidos=[1], quatro_direcoes=False),
     dict(id=2, nome="Tekken 8 (TWT/EWC 2026)", socd_permitidos=[0], quatro_direcoes=True),
     dict(id=3, nome="2XKO", socd_permitidos=[0, 1], quatro_direcoes=True),
-    dict(id=4, nome="Fatal Fury CotW (SWC 2026)", socd_permitidos=[1, 4], quatro_direcoes=True),
+    dict(id=4, nome="Fatal Fury CotW (SWC 2026)", socd_permitidos=[1, 4], quatro_direcoes=False),
     dict(id=5, nome="Outros jogos na EVO", socd_permitidos=[0, 1, 2, 3], quatro_direcoes=True),
-    dict(id=6, nome="Outros SNK (SWC 2026)", socd_permitidos=[0, 1, 4], quatro_direcoes=True),
+    dict(id=6, nome="Outros SNK (SWC 2026)", socd_permitidos=[0, 1, 4], quatro_direcoes=False),
 ]
 
 

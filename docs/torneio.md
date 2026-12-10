@@ -53,7 +53,7 @@ Na versão arcade stick, o modo SOCD não muda nada: a alavanca não aperta dire
 | **SNK World Championship 2026** | outros SNK | ? | ✔ | ✔ | ✘ | ✘ | ✔ | Cima + Baixo pode dar só cima [F6] |
 | **Tekken World Tour 2026** | Tekken 8 | ? | — | — | — | — | — | Não fala de SOCD; proíbe controle programável e turbo [F7]. Na prática, siga o EWC (Cima prioritário) |
 
-O modo **4 direções** descarta as diagonais de propósito. O CPT proíbe isso: "Do not add functions other than the above to disable input information for attacking or moving actions. For example, do not add a button to force a neutral state." [F8]. O SNK tem uma regra parecida ("Any function other than the above that invalidates input information must not be added" [F6]). Deixe o 4 direções desligado em qualquer torneio.
+O modo **4 direções** descarta as diagonais de propósito. O CPT proíbe isso: "Do not add functions other than the above to disable input information for attacking or moving actions. For example, do not add a button to force a neutral state." [F8]. O SNK tem uma regra parecida ("Any function other than the above that invalidates input information must not be added" [F6]), lida aqui como proibição do 4 direções nos jogos SNK. Deixe o 4 direções desligado em qualquer torneio.
 
 ## Jogo-alvo do perfil
 
@@ -65,9 +65,9 @@ Cada um dos 4 perfis guarda um **jogo-alvo**. O validador compara o SOCD do perf
 | Street Fighter 6 (CPT 2026) | Neutro | **não** | CPT 2026 v2.00, Anexo C 4.2.3 |
 | Tekken 8 (TWT/EWC 2026) | Cima prioritário | sim | EWC 2026 v1.4.2 |
 | 2XKO | Neutro, Cima prioritário | sim | Riot, 15/05/2026 |
-| Fatal Fury: CotW (SNK SWC 2026) | Neutro, Bypass | sim | SNK SWC 2026 ver. 1 |
+| Fatal Fury: CotW (SNK SWC 2026) | Neutro, Bypass | **não** | SNK SWC 2026 ver. 1 |
 | Outros jogos na EVO | todos menos Bypass | sim | evo.gg/rules |
-| Outros jogos SNK | Neutro, Cima prioritário, Bypass | sim | SNK SWC 2026 ver. 1 |
+| Outros jogos SNK | Neutro, Cima prioritário, Bypass | **não** | SNK SWC 2026 ver. 1 |
 
 A mesma tabela está em [regras.json](regras.json), lida pelos presets do configurador, e em `firmware/lib/core/src/ruleset.h`. Um teste confere que as duas batem. Os **presets** do configurador só aplicam um modo permitido para o jogo escolhido. Mesmo onde a tabela diz "sim" para 4 direções, a recomendação é deixá-lo desligado (ver acima).
 
@@ -163,7 +163,7 @@ O firmware confere os perfis e mostra avisos no configurador (os 4 perfis, com a
 | `DIRECAO_DUPLICADA` | `DIR DUPLICADA` | Dois botões físicos mandam a mesma direção | Proibido no 2XKO e no SNK World Championship |
 | `ATAQUE_DUPLICADO` | `ATQ DUPLICADO` | Dois botões físicos mandam o mesmo botão de ataque (`B1`–`B4`, `L1`, `R1`, `L2`, `R2`, `L3`, `R3`) | Proibido no 2XKO e no SNK World Championship |
 | `DIRECAO_E_ALAVANCA` | `DIR+ALAVANCA` | Reservado para quando houver entrada direcional dupla (alavanca + botões) | Hoje não aparece |
-| `MODO_4_DIRECOES` | `4 DIRECOES` | O perfil está com o modo 4 direções ligado | Descarta diagonais; proibido no SF6/CPT |
+| `MODO_4_DIRECOES` | `4 DIRECOES` | O perfil está com o modo 4 direções ligado | Descarta diagonais; proibido no SF6/CPT e nos jogos SNK |
 | `SOCD_FORA_DA_REGRA` | `SOCD x REGRA` | O SOCD do perfil não está entre os permitidos do jogo-alvo | Ver a [tabela](#jogo-alvo-do-perfil) |
 | `TOGGLE_ATIVO` | `ALTERNAR` | Há botão em modo "alternar" no perfil | Pode contar como função programável; a trava desliga o efeito |
 

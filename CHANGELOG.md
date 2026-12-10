@@ -118,6 +118,7 @@ Nada desta versão foi testado em hardware: tudo compila e a lógica tem testes 
 - `docs/index.html` virou uma página inicial, com Open Graph e a imagem `docs/social.png`.
 
 ### Alterado
+- Regras de torneio: o modo 4 direções passa a contar como proibido nos jogos SNK (Fatal Fury e outros do SWC 2026), pelo item 7 do regulamento (`ruleset.h`, `docs/regras.json`, configurador e `docs/torneio.md`).
 - **Formato da configuração v4** e **protocolo WebHID 4** (a rodada 1 tinha chegado ao v3/protocolo 3, nunca lançados). A configuração das versões 1 a 3 é lida e convertida sozinha (o giro vira a orientação equivalente; nomes "Perfil 1" a "Perfil 4", perfis ativados, jogo-alvo Livre). O relatório de comando (ID 7) tem o número mágico `'L','V'` e a versão do protocolo; perfis passam a 38 bytes e a configuração inteira a 186. Páginas antigas são recusadas.
 - **LED**: o aviso de Bypass virou as 3 piscadas em magenta da sequência de estado (no lugar das piscadas do SOCD), sem aviso contínuo. Os combos de boot piscam a cor do modo novo enquanto esperam a soltura. Prioridade: modo seguro > "Segure Start" > Wi-Fi > atalho/menu > combo de boot > piscadas > sem USB > trava > cor do modo.
 - O combo de boot do Wi-Fi (`S2`) é ignorado com o ajuste *Wi-Fi desativado*.

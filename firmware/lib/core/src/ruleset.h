@@ -17,6 +17,8 @@
 //     https://2xko.riotgames.com/en-us/news/announcements/2xko-competitive-permitted-peripherals/
 //   Fatal Fury CotW / SNK SWC 2026: Neutro ou Bypass; Cima prioritário NÃO.
 //   Outros jogos SNK / SWC 2026: Neutro, Bypass ou Cima prioritário.
+//   SNK (os dois): 4 direções NÃO, pelo item 7 ("Any function other than the
+//   above that invalidates input information must not be added").
 //     https://www.snk-corp.co.jp/swc2026/rulebook_ver1_eng.pdf
 //   Outros jogos na EVO: tudo menos Bypass. https://evo.gg/rules/
 #pragma once
@@ -60,11 +62,11 @@ constexpr GameRule kRules[kTargetGames] = {
     {TargetGame::TwoXKO, "2XKO", socdBit(SocdMode::Neutral) | socdBit(SocdMode::UpPriority), true,
      "2026-12"},
     {TargetGame::FatalFury, "Fatal Fury CotW (SWC 2026)",
-     socdBit(SocdMode::Neutral) | socdBit(SocdMode::Bypass), true, "2026-12"},
+     socdBit(SocdMode::Neutral) | socdBit(SocdMode::Bypass), false, "2026-12"},
     {TargetGame::EvoOther, "Outros jogos na EVO", kAllSocd & ~socdBit(SocdMode::Bypass), true,
      "2026-12"},
     {TargetGame::SnkOther, "Outros SNK (SWC 2026)",
-     socdBit(SocdMode::Neutral) | socdBit(SocdMode::Bypass) | socdBit(SocdMode::UpPriority), true,
+     socdBit(SocdMode::Neutral) | socdBit(SocdMode::Bypass) | socdBit(SocdMode::UpPriority), false,
      "2026-12"},
 };
 
