@@ -29,6 +29,17 @@ constexpr uint16_t kPidXInputComposite = 0x0001;
 // uma tarefa no núcleo 0 (experimento do R2-P2.1; docs/latencia.md).
 void usbBegin(const Config& c);
 bool usbStarted();
+// Modo enumerado de fato (fixado em usbBegin). As decisões "só HID" usam
+// este, não config.mode, que pode ter mudado sem reiniciar (A-P3.19).
+InputMode usbActiveMode();
+// Subtipo e XInput completo enumerados (os de cfg em usbBegin), para saber
+// se uma config nova pede enumerar de novo (achado 1 da revisão).
+XInputSubtype usbActiveSubtype();
+bool usbActiveXInputFull();
+// O canal de configuração (relatórios de feature 2-11) existe: modo HID ou
+// XInput composto (A-P3.6). Estatísticas, histórico e diagnóstico só são
+// publicados com ele.
+bool usbConfigChannel();
 
 // Envia o estado dos botões (já limpos pelo SOCD). Só manda quando muda (ou
 // sempre, com a medição contínua ou o teste de polling ligados no modo HID);
@@ -54,6 +65,9 @@ void usbSetHistory(const feature::History& h);
 void usbSetDiag(const feature::Diag& d);
 void usbSetCoreDump(const feature::CoreDump& c);
 void usbSetStatus(feature::Status s);
+// Há um SET do comando (ID 7) ainda não tirado: barato, sem spinlock
+// (A-P3.21). Só então chame usbTakeCommand.
+bool usbCommandPending();
 // Comando pendente (uma vez). Ver feature::Endpoint::take.
 feature::Command usbTakeCommand(Config& out);
 

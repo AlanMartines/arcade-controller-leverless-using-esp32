@@ -2,20 +2,30 @@
 // (firmware/src/web_mode.cpp). API na mesma origem:
 //   GET  /api/info, /api/estado (JSON), /api/config (binário, formato 4),
 //        /api/backup.json (anexo)
-//   POST /api/config, /api/senha, /api/zerar, /api/sair, /api/fabrica,
+//   POST /api/config (204 gravada; 403 travado; 409 somente leitura; 500
+//        a gravação falhou; 503 o laço não confirmou: a resposta só sai
+//        depois da gravação), /api/senha (204; a rede troca de senha ~0,5 s
+//        depois e o aparelho cai), /api/zerar, /api/sair, /api/fabrica,
 //        /api/autoteste (202; 403 com a trava), /api/travamento/apagar (202; 403 com a trava)
 // Os POST levam o cabeçalho X-Leverless: 1 (o firmware recusa sem ele).
 // Com a senha padrão da rede, /api/config e o backup respondem 403 e todo
 // POST menos /api/senha também: a página pede a troca da senha primeiro.
+// Todo pedido tem prazo (AbortSignal); a leitura inicial tenta de novo com
+// espera crescente, e a telemetria pausa com a aba escondida (A-P3.41).
 // Formato da configuração: protocolo.js; textos comuns: textos.js; desenho
-// do controle: controle.js (os três comuns ao configurador WebHID).
+// do controle: controle.js; formulário: formulario.js (os quatro comuns ao
+// configurador WebHID).
 // Idioma: pt-BR ou inglês (?lang= ou o do navegador). Sem innerHTML.
 
 import * as P from "/protocolo.js";
 import { COMUNS, escolherIdioma, criarT, traduzirPagina } from "/textos.js";
 import { montarControle } from "/controle.js";
+import { criarFormulario, textoAutoteste, textoGravacao, textoCarga } from "/formulario.js";
 
 const INTERVALO_MS = 60; // telemetria ~16 vezes por segundo
+const PRAZO_MS = 2500; // GET e POST comuns
+const PRAZO_GRAVAR_MS = 8000; // POST /api/config: o firmware espera a gravação (até ~3 s)
+const TENTATIVAS = 5; // leitura inicial: 0,5 s, 1 s, 2 s, 4 s
 const LANG = escolherIdioma();
 const EN = LANG === "en";
 
@@ -25,18 +35,21 @@ const TX = {
   semResposta: ["Sem resposta do controle. Ele ainda está ligado e você está na rede dele?",
     "No answer from the controller. Is it still on, and are you on its network?"],
   naoFalou: ["Não consegui falar com o controle: {0}", "Could not reach the controller: {0}"],
-  envia: ["{0} envia", "{0} sends"],
-  alterna: ["{0} alterna", "{0} toggles"],
   salvo: ["Salvo e conferido. Modo USB novo vale ao sair deste modo.", "Saved and verified. A new USB mode applies when you leave this mode."],
+  salvando: ["Salvando… (o controle grava quando nenhum botão está apertado)", "Saving… (the controller saves when no button is held)"],
   diferente: ["O controle guardou algo diferente do enviado.", "The controller stored something different from what was sent."],
   naoSalvou: ["Não salvou: {0}", "Not saved: {0}"],
-  travado: ["recusado: a trava (modo torneio) está ligada. Ela só desliga no controle: segure S1 + S2 + A1 por 2 s.",
-    "refused: the lock (tournament mode) is on. It only turns off on the controller: hold S1 + S2 + A1 for 2 s."],
+  somenteLeituraPost: ["recusado: a configuração gravada é de um firmware mais novo (somente leitura); nada mudou.",
+    "refused: the stored settings come from a newer firmware (read-only); nothing changed."],
+  gravacaoFalhou: ["o controle não conseguiu gravar a flash; ele segue com a configuração anterior.",
+    "the controller could not write the flash; it keeps the previous settings."],
+  semConfirmacao: ["o controle não confirmou a gravação a tempo; recarregue a página e confira antes de salvar de novo.",
+    "the controller did not confirm the save in time; reload the page and check before saving again."],
+  prazo: ["o controle não respondeu a tempo", "the controller did not answer in time"],
   senhaPrimeiro: ["troque a senha padrão da rede primeiro (acima).", "change the default network password first (above)."],
-  foraFaixa: ["Corrija os campos marcados (debounce 0 a 10000, tela 0 a 120, nomes sem acento: perfil 1 a 11 letras, USB até 19).",
-    "Fix the marked fields (debounce 0 to 10000, screen 0 to 120, names without accents: profile 1 to 11 letters, USB up to 19)."],
   senhaRuim: ["Use de 8 a 63 caracteres, sem acento.", "Use 8 to 63 characters, no accents."],
-  senhaOk: ["Senha trocada. Vale da próxima vez que entrar neste modo.", "Password changed. It applies the next time you enter this mode."],
+  senhaOk: ["Senha trocada. A rede passa a usar a senha nova agora: o aparelho vai cair; entre de novo na rede com a senha nova e recarregue a página.",
+    "Password changed. The network switches to the new password now: your device will drop; join the network again with the new password and reload the page."],
   erro: ["Erro: {0}", "Error: {0}"],
   saindo: ["O controle está reiniciando no modo normal. Pode fechar esta página.", "The controller is restarting in normal mode. You can close this page."],
   fabricaPergunta: ["Voltar tudo ao padrão de fábrica? Perfis, remapeamentos e a senha da rede serão apagados.",
@@ -46,11 +59,10 @@ const TX = {
   carregado: ["Backup carregado. Confira e clique em Salvar no controle.", "Backup loaded. Check it and click Save to controller."],
   backupRuim: ["Backup inválido: {0}", "Invalid backup: {0}"],
   descartado: ["Alterações descartadas.", "Changes discarded."],
-  avisoPerfil: ["Perfil {0}: {1} — {2}", "Profile {0}: {1} — {2}"],
+  avisoAtivo: ["Perfil {0}: {1}", "Profile {0}: {1}"],
   perfilAtivo: ["perfil ativo: {0}{1}", "active profile: {0}{1}"],
   semRadioAviso: ["Com \"sem rádio\" salvo, este modo Wi-Fi não sobe mais: para desfazer, use o menu da tela ou o configurador pelo cabo.",
     "With \"no radio\" saved, this Wi-Fi mode won't start anymore: to undo it, use the screen menu or the configurator over the cable."],
-  ativoDesativado: ["O perfil ativo não pode ficar desativado.", "The active profile can't be disabled."],
   presetAplicado: ["Preset aplicado. Confira e salve.", "Preset applied. Check it and save."],
   testePolling: ["Teste de polling ligado (eixo Rz).", "Polling test on (Rz axis)."],
   autotesteAceito: ["Autoteste pedido; o resultado aparece aqui em instantes.", "Self-test requested; the result shows up here in a moment."],
@@ -64,14 +76,14 @@ const HTML_EN = {
   portal: "This network login window can't download or open files. For backups, open **http://192.168.4.1** in the browser (Chrome, Safari…).",
   rede: "Network", conectando: "Connecting…", senhaT: "Network password", novaSenha: "New password",
   senhaPadrao: "The network still uses the default password `leverless`. Change it to unlock the settings.",
-  senhaNota: "8 to 63 characters, no accents. It applies the next time you enter this mode. A factory reset erases it.",
+  senhaNota: "8 to 63 characters, no accents. The network switches to it right away (your device drops and must rejoin with the new password). A factory reset erases it.",
   trocarSenha: "Change password", vivo: "Live buttons", botoes: "Buttons", apertado: "pressed",
   saida: "what goes to the game (after remap, lock and SOCD)",
   vivoNota: "Nothing reaches the game in this mode. This page only configures: firmware updates go over USB.",
   tele: "Telemetry", ligado: "Up for", temp: "Chip temperature", voltas: "Reads per second",
   laco: "Loop interval p50 / p99 / max (µs)", heap: "Lowest free heap", pilhas: "Lowest free stack (loop / screen / Wi-Fi)",
   rejeitados: "Short pulses rejected", reset: "Last restart", gravacao: "Longest flash write stall (µs)",
-  gpio: "GPIOs reconfigured",
+  gpio: "GPIOs reconfigured", ultimaGravacao: "Last settings save", carga: "Settings at boot",
   teleNota: "USB latency and polling are only measured in USB HID mode, with the desktop configurator.",
   contadores: "Presses and bounces per button", repiqueNota: "Many bounces on one button mean a worn microswitch or a loose terminal.",
   botao: "Button", apertos: "Presses", repiques: "Bounces", zerar: "Reset counters",
@@ -104,13 +116,10 @@ const HTML_EN = {
 const t = criarT(LANG, TX, COMUNS);
 
 const NOMES = ["↑", "↓", "←", "→", "B1", "B2", "B3", "B4", "L1", "R1", "L2", "R2", "S1 (Select)", "S2 (Start)", "L3", "R3", "A1 (Home)"];
-const NUMEROS = ["modo", "ativo", "orientacao", "debounce_us", "layout_hid", "xinput_subtipo", "oled_contraste",
-  "oled_apagar_min", "oled_layout"];
-const MARCAS = ["trava", "debounce_confirma", "sem_radio", "xinput_completo"];
-const ORDEM_SOCD = [1, 0, 2, 3, 4];
 
 const $ = (id) => document.getElementById(id);
 const fmt = (v) => v.toLocaleString(EN ? "en" : "pt-BR");
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 let cfg = null;  // em edição
 let base = null; // o que está no controle
 let estado = null;
@@ -118,6 +127,7 @@ let falhas = 0;
 let desenhar = null;
 let linhas = [];
 let info = null;
+let travadoAntes = null; // para refazer o formulário quando a trava muda (A-P2.18)
 
 function mensagem(id, texto, erro = false) {
   $(id).textContent = texto;
@@ -128,25 +138,37 @@ function lista(id, itens) {
   $(id).replaceChildren(...itens.map((x) => Object.assign(document.createElement("li"), { textContent: x })));
 }
 
-async function post(caminho, corpo, tipo = "application/octet-stream") {
-  const r = await fetch(caminho, { method: "POST", headers: { "X-Leverless": "1", "Content-Type": tipo }, body: corpo });
+// fetch com prazo: sem resposta, vira erro claro em vez de ficar pendurado.
+async function pedir(caminho, opcoes = {}, prazoMs = PRAZO_MS) {
+  try {
+    return await fetch(caminho, { cache: "no-store", ...opcoes, signal: AbortSignal.timeout(prazoMs) });
+  } catch (e) {
+    throw new Error(e && (e.name === "TimeoutError" || e.name === "AbortError") ? t("prazo") : (e && e.message) || String(e));
+  }
+}
+
+async function post(caminho, corpo, tipo = "application/octet-stream", prazoMs = PRAZO_MS) {
+  const r = await pedir(caminho, { method: "POST", headers: { "X-Leverless": "1", "Content-Type": tipo }, body: corpo }, prazoMs);
   if (!r.ok) throw new Error(explicar(r.status, await r.text()));
   return r;
 }
 
 // Mensagens do firmware (sempre em pt, sem acento) viram texto claro.
 function explicar(status, texto) {
-  if (/travado/.test(texto)) return t("travado");
+  if (/travado/.test(texto)) return t("recusaTrava");
   if (/senha padrao/.test(texto)) return t("senhaPrimeiro");
+  if (status === 409) return t("somenteLeituraPost");
+  if (status === 500 && /gravacao/.test(texto)) return t("gravacaoFalhou");
+  if (status === 503) return t("semConfirmacao");
   return texto.trim() || `HTTP ${status}`;
 }
 
 async function lerConfig() {
-  const r = await fetch("/api/config", { cache: "no-store" });
+  const r = await pedir("/api/config");
   if (r.status === 403) {
     const texto = await r.text();
     if (/senha padrao/.test(texto)) return null;
-    throw new Error(texto);
+    throw new Error(explicar(403, texto));
   }
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return P.decodificarConfig(await r.arrayBuffer());
@@ -170,15 +192,7 @@ function tempo(s) {
   return h ? t("ha", h, m) : m ? t("minS", m, s % 60) : t("s", s);
 }
 
-function textoAutoteste(a) {
-  if (!a) return "";
-  const nt = a.nao_testados ? t("naoTestados", P.nomesBotoes(a.nao_testados).join(", ")) : "";
-  if (a.estado === P.AUTOTESTE.curto) {
-    const par = a.primeiro_par ? a.primeiro_par.map((i) => P.BOTOES[i]).join(" + ") : P.nomesBotoes(a.curtos).join(", ");
-    return t("auto3", par) + nt;
-  }
-  return t(`auto${a.estado}`) + (a.estado === P.AUTOTESTE.ok ? nt : "");
-}
+const travado = () => Boolean(base && base.trava) || Boolean(estado && (estado.trava || estado.trava_chave));
 
 function mostrarEstado(e) {
   estado = e;
@@ -196,6 +210,9 @@ function mostrarEstado(e) {
   $("gpio").textContent = fmt(e.gpio_divergencias || 0);
   $("build").textContent = e.build || "–";
   $("elf").textContent = e.elf_sha256 || "–";
+  $("ultima-gravacao").textContent = e.gravacao ? textoGravacao(t, e.gravacao.resultado, e.gravacao.contador) : "–";
+  $("carga").textContent = e.carga_boot
+    ? textoCarga(t, e.carga_boot.estado, e.carga_boot.perfis_refeitos, e.carga_boot.global_refeito) : "–";
   const nome = e.perfil_nome ? ` "${e.perfil_nome}"` : "";
   $("perfil-atual").textContent = t("perfilAtivo", e.ativo + 1, nome) +
     (e.jogo_alvo ? ` · ${t(`jogo${e.jogo_alvo}`)}` : "");
@@ -206,7 +223,7 @@ function mostrarEstado(e) {
     tr.cells[3].textContent = fmt(rp);
     tr.classList.toggle("ruim", rp >= 5 && rp > ap * 0.2); // mais de 1 repique a cada 5 apertos
   });
-  const auto = textoAutoteste(e.autoteste);
+  const auto = textoAutoteste(e.autoteste, t);
   if (e.autoteste && e.autoteste.estado && $("msg-autoteste").textContent !== auto) $("msg-autoteste").textContent = auto;
   const al = [];
   if (e.modo_seguro) al.push(t("seguro"));
@@ -218,16 +235,23 @@ function mostrarEstado(e) {
   if (e.entrada_presa && e.entrada_presa.mascara) {
     al.push(t("presa", P.nomesBotoes(e.entrada_presa.mascara).join(", "), t(`presa${e.entrada_presa.motivo}`)));
   }
+  const g = e.gravacao && e.gravacao.resultado;
+  if ([P.GRAVACAO.erroNvs, P.GRAVACAO.modoSeguro, P.GRAVACAO.somenteLeitura].includes(g)) {
+    al.push(t("gravacaoFalhouAlerta", t(`gravacao${g}`)));
+  }
+  if (e.sem_copia_ab) al.push(t("semCopiaAB"));
   if (e.travamento) al.push(t("travamento"));
-  for (const a of e.avisos || []) al.push(t("avisoPerfil", e.ativo + 1, a, COMUNS[a] ? t(a) : ""));
+  for (const a of e.avisos || []) al.push(t("avisoAtivo", e.ativo + 1, COMUNS[a] ? t(a) : a));
   const chave = al.join("|");
   if ($("alertas").dataset.k !== chave) {
     $("alertas").dataset.k = chave;
     lista("alertas", al);
   }
   mostrarTravamento(e.travamento);
-  $("nota-chave").hidden = !e.trava_chave;
-  $("autoteste").disabled = Boolean(e.trava);
+  $("autoteste").disabled = travado();
+  // A trava (menu, atalho ou chave LOCK) mudou com a página aberta: o
+  // formulário libera ou bloqueia o modo e a trava na hora (A-P2.18).
+  if (cfg && travado() !== travadoAntes) marcarEstado();
 }
 
 function mostrarTravamento(tr) {
@@ -235,11 +259,19 @@ function mostrarTravamento(tr) {
   if (!tr) return;
   const texto = P.textoTravamento(tr, { versao: info && info.versao, build: estado.build, elf: estado.elf_sha256 });
   if ($("travamento-texto").value !== texto) $("travamento-texto").value = texto;
+  const outro = P.mesmoElf(tr.elf, estado.elf_sha256) === false;
+  $("travamento-elf").hidden = !outro;
+  $("travamento-elf").textContent = outro ? t("elfOutro", tr.elf) : "";
 }
 
+// Telemetria: pausa com a aba escondida (o rádio fica livre e o prazo de
+// inatividade do firmware corre) e volta ao reaparecer.
+let temporizador = 0;
 async function acompanhar() {
+  temporizador = 0;
+  if (document.hidden) return;
   try {
-    const r = await fetch("/api/estado", { cache: "no-store" });
+    const r = await pedir("/api/estado");
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     mostrarEstado(await r.json());
     if (falhas) mensagem("conexao", t("conectado"));
@@ -248,113 +280,36 @@ async function acompanhar() {
     falhas++;
     if (falhas === 3) mensagem("conexao", t("semResposta"), true);
   }
-  setTimeout(acompanhar, falhas ? 1000 : INTERVALO_MS);
+  if (!document.hidden) temporizador = setTimeout(acompanhar, falhas ? 1000 : INTERVALO_MS);
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !temporizador) acompanhar();
+});
 
 // ------------------------------------------------------- configuração --
 
 const hexDe = (c) => P.paraHex(P.codificarConfig(c));
-const naoSalvo = () => cfg && base && hexDe(cfg) !== hexDe(base);
-const editado = () => Number($("editar").value) || 0;
-const perfilEditado = () => cfg.perfis[editado()];
+const naoSalvo = () => Boolean(cfg && base && hexDe(cfg) !== hexDe(base));
 
-function preencherSelects() {
-  $("modo").replaceChildren(...P.MODOS.map((_, m) => new Option(t(`modo${m}`), String(m))));
-  $("jogo_alvo").replaceChildren(...P.REGRAS.map((r) => new Option(t(`jogo${r.id}`), String(r.id))));
-  $("socd").replaceChildren(...ORDEM_SOCD.map((s) => new Option(t(`socd${s}`), String(s))));
-  $("preset").replaceChildren(...P.PRESETS.map((p, i) => new Option(`${t(`jogo${p.jogo_alvo}`)}: ${t(`socd${p.socd}`)}`, String(i))));
-}
+const form = criarFormulario({
+  t, nomes: NOMES, idErro: "erro-config", cfg: () => cfg, definir: (c) => { cfg = c; }, travado,
+  aoMudar: () => marcarEstado(), erro: (texto) => mensagem("erro-config", texto, true),
+});
 
 function marcarEstado() {
   $("nao-salvo").hidden = !naoSalvo();
   $("descartar").disabled = !naoSalvo();
-  const travado = Boolean(base && base.trava) || Boolean(estado && estado.trava_chave);
-  $("nota-trava").hidden = !travado;
-  $("modo").disabled = travado;
-  $("trava").disabled = travado;
-  $("ativado").disabled = editado() === cfg.ativo;
-  const nomeP = (i) => `${i + 1}: ${cfg.perfis[i].nome}${cfg.perfis[i].ativado ? "" : ` (${t("desativado")})`}`;
-  for (const op of $("ativo").options) {
-    op.textContent = nomeP(Number(op.value));
-    op.disabled = !cfg.perfis[Number(op.value)].ativado;
-  }
-  for (const op of $("editar").options) op.textContent = nomeP(Number(op.value));
+  const trav = travado();
+  travadoAntes = trav;
+  $("nota-trava").hidden = !trav;
+  $("nota-chave").hidden = !(estado && estado.trava_chave);
+  $("modo").disabled = trav;
+  $("trava").disabled = trav;
+  if (!cfg) return;
   $("aviso-config").hidden = !(cfg.sem_radio && base && !base.sem_radio);
   $("aviso-config").textContent = t("semRadioAviso");
-  const itens = [];
-  cfg.perfis.forEach((p, i) => {
-    for (const a of P.nomesAvisos(P.conformidade(p))) itens.push(t("avisoPerfil", i + 1, a, t(a)));
-  });
-  lista("avisos", itens);
-  const p = perfilEditado();
-  const regra = P.REGRAS[p.jogo_alvo];
-  for (const op of $("socd").options) {
-    const s = Number(op.value);
-    op.textContent = t(`socd${s}`) + (regra.socd_permitidos.includes(s) ? "" : ` — ${t("proibido")}`);
-  }
-  const cont = {};
-  p.remap.forEach((x) => { cont[x] = (cont[x] || 0) + 1; });
-  for (const tr of $("remap").rows) {
-    const alvo = p.remap[tr.rowIndex - 1];
-    tr.classList.toggle("ruim", (alvo < 12 || alvo === 14 || alvo === 15) && cont[alvo] > 1);
-  }
-}
-
-function montarRemap() {
-  NOMES.forEach((nome, i) => {
-    const tr = document.createElement("tr");
-    const th = Object.assign(document.createElement("th"), { textContent: nome });
-    const td = document.createElement("td");
-    const sel = document.createElement("select");
-    sel.dataset.botao = String(i);
-    sel.setAttribute("aria-label", t("envia", nome));
-    NOMES.forEach((n, j) => sel.add(new Option(n, String(j))));
-    sel.add(new Option(t("desligado"), String(P.SEM_BOTAO)));
-    sel.addEventListener("change", () => {
-      perfilEditado().remap[i] = Number(sel.value);
-      marcarEstado();
-    });
-    const alt = Object.assign(document.createElement("input"), { type: "checkbox" });
-    alt.dataset.botao = String(i);
-    alt.setAttribute("aria-label", t("alterna", nome));
-    alt.addEventListener("change", () => {
-      const p = perfilEditado();
-      p.alternar = (alt.checked ? p.alternar | (1 << i) : p.alternar & ~(1 << i)) >>> 0;
-      marcarEstado();
-    });
-    const td2 = document.createElement("td");
-    td.append(sel);
-    td2.append(alt);
-    tr.append(th, td, td2);
-    $("remap").append(tr);
-  });
-}
-
-function mostrarPerfil() {
-  const p = perfilEditado();
-  $("nome").value = p.nome;
-  $("ativado").checked = p.ativado;
-  $("jogo_alvo").value = String(p.jogo_alvo);
-  $("socd").value = String(p.socd);
-  $("dpad").value = String(p.dpad);
-  $("quatro_direcoes").checked = p.quatro_direcoes;
-  for (const sel of $("remap").querySelectorAll("select")) sel.value = String(p.remap[Number(sel.dataset.botao)]);
-  for (const c of $("remap").querySelectorAll("input")) c.checked = Boolean(p.alternar & (1 << Number(c.dataset.botao)));
-  marcarEstado();
-}
-
-function mostrarConfig() {
-  for (const k of NUMEROS) $(k).value = String(cfg[k]);
-  for (const k of MARCAS) $(k).checked = cfg[k];
-  $("nome_usb").value = cfg.nome_usb;
-  const opcoes = (s) => s.replaceChildren(...cfg.perfis.map((_, i) => new Option(String(i + 1), String(i))));
-  const editando = $("editar").value;
-  opcoes($("ativo"));
-  opcoes($("editar"));
-  $("ativo").value = String(cfg.ativo);
-  $("editar").value = editando || String(cfg.ativo);
-  mostrarPerfil();
-  $("config").hidden = false;
+  form.atualizar();
 }
 
 async function carregar() {
@@ -367,45 +322,25 @@ async function carregar() {
   }
   base = c;
   cfg = P.copiarConfig(c);
-  mostrarConfig();
-}
-
-// Campos inválidos: aria-invalid no campo, foco no primeiro (perfis trocam o
-// perfil em edição).
-function marcarInvalidos(ruins) {
-  for (const el of document.querySelectorAll("[aria-invalid]")) el.removeAttribute("aria-invalid");
-  let primeiro = null;
-  for (const campo of ruins) {
-    const m = /^perfis\.(\d)\.(\w+)$/.exec(campo);
-    if (m && !primeiro) {
-      $("editar").value = m[1];
-      mostrarPerfil();
-    }
-    const el = m ? (String(editado()) === m[1] ? $({ nome: "nome", ativado: "ativado" }[m[2]]) : null) : $(campo);
-    if (!el) continue;
-    el.setAttribute("aria-invalid", "true");
-    el.setAttribute("aria-describedby", "erro-config");
-    if (!primeiro) primeiro = el;
-  }
-  if (primeiro) {
-    const det = primeiro.closest("details");
-    if (det) det.open = true;
-    primeiro.focus();
-  }
+  form.mostrar();
 }
 
 async function salvar(ev) {
   ev.preventDefault();
+  if ($("salvar").disabled) return;
   const ruins = P.camposInvalidos(cfg);
-  marcarInvalidos(ruins);
+  const texto = form.marcarInvalidos(ruins);
   mensagem("erro-config", "");
   if (ruins.length || !P.configValida(cfg)) {
-    mensagem("erro-config", t("foraFaixa"), true);
+    mensagem("erro-config", texto || t("foraFaixa", ""), true);
     return;
   }
   const enviado = P.codificarConfig(cfg);
+  // Sem envio duplo: o botão volta só com a resposta (que chega depois da gravação).
+  $("salvar").disabled = true;
+  mensagem("msg-config", t("salvando"));
   try {
-    await post("/api/config", enviado);
+    await post("/api/config", enviado, "application/octet-stream", PRAZO_GRAVAR_MS);
     // Leitura de volta, byte a byte.
     const lido = await lerConfig();
     if (!lido || hexDe(lido) !== P.paraHex(enviado)) throw new Error(t("diferente"));
@@ -415,6 +350,7 @@ async function salvar(ev) {
     mensagem("msg-config", "");
     mensagem("erro-config", t("naoSalvou", e.message), true);
   }
+  $("salvar").disabled = false;
   marcarEstado();
 }
 
@@ -433,7 +369,7 @@ function copiarDe(caixa) {
 
 async function copiar() {
   try {
-    const r = await fetch("/api/backup.json", { cache: "no-store" });
+    const r = await pedir("/api/backup.json");
     if (!r.ok) throw new Error(explicar(r.status, await r.text()));
     $("colado").value = await r.text();
     mensagem("msg-backup", t(copiarDe($("colado")) ? "copiado" : "copieVoce"));
@@ -446,7 +382,7 @@ function carregarColado() {
   try {
     cfg = P.lerBackup($("colado").value.trim());
     if (base.trava) Object.assign(cfg, { trava: true, modo: base.modo }); // a trava não deixa trocar
-    mostrarConfig();
+    form.mostrar();
     mensagem("msg-backup", t("carregado"));
   } catch (e) {
     mensagem("msg-backup", t("backupRuim", e.message), true);
@@ -465,14 +401,18 @@ async function trocarSenha(ev) {
   try {
     await post("/api/senha", s, "text/plain");
     $("senha").value = "";
+    // A-P2.10: a rede troca de senha logo depois do 204 e o aparelho cai;
+    // as próximas leituras falham até ele voltar com a senha nova.
     mensagem("msg-senha", t("senhaOk"));
-    if (!cfg) await carregar();
+    if (!cfg) await carregar().catch(() => {});
   } catch (e) {
     mensagem("msg-senha", t("erro", e.message), true);
   }
 }
 
-async function comando(caminho, msg, aviso) {
+// POST simples; o botão fica desabilitado até a resposta (sem envio duplo).
+async function comando(caminho, msg, aviso, botao = null) {
+  if (botao) botao.disabled = true;
   try {
     await post(caminho, "");
     if (aviso) mensagem(msg, aviso);
@@ -480,6 +420,9 @@ async function comando(caminho, msg, aviso) {
   } catch (e) {
     mensagem(msg, t("erro", e.message), true);
     return false;
+  } finally {
+    // o Autoteste continua desabilitado com a trava ligada (como em mostrarEstado)
+    if (botao) botao.disabled = botao.id === "autoteste" && travado();
   }
 }
 
@@ -501,18 +444,36 @@ function noPortal() {
   return /; wv\)/.test(ua) || (/iPhone|iPad/.test(ua) && !/Safari\//.test(ua));
 }
 
+// Leitura inicial com novas tentativas (o rádio pode perder o 1º pedido).
+async function lerInicio() {
+  let erro = null;
+  for (let n = 0; n < TENTATIVAS; n++) {
+    if (n) await espera(500 * 2 ** (n - 1));
+    try {
+      const r = await pedir("/api/info");
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      info = await r.json();
+      if (!linhas.length) montarContadores(info.gpio);
+      $("rede").textContent = info.rede;
+      $("versao").textContent = info.versao;
+      await carregar();
+      return;
+    } catch (e) {
+      erro = e;
+    }
+  }
+  throw erro;
+}
+
 async function iniciar() {
   traduzirPagina(document, LANG, HTML_EN);
   $("portal").hidden = !noPortal();
   desenhar = montarControle($("controle"));
-  preencherSelects();
-  montarRemap();
+  form.preencherSelects();
+  form.montarRemap();
+  form.ligar(() => mensagem("msg-config", t("presetAplicado")));
   try {
-    info = await (await fetch("/api/info", { cache: "no-store" })).json();
-    $("rede").textContent = info.rede;
-    $("versao").textContent = info.versao;
-    montarContadores(info.gpio);
-    await carregar();
+    await lerInicio();
     mensagem("conexao", t("conectado"));
   } catch (e) {
     mensagem("conexao", t("naoFalou", e.message), true);
@@ -529,56 +490,19 @@ window.addEventListener("beforeunload", (e) => {
 $("config").addEventListener("submit", salvar);
 $("descartar").addEventListener("click", () => {
   cfg = P.copiarConfig(base);
-  marcarInvalidos([]);
-  mostrarConfig();
+  form.marcarInvalidos([]);
+  form.mostrar();
   mensagem("msg-config", t("descartado"));
-});
-$("editar").addEventListener("change", mostrarPerfil);
-for (const k of NUMEROS) {
-  $(k).addEventListener("input", () => {
-    const v = $(k).value === "" ? -1 : Number($(k).value);
-    cfg[k] = Number.isInteger(v) ? v : -1; // fora da faixa: o salvar recusa
-    $(k).removeAttribute("aria-invalid");
-    marcarEstado();
-  });
-}
-for (const k of MARCAS) $(k).addEventListener("change", () => { cfg[k] = $(k).checked; marcarEstado(); });
-$("nome_usb").addEventListener("input", () => { cfg.nome_usb = $("nome_usb").value; marcarEstado(); });
-$("nome").addEventListener("input", () => { perfilEditado().nome = $("nome").value; marcarEstado(); });
-$("ativado").addEventListener("change", () => {
-  if (editado() === cfg.ativo) {
-    $("ativado").checked = true;
-    mensagem("erro-config", t("ativoDesativado"), true);
-    return;
-  }
-  perfilEditado().ativado = $("ativado").checked;
-  marcarEstado();
-});
-$("jogo_alvo").addEventListener("change", () => { perfilEditado().jogo_alvo = Number($("jogo_alvo").value); marcarEstado(); });
-$("socd").addEventListener("change", () => { perfilEditado().socd = Number($("socd").value); marcarEstado(); });
-$("dpad").addEventListener("change", () => { perfilEditado().dpad = Number($("dpad").value); marcarEstado(); });
-$("quatro_direcoes").addEventListener("change", () => { perfilEditado().quatro_direcoes = $("quatro_direcoes").checked; marcarEstado(); });
-$("aplicar-preset").addEventListener("click", () => {
-  const i = editado();
-  cfg = P.aplicarPreset(cfg, i, P.PRESETS[Number($("preset").value)], $("preset-trava").checked && !(base && base.trava));
-  mostrarConfig();
-  $("editar").value = String(i);
-  mostrarPerfil();
-  mensagem("msg-config", t("presetAplicado"));
-});
-$("identidade").addEventListener("click", () => {
-  perfilEditado().remap = P.perfilPadrao().remap;
-  mostrarPerfil();
 });
 $("copiar").addEventListener("click", copiar);
 $("carregar").addEventListener("click", carregarColado);
 $("form-senha").addEventListener("submit", trocarSenha);
-$("zerar").addEventListener("click", () => comando("/api/zerar", "conexao"));
-$("autoteste").addEventListener("click", () => comando("/api/autoteste", "msg-autoteste", t("autotesteAceito")));
+$("zerar").addEventListener("click", () => comando("/api/zerar", "conexao", "", $("zerar")));
+$("autoteste").addEventListener("click", () => comando("/api/autoteste", "msg-autoteste", t("autotesteAceito"), $("autoteste")));
 $("copiar-travamento").addEventListener("click", copiarTravamento);
 $("apagar-travamento").addEventListener("click", apagarTravamento);
-$("sair").addEventListener("click", () => comando("/api/sair", "msg-sair", t("saindo")));
+$("sair").addEventListener("click", () => comando("/api/sair", "msg-sair", t("saindo"), $("sair")));
 $("fabrica").addEventListener("click", () => {
-  if (confirm(t("fabricaPergunta"))) comando("/api/fabrica", "msg-sair", t("fabricaSegure"));
+  if (confirm(t("fabricaPergunta"))) comando("/api/fabrica", "msg-sair", t("fabricaSegure"), $("fabrica"));
 });
 iniciar();

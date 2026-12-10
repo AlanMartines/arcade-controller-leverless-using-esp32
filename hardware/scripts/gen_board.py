@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monta leverless_carrier.kicad_pcb (v2) a partir da netlist do esquemático (API pcbnew).
+"""Monta leverless_carrier.kicad_pcb (v2.2) a partir da netlist do esquemático (API pcbnew).
 
 Uso: python3 gen_board.py <netlist.net>
   (netlist de: kicad-cli sch export netlist --format kicadsexpr)
@@ -14,7 +14,10 @@ Geometria das DevKits (sempre confira a sua placa):
     x = 1,30 / 26,70 mm (fileiras a 25,40 mm), pino 1 a 1,91 mm da borda de cima, pino 22 a 1,75 mm
     da borda das USB, mesma ordem de pinos da DevKitC-1.
 O J1 é comum às duas; o J3 é um soquete 2x22: pinos pares a 22,86 mm (DevKitC-1), ímpares a 25,4 mm (YD).
-Roteamento: roteador A* em grade (scripts/router.py) e trechos fixos à mão no conector USB-C.
+Roteamento: roteador A* em grade (scripts/router.py) e trechos fixos à mão no conector USB-C
+(dados, VBUS até o TVS, blindagem com trilhas de 1 mm). No fim, conferir_layout() mede as distâncias
+que a v2.2 promete (TVS e 0 R da blindagem junto do J5, jacks junto do U7, trava junto do U5) e para
+com erro se alguma passar do limite.
 """
 import math
 import os
@@ -73,8 +76,17 @@ ANT_KEEPOUT = (J1_X + 1.93, YD_TOP - 6.0 - 1.0, J1_X + 20.9, DK_TOP + 8.5)
 # v2.1 (rodada 2): conectores opcionais
 BROOK_POS = (69.6, 7.5)                      # pino 1 do header Brook 2x10 (em cima, no centro; ponta da direita)
 PH4_POS = (87.5, 8.5)                        # pino 1 do JST PH de 4 vias (A2/L3/R3/GND)
-LOCK_POS = (78.5, 55.0)                      # pino 1 do JST PH de 2 vias da chave de trava
-JACK_X0, JACK_PITCH, JACK_Y = 22.5, 9.0, 7.0  # jacks 3,5 mm: boca na borda de cima
+# v2.2: trava ao lado do U5 (o SRV05-4 que a protege) e jacks na borda do USB-C (a da frente do case),
+# com o U7 ao lado (A-P1.8, A-P2.38)
+LOCK_POS = (83.0, 15.0)                      # pino 1 do JST PH de 2 vias da chave de trava
+JACK_X0, JACK_PITCH, JACK_Y = 22.5, 9.0, 83.1  # jacks 3,5 mm: corpo até y = 87,9, bico 2,6 mm para fora
+JACK_ESD_POS = (33.0, 70.5)                  # U7 (SRV05-4 dos jacks); 100 nF e 100 k acima
+TEST_POS = (77.53, 53.08)                    # pino 1 da barra 1x6 de pads de acesso (A-P3.64); pinos para baixo
+D2_POS = (91.3, 81.05)                       # TVS do VBUS à direita do J5 (A-P2.37); 1 (catodo) em cima
+L2_RC_X = 100.0                              # pull-up/1 nF (DNP) do L2 à direita do R12, para caber o D2
+# Limites conferidos no fim (mm)
+MAX_TVS_MM, MAX_SHIELD_R_MM, MIN_SHIELD_W_MM = 6.0, 3.5, 0.8
+MAX_JACK_ESD_MM, MAX_LOCK_ESD_MM = 20.0, 25.0
 
 MAX_ROUTE_ATTEMPTS = 8
 
@@ -198,7 +210,12 @@ def placement():
         lanes[name] = ("R", sy(TB_RIGHT_Y0 + i * TB_PITCH))
     for k, name in enumerate(gs.BUTTON_ORDER):
         side, y = lanes[name]
-        if side == "L":
+        if name == "L2":      # v2.2: o D2 ocupa a coluna do pull-up/1 nF do L2 (os dois são DNP)
+            pos[f"J{10 + k}"] = (TB_RIGHT_X, y, 90)
+            pos[f"R{1 + k}"] = (sx(RS_RIGHT_X), y, 180)
+            pos[f"R{21 + k}"] = (sx(L2_RC_X), sy(y - RC_DY), 180)
+            pos[f"C{1 + k}"] = (sx(L2_RC_X), sy(y + RC_DY), 180)
+        elif side == "L":
             pos[f"J{10 + k}"] = (TB_LEFT_X, y, -90)
             pos[f"R{1 + k}"] = (sx(RS_LEFT_X), y, 0)               # 1 = borne, 2 = GPIO
             pos[f"R{21 + k}"] = (sx(RP_LEFT_X), sy(y - RC_DY), 0)  # 1 = GPIO, 2 = 3V3
@@ -224,7 +241,7 @@ def placement():
     pos["R41"] = (USB_X + 3.6, USB_Y - 7.4, 90)      # CC2
     pos["R42"] = (sx(77.5), PIN1_Y + 18 * PITCH, 180)  # D+: 1 = lado USB-C (direita)
     pos["R43"] = (sx(77.5), PIN1_Y + 19 * PITCH, 180)  # D-
-    pos["C20"] = (88.5, 71.0, 90)                    # 1 (VBUS) embaixo, 2 (GND) em cima
+    pos["C20"] = (88.5, 71.0, 90)                    # desacoplamento do pino 5 do U6: 1 (VBUS) embaixo
     pos["D1"] = (88.5, 64.5, -90)                    # 1 (catodo, +5V) em cima, 2 (anodo, VBUS) embaixo
     for i, (hx, hy) in enumerate(HOLES, 1):
         pos[f"H{i}"] = (hx, hy, 0)
@@ -235,17 +252,54 @@ def placement():
     pos["J6"] = BROOK_POS + (-90,)                        # pinos para -x; ímpares em cima, pares embaixo
     pos["J8"] = PH4_POS + (180,)                          # entrada lateral virada para a borda de cima
     pos["J7"] = LOCK_POS + (0,)
-    pos["R44"] = (sx(77.5), PIN1_Y + 16 * PITCH, 180)    # 1 = LOCK_EXT (direita), 2 = LOCK
-    pos["D2"] = (81.0, 63.0, 90)                          # TVS: 1 (catodo, VBUS) embaixo
+    pos["R44"] = (LOCK_POS[0] - 4.5, LOCK_POS[1], 180)    # 1 = LOCK_EXT (direita, junto do J7), 2 = LOCK
+    pos["D2"] = D2_POS + (-90,)                           # TVS: 1 (catodo, VBUS) em cima
     pos["C30"] = (85.2, 57.8, 90)
     pos["R45"] = (85.2, 61.3, 90)
     pos["F1"] = (85.2, 66.5, 90)
-    pos["C31"] = (76.8, 81.6, 0)                          # blindagem do USB-C: 1 = USB_SHIELD (esquerda)
-    pos["R48"] = (76.8, 83.9, 0)
-    pos["R49"] = (76.8, 86.1, 0)
+    for ref, y in (("C31", 81.6), ("R48", 83.9), ("R49", 86.1)):   # blindagem: 1 = USB_SHIELD (direita)
+        pos[ref] = (SHIELD_X, y, 180)
     for i, (ref, _) in enumerate(gs.JACKS):
-        pos[ref] = (JACK_X0 + i * JACK_PITCH, JACK_Y, -90)  # boca do jack na borda de cima (y = 0)
+        pos[ref] = (JACK_X0 + i * JACK_PITCH, JACK_Y, 90)   # boca do jack na borda de baixo (y = 88)
+    ux, uy = JACK_ESD_POS
+    pos[gs.JACK_ESD[0]] = (sx(ux), sy(uy), 0)
+    pos["C26"] = (sx(ux), sy(uy - 3.4), 0)
+    pos["R55"] = (sx(ux), sy(uy - 5.1), 0)
+    pos["J9"] = TEST_POS + (0,)
     return pos, lanes
+
+
+SHIELD_X = 76.8                              # coluna do R48 (0 R), R49 e C31 (DNP) à esquerda do J5
+SHIELD_W = 1.0                               # largura das trilhas da blindagem (A-P2.36)
+GND_SHIELD_VIAS = [(74.75, 82.3), (74.75, 83.9), (74.75, 85.5)]
+
+
+def shield_and_tvs():
+    """Trechos fixos da v2.2, em coordenadas da placa: (trilhas, vias).
+
+    Blindagem (A-P2.36): os 4 pads S1 do J5 unidos por trilhas de 1 mm (F.Cu do lado esquerdo e um anel
+    em B.Cu por baixo do conector), o pad 1 do R48/R49/C31 numa barra de 1 mm a ~2,5 mm do S1 e o pad 2
+    numa barra de GND com 3 vias. TVS (A-P2.37): do via central do VBUS (o que sobe ao USBLC6), em B.Cu,
+    até um via ao lado do pad 1 do D2."""
+    sl, sr = USB_X - 4.32, USB_X + 4.32                   # pads S1 (x), da frente e de trás
+    yf, yb = USB_Y - 3.13, USB_Y + 1.05
+    p1, p2 = SHIELD_X + 0.912, SHIELD_X - 0.912           # pads 1 e 2 do 0805 girado 180
+    tr = [("USB_SHIELD", 0, [(sl, yf), (sl, yb)], SHIELD_W),
+          ("USB_SHIELD", 0, [(p1, 83.9), (sl, 83.9)], SHIELD_W),
+          ("USB_SHIELD", 0, [(p1, 81.6), (p1, 86.1)], SHIELD_W),
+          ("USB_SHIELD", 1, [(sl, yf), (sl, yb), (sr, yb), (sr, yf)], SHIELD_W),
+          ("GND", 0, [(p2, 81.6), (p2, 86.1)], SHIELD_W)]
+    vias = []
+    for (vx, vy) in GND_SHIELD_VIAS:
+        tr.append(("GND", 0, [(p2, vy), (vx, vy)], 0.8))
+        vias.append(("GND", vx, vy))
+    # VBUS -> D2: B.Cu do via central (USB_X, USB_Y - 7.0) para a direita, via, F.Cu até o pad 1
+    dx, dy = D2_POS
+    vx, vy = dx - 1.4, USB_Y - 7.0
+    tr.append(("VBUS", 1, [(USB_X, vy), (vx, vy)], W_PWR))
+    tr.append(("VBUS", 0, [(vx, vy), (dx, vy)], W_PWR))
+    vias.append(("VBUS", vx, vy))
+    return tr, vias
 
 
 # Trechos fixos do USB-C, em coordenadas locais do J5 (abertura para +y)
@@ -285,7 +339,8 @@ def usb_fanout():
 
 # pads cobertos pelos trechos fixos (o roteador não liga de novo)
 HAND_PADS = {("J5", p) for p in ("A1", "A12", "B1", "B12", "A4", "A9", "B4", "B9", "A5", "B5",
-                                  "A6", "A7", "B6", "B7")} | {("U6", "4"), ("U6", "5"), ("U6", "6")}
+                                  "A6", "A7", "B6", "B7", "S1")} | {("U6", "4"), ("U6", "5"), ("U6", "6")} \
+    | {(r, n) for r in ("R48", "R49", "C31") for n in ("1", "2")} | {("D2", "1")}
 
 
 def main(netlist):
@@ -369,10 +424,10 @@ def main(netlist):
     add_text(board, "JLF", jx, jy - 5.0, size=1.0, thick=0.15)
     for i, t in enumerate(["GND", "BAIXO", "CIMA", "DIR", "ESQ"]):
         add_text(board, t, jx + 4.2, jy + i * 2.5, size=0.8, thick=0.12, just=-1)
-    # EXP
+    # EXP: rótulos na ordem dos pinos do gerador (pino 1 embaixo), A-P2.39
     ex, ey, _ = pos["J2"]
-    for i, t in enumerate(["3V3", "GND", "SDA", "SCL"]):
-        add_text(board, t, ex + 1.9, ey - i * PITCH, size=0.8, thick=0.12, just=-1)
+    for i, n in enumerate(gs.EXP_PINS):
+        add_text(board, gs.EXP_SILK[n], ex + 1.9, ey - i * PITCH, size=0.8, thick=0.12, just=-1)
     add_text(board, "EXP", ex + 1.9, ey - 3 * PITCH - 2.2, size=0.9, thick=0.15, just=-1)
     # DevKit
     cx = J1_X + 12.7
@@ -391,10 +446,15 @@ def main(netlist):
     px, py = PH4_POS
     add_text(board, "GND R3 L3 A2", px - 3.0, py + 3.5, size=1.0, thick=0.15)
     lx, ly = LOCK_POS
-    add_text(board, "LOCK IO21 (1=sinal)", lx + 4.1, ly - 3.6, size=1.0, thick=0.15)
+    lock_gpio = gs.parse_extras()["kLockSwitch"]["gpio"]      # A-P2.41: mesmo GPIO do esquemático
+    add_text(board, f"LOCK IO{lock_gpio} (1=sinal)", lx + 1.0, ly + 5.6, size=1.0, thick=0.15)
     for i, (ref, name) in enumerate(gs.JACKS):
-        add_text(board, name, JACK_X0 + i * JACK_PITCH, JACK_Y + 9.0, size=1.0, thick=0.15)
-    add_text(board, "P2 3,5 mm", JACK_X0 + JACK_PITCH, JACK_Y + 10.8, size=1.0, thick=0.15)
+        add_text(board, name, JACK_X0 + i * JACK_PITCH, JACK_Y - 2.5, size=1.0, thick=0.15)   # entre os furos
+    # pads de acesso (A-P3.64)
+    tx, ty = TEST_POS
+    for i, (_, net) in enumerate(gs.TEST_PADS):
+        add_text(board, net, tx + 1.9, ty + i * PITCH, size=1.0, thick=0.15, just=-1)
+    add_text(board, "TESTE", tx + 1.9, ty - 2.5, size=1.0, thick=0.15, just=-1)
     # contornos das DevKits na camada de fabricação
     f = pcbnew.F_Fab
     add_rect(board, DK_X0, DK_TOP, DK_X0 + DK_W, DK_EDGE, f, 0.1)
@@ -402,7 +462,8 @@ def main(netlist):
     add_rect(board, YD_X0 + 4.0, YD_TOP - 6.0, YD_X0 + 24.0, YD_TOP, f, 0.1)
     add_text(board, "DevKitC-1", cx, DK_TOP + 1.5, size=1.0, layer=f, thick=0.15)
     add_text(board, "YD-ESP32-S3", cx, YD_TOP - 3.0, size=1.0, layer=f, thick=0.15)
-    add_text(board, TITLE, W / 2, H - 4.0, size=1.5, thick=0.25, layer=pcbnew.B_SilkS, mirror=True)
+    # face de baixo: sob a antena não há cobre (os jacks da v2.2 ocupam a borda de baixo)
+    add_text(board, TITLE, W / 2, 22.0, size=1.5, thick=0.25, layer=pcbnew.B_SilkS, mirror=True)
 
     # ------------------------------------------------------------ área sem cobre sob a antena
     ka = pcbnew.ZONE(board)
@@ -460,8 +521,15 @@ def main(netlist):
                 pads_by_net.setdefault(net, []).append((ref, pad.GetNumber(), x, y,
                                                          pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD))
 
+    track_ends = {}   # (rede, face, x, y) -> [(trilha, outra ponta)], para as trocas de face em pad THT
+
+    def rnd(q):
+        return (round(q[0], 3), round(q[1], 3))
+
     def add_track(net, layer, a, b, w):
         t = pcbnew.PCB_TRACK(board)
+        track_ends.setdefault((net, layer) + rnd(a), []).append((t, rnd(b)))
+        track_ends.setdefault((net, layer) + rnd(b), []).append((t, rnd(a)))
         t.SetStart(P(*a))
         t.SetEnd(P(*b))
         t.SetWidth(mm(w))
@@ -471,6 +539,7 @@ def main(netlist):
 
     via_at = set()
     via_list = []
+    pad_merges = []
 
     def add_via(net, x, y):
         key = (round(x, 3), round(y, 3))
@@ -481,6 +550,12 @@ def main(netlist):
             if vnet == net and math.hypot(vx - x, vy - y) < 0.9:
                 for layer in (0, 1):
                     add_track(net, layer, (x, y), (vx, vy), W_SIG)
+                return
+        # pad THT da mesma rede muito perto (furo a furo, regra da JLCPCB): troca de face no próprio pad.
+        # As trilhas até o pad só entram no fim, nas faces que chegam a este ponto (pad_merges).
+        for (_, _, px, py, smd) in pads_by_net.get(net, []):
+            if not smd and math.hypot(px - x, py - y) < 1.3:
+                pad_merges.append((net, x, y, px, py))
                 return
         via_list.append((x, y, net))
         via_at.add(key)
@@ -495,6 +570,8 @@ def main(netlist):
 
     # ------------------------------------------------------------ trechos fixos do USB-C
     htr, hvias, usb_starts = usb_fanout()
+    s_tr, s_vias = shield_and_tvs()
+    htr, hvias = htr + s_tr, hvias + s_vias
     for (net, L, pts, w) in htr:
         for a, b in zip(pts, pts[1:]):
             add_track(net, L, a, b, w)
@@ -502,6 +579,10 @@ def main(netlist):
     for (net, x, y) in hvias:
         add_via(net, x, y)
         rt.add_circle(x, y, 0.3, net, both=True)
+    # GND da barra de teste (pino 1) direto do pino 1 (GND) do EXP, logo acima (A-P3.64)
+    a, b = padxy("J2", "1"), padxy("J9", "1")
+    add_track("GND", 0, a, b, 0.5)
+    rt.add_seg(0, a[0], a[1], b[0], b[1], 0.25, "GND")
 
     # ------------------------------------------------------------ via de GND ao lado de cada pad SMD de GND
     gnd_vias = 0
@@ -537,6 +618,7 @@ def main(netlist):
         if not placed:
             print("SEM VIA DE GND:", ref, num)
     print("vias de GND dos SMD:", gnd_vias)
+    gnd_via_pts = [(vx, vy) for (vx, vy, vnet) in via_list if vnet == "GND"]
 
     # ------------------------------------------------------------ redes a rotear (árvore geradora mínima)
     def terminals(net):
@@ -588,6 +670,11 @@ def main(netlist):
                 if b[2] and not a[2]:
                     a, b = b, a
                 jobs.append((prio, d, net, a, b))
+    # GND da barra de teste e do EXP (pino 1 dos dois, ligados à mão): uma rota própria, antes de tudo,
+    # até o via de GND mais perto; sem ela, as rotas do I2C e da trava fecham uma ilha em volta
+    tx, ty = padxy("J9", "1")
+    gv = min(gnd_via_pts, key=lambda v: math.hypot(v[0] - tx, v[1] - ty))
+    jobs.append((-1, math.hypot(gv[0] - tx, gv[1] - ty), "GND", (tx, ty, False), (gv[0], gv[1], False)))
     jobs.sort(key=lambda j: (j[0], j[1]))
     # Roteamento em sequência; se alguma ligação falhar, recomeça do zero com as que falharam na frente
     # (as ligações longas que cruzam a placa, como as do header Brook, precisam passar antes das curtas).
@@ -613,9 +700,19 @@ def main(netlist):
             else:
                 _, layer, x1, y1, x2, y2 = s_
                 add_track(net, layer, (x1, y1), (x2, y2), width(net))
+    for (net, x, y, px, py) in pad_merges:
+        for layer in (0, 1):
+            ends = track_ends.get((net, layer) + rnd((x, y)), [])
+            if any(o != rnd((px, py)) for _, o in ends):
+                add_track(net, layer, (x, y), (px, py), W_SIG)
+            else:   # nesta face só havia o toco entre o pad e o ponto: sai (ficaria solto)
+                for t, _ in ends:
+                    if t.GetParent():
+                        board.Remove(t)
     if failed:
         print("ROTEAMENTO FALHOU:", [(n, a[:2], b[:2]) for (n, a, b) in failed])
     print("roteador:", rt.stats(), "ligações:", len(jobs))
+    layout_errs = conferir_layout(board, padxy)
 
     # ------------------------------------------------------------ costura de GND
     courtyards = []
@@ -682,7 +779,55 @@ def main(netlist):
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     pcbnew.SaveBoard(out, board)
     print("salvo", out, "falhas:", len(failed))
-    return 1 if failed else 0
+    for e in layout_errs:
+        print("ERRO DE LAYOUT:", e)
+    return 1 if failed or layout_errs else 0
+
+
+def conferir_layout(board, padxy):
+    """Distâncias e larguras que a v2.2 promete (A-P2.36, A-P2.37, A-P2.38). Devolve a lista de erros e
+    imprime o relatório conector -> SRV05-4 de cada conector opcional."""
+    errs = []
+    fps = {fp.GetReference(): fp for fp in board.GetFootprints()}
+
+    def pads(ref, num=None):
+        return [(pcbnew.ToMM(p.GetPosition().x) - OX, pcbnew.ToMM(p.GetPosition().y) - OY, p.GetNetname())
+                for p in fps[ref].Pads() if num is None or p.GetNumber() == num]
+
+    def dist(a, b):
+        return min(math.hypot(x1 - x2, y1 - y2) for (x1, y1, *_) in a for (x2, y2, *_) in b)
+
+    d = dist(pads("D2", "1"), [p for n in ("A4", "A9", "B4", "B9") for p in pads("J5", n)])
+    print(f"layout: D2 (TVS, catodo) a {d:.1f} mm dos pads de VBUS do J5 (limite {MAX_TVS_MM})")
+    if d > MAX_TVS_MM:
+        errs.append(f"D2 a {d:.1f} mm do VBUS do J5 (> {MAX_TVS_MM})")
+    d = dist(pads("R48", "1"), pads("J5", "S1"))
+    print(f"layout: R48 (blindagem) a {d:.1f} mm do pad S1 mais próximo (limite {MAX_SHIELD_R_MM})")
+    if d > MAX_SHIELD_R_MM:
+        errs.append(f"R48 a {d:.1f} mm da blindagem (> {MAX_SHIELD_R_MM})")
+    ws = [pcbnew.ToMM(t.GetWidth()) for t in board.GetTracks()
+          if t.GetNetname() == "USB_SHIELD" and t.GetClass() == "PCB_TRACK"]
+    if not ws or min(ws) < MIN_SHIELD_W_MM:
+        errs.append(f"blindagem com trilha de {min(ws or [0]):.2f} mm (< {MIN_SHIELD_W_MM})")
+    else:
+        print(f"layout: blindagem com {len(ws)} trilhas, a mais fina de {min(ws):.2f} mm")
+    # conector opcional -> SRV05-4 mais próximo na mesma rede (pad de sinal)
+    srvs = [r for r in fps if re.fullmatch(r"U[1-5]", r) or r == gs.JACK_ESD[0]]
+    srv_pads = [p for r in srvs for p in pads(r) if p[2] not in ("GND", "") and not p[2].startswith("ESD_REF")]
+    limits = {r: MAX_JACK_ESD_MM for r, _ in gs.JACKS} | {"J7": MAX_LOCK_ESD_MM}
+    for ref in [r for r, _ in gs.JACKS] + ["J7", "J8", "J6", "J4"]:
+        worst = 0.0
+        for (x, y, net) in pads(ref):
+            if not net.endswith("_EXT"):
+                continue
+            same = [p for p in srv_pads if p[2] == net]
+            worst = max(worst, dist([(x, y)], same))
+        lim = limits.get(ref)
+        print(f"layout: {ref} -> SRV05-4 mais perto da mesma rede: pior pino a {worst:.1f} mm"
+              + (f" (limite {lim})" if lim else " (só relatório)"))
+        if lim and worst > lim:
+            errs.append(f"{ref} a {worst:.1f} mm do SRV05-4 (> {lim})")
+    return errs
 
 
 if __name__ == "__main__":

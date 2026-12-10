@@ -8,6 +8,7 @@ enum class DpadMode : uint8_t {
   LeftStick = 1,   // direções no analógico esquerdo (eixos X/Y)
   RightStick = 2,  // direções no analógico direito (eixos Z/Rz)
 };
+constexpr DpadMode kLastDpadMode = DpadMode::RightStick;  // A-P3.4
 
 // Ordem dos botões no relatório HID (campo hidLayout da configuração).
 // Os valores numéricos ficam gravados na flash: não renumere.

@@ -178,12 +178,21 @@ void test_v3_rejects_out_of_range_globals() {
     uint8_t v;
   } bad[] = {{1, 11}, {2, 2}, {3, 4}, {4, 8}, {6, 0x28} /* 10240 µs */, {7, 2}, {8, 2},
              {10, kOledSleepMaxMin + 1}, {11, 3}, {12, 2}};
+  Config golden;
+  const size_t n = fromHex(kGoldenV3, b, sizeof(b));
+  TEST_ASSERT_TRUE(decodeConfig(b, n, golden));
   for (const auto& x : bad) {
     fromHex(kGoldenV3, b, sizeof(b));
     b[x.at] = x.v;
-    TEST_ASSERT_FALSE(decodeConfig(b, sizeof(b), c));
-    TEST_ASSERT_EQUAL(LoadStatus::Invalid, loadConfig(b, sizeof(b), c).status);
-    TEST_ASSERT_TRUE(c == Config{});
+    TEST_ASSERT_FALSE(decodeConfig(b, n, c));
+    // A-P2.7: a leitura tolerante só volta aquele campo ao padrão; os perfis
+    // (e o resto do global) ficam.
+    const LoadResult r = loadConfig(b, n, c);
+    TEST_ASSERT_EQUAL(LoadStatus::Recovered, r.status);
+    TEST_ASSERT_TRUE(r.badGlobal);
+    TEST_ASSERT_EQUAL_HEX8(0, r.badProfiles);
+    for (uint8_t i = 0; i < kProfiles; ++i) TEST_ASSERT_TRUE(c.profiles[i] == golden.profiles[i]);
+    TEST_ASSERT_TRUE(isValid(c));
   }
   fromHex(kGoldenV3, b, sizeof(b));
   b[kGlobalSizeV3 + 19] = 2;  // byte de 4 direções do perfil 1
@@ -523,7 +532,8 @@ void test_conformity_warnings() {
   TEST_ASSERT_NULL(conformityCode(0x80));
   TEST_ASSERT_EQUAL_STRING("DIR DUPLICADA", conformityShortText(3));
   TEST_ASSERT_EQUAL_STRING("ATQ DUPLICADO", conformityShortText(2));
-  TEST_ASSERT_EQUAL_STRING("DIR+ALAVANCA", conformityShortText(4));
+  // A-P3.73: reservado e nunca gerado; sem texto curto.
+  TEST_ASSERT_EQUAL_STRING("", conformityShortText(conformity::kDirectionAndLever));
   TEST_ASSERT_EQUAL_STRING("", conformityShortText(0));
 }
 
@@ -747,7 +757,7 @@ void test_feature_command_parse() {
   TEST_ASSERT_EQUAL(63, feature::reportSize(8));
   TEST_ASSERT_EQUAL(63, feature::reportSize(9));
   TEST_ASSERT_EQUAL(63, feature::reportSize(10));
-  TEST_ASSERT_EQUAL(56, feature::reportSize(11));
+  TEST_ASSERT_EQUAL(58, feature::reportSize(11));  // A-P3.15
   TEST_ASSERT_EQUAL(0, feature::reportSize(1));
   TEST_ASSERT_EQUAL(0, feature::reportSize(0));
   TEST_ASSERT_EQUAL(0, feature::reportSize(12));
@@ -1012,6 +1022,26 @@ void test_web_host_and_origin_rules() {
   TEST_ASSERT_FALSE(isAllowedOrigin("null", nullptr));
   TEST_ASSERT_FALSE(isAllowedOrigin("http://evil.example", nullptr));
   TEST_ASSERT_TRUE(isAllowedOrigin("http://leverless.local", "leverless.local"));
+  // A-P2.12: casos negativos que matam os mutantes (mesmo comprimento,
+  // portas erradas, esquema e IP vizinho).
+  const char* badHosts[] = {"192.168.4.2",      "192.168.4.11",     "203.0.113.9",     "leverlesx.local",
+                            "leverless.locaL:81", "192.168.4.1:81",  "192.168.4.1:8080", "192.168.4.1:8",
+                            "192.168.4.1:8a",   "192.168.4.1:",     "192.168.4.1:800",  "192.168.4.1:00",
+                            "192.168.4.1:08",   "leverless.local:", "leverless.loca",   "everless.local",
+                            "192.168.4.1 ",     " 192.168.4.1",     "192.168.4.1:80:80"};
+  for (const char* h : badHosts) TEST_ASSERT_FALSE_MESSAGE(isAllowedHost(h, "leverless.local"), h);
+  const char* badOrigins[] = {"https://192.168.4.1",       "http://192.168.4.2",        "http://192.168.4.1:81",
+                              "http://192.168.4.1:8080",   "http://leverlesx.local",    "http:/192.168.4.1",
+                              "http://192.168.4.1//",      "ftp://192.168.4.1",         "http://",
+                              "HTTP://192.168.4.1",        "http://192.168.4.1.evil.example"};
+  for (const char* o : badOrigins) TEST_ASSERT_FALSE_MESSAGE(isAllowedOrigin(o, "leverless.local"), o);
+  TEST_ASSERT_TRUE(isAllowedOrigin("http://LEVERLESS.LOCAL:80/", "leverless.local"));
+  TEST_ASSERT_EQUAL(WebVerdict::BadHost,
+                    webCheckRequest(false, "/", "192.168.4.2", nullptr, "leverless.local", false));
+  TEST_ASSERT_EQUAL(WebVerdict::BadOrigin, webCheckRequest(true, "/api/config", "192.168.4.1",
+                                                           "http://192.168.4.1:81", "leverless.local", false));
+  TEST_ASSERT_EQUAL(WebVerdict::Allow, webCheckRequest(false, "/api/config", "192.168.4.1",
+                                                       "http://evil.example", "leverless.local", false));
 }
 
 void test_web_default_password_gating() {
@@ -1061,9 +1091,9 @@ void test_random_password() {
 
 void test_backup_json_roundtrip() {
   uint8_t b[kConfigSize];
-  fromHex(kGoldenV3, b, sizeof(b));
+  const size_t len = fromHex(kGoldenV3, b, sizeof(b));
   Config c;
-  TEST_ASSERT_TRUE(decodeConfig(b, sizeof(b), c));
+  TEST_ASSERT_TRUE(decodeConfig(b, len, c));
   char out[kBackupJsonMax];
   const size_t n = formatBackupJson(out, sizeof(out), c, "2.1.0");
   TEST_ASSERT_GREATER_THAN(0, n);
@@ -1073,23 +1103,16 @@ void test_backup_json_roundtrip() {
   TEST_ASSERT_NOT_NULL(strstr(out, "\"nome_usb\":\"\",\"sem_radio\":false,\"xinput_completo\":false"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"orientacao\":6,\"debounce_us\":1000"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"quatro_direcoes\":true"));
-  uint8_t back[kConfigSize + 4];
-  TEST_ASSERT_EQUAL_UINT32(kConfigSize, parseBackupBlob(out, n, back, sizeof(back)));
+  // O "blob" é o bloco v4 inteiro em hexadecimal (a página o devolve no POST).
   uint8_t v4[kConfigSize];
   encodeConfig(c, v4);
-  TEST_ASSERT_EQUAL_HEX8_ARRAY(v4, back, kConfigSize);
+  char hex[2 * kConfigSize + 1];
+  for (size_t i = 0; i < kConfigSize; ++i) snprintf(hex + 2 * i, 3, "%02x", v4[i]);
+  char needle[2 * kConfigSize + 16];
+  snprintf(needle, sizeof(needle), "\"blob\":\"%s\"", hex);
+  TEST_ASSERT_NOT_NULL(strstr(out, needle));
   TEST_ASSERT_EQUAL_UINT32(0, formatBackupJson(out, 100, c, "2.1.0"));
   TEST_ASSERT_EQUAL_UINT32(0, formatBackupJson(nullptr, 100, c, "2.1.0"));
-  // Colado com espaços e maiúsculas.
-  const char* pasted = "{ \"blob\" :\n \"0A0b\" }";
-  TEST_ASSERT_EQUAL_UINT32(2, parseBackupBlob(pasted, strlen(pasted), back, sizeof(back)));
-  TEST_ASSERT_EQUAL_HEX8(0x0A, back[0]);
-  TEST_ASSERT_EQUAL_HEX8(0x0B, back[1]);
-  const char* bad[] = {"{}", "{\"blob\":12}", "{\"blob\":\"0g\"}", "{\"blob\":\"012\"}",
-                       "{\"blob\":\"01", "{\"blob\" 1}"};
-  for (const char* s : bad) TEST_ASSERT_EQUAL_UINT32(0, parseBackupBlob(s, strlen(s), back, sizeof(back)));
-  TEST_ASSERT_EQUAL_UINT32(0, parseBackupBlob(pasted, strlen(pasted), back, 1));  // não cabe
-  TEST_ASSERT_EQUAL_UINT32(0, parseBackupBlob(nullptr, 3, back, 4));
 }
 
 void test_status_json_new_fields() {

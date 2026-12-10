@@ -8,7 +8,7 @@ Legenda: **não testado** · ✔ funciona · ⚠ funciona com ressalva (explicar
 
 | Valor | Modo | Como escolher | VID:PID | LED | Observação |
 |---|---|---|---|---|---|
-| 0 | HID / DirectInput | `B3` ao conectar (padrão) | 303A:1001 | azul | ID provisório, o mesmo do USB-Serial/JTAG da ROM do ESP32-S3. Um PID próprio foi pedido à Espressif ([pedido-pid.md](pedido-pid.md)). No PS3, responde ao pedido de feature 0x0300 que libera o botão PS |
+| 0 | HID / DirectInput | `B3` ao conectar (padrão) | 303A:1001 | azul | ID provisório, o mesmo do USB-Serial/JTAG da ROM do ESP32-S3. O pedido de um PID próprio à Espressif está preparado, ainda não enviado ([pedido-pid.md](pedido-pid.md)). No PS3, responde ao pedido de feature 0x0300 que libera o botão PS |
 | 1 | XInput | `B2` ao conectar | 045E:028E | ciano | ID do controle de Xbox 360, como o GP2040-CE. Opção **XInput completo** (4 interfaces) para adaptadores |
 | 2 | Nintendo Switch | `B1` ao conectar | 0F0D:0092 | amarelo | ID do HORIPAD com fio, como o GP2040-CE |
 | 3 | Teclado (6KRO, boot) | `R2` ao conectar | 303A:1001 | magenta | O mesmo ID provisório do HID, com outro número de série (termina em `K`), para o Windows não confundir os dois. Mapa fixo do GP2040-CE, ver [uso.md](uso.md#modo-teclado) |
@@ -18,7 +18,7 @@ Legenda: **não testado** · ✔ funciona · ⚠ funciona com ressalva (explicar
 | 7 | Mega Drive Mini | configurador, menu ou Wi-Fi | 0CA3:0024 | branco fraco | |
 | 8 | PC Engine mini | configurador, menu ou Wi-Fi | 0F0D:0138 | branco fraco | |
 | 9 | PlayStation Classic | configurador, menu ou Wi-Fi | 054C:0CDA | branco fraco | |
-| 10 | XInput composto (XInput + configurador) | só num firmware compilado com `-D LV_XINPUT_COMPOSITO` | 1209:0001 (PID de teste do pid.codes) | ciano | Desligado no firmware publicado: sem a flag, a validação recusa o valor. Com a flag, XInput na interface 0 e o HID de configuração na 1 (descritor MS OS 1.0, compatible ID `XUSB10`). Nunca testado no Windows. Só deve ser ligado com um PID próprio ([pedido-pid.md](pedido-pid.md#pid-pelo-pidcodes-vid-1209)) |
+| 10 | XInput composto (XInput + configurador) | só num firmware compilado com `-D LV_XINPUT_COMPOSITO` | 1209:0001 (PID de teste do pid.codes) | ciano | Desligado no firmware publicado: sem a flag, a validação recusa o valor. Com a flag, XInput na interface 0 e o HID de configuração na 1 (descritor MS OS 1.0, compatible ID `XUSB10`). Nunca testado no Windows. Estatísticas, histórico e diagnóstico seguem o canal de configuração; o configurador mostra a configuração mas não salva (aviso de build experimental). Só deve ser ligado com um PID próprio ([pedido-pid.md](pedido-pid.md#pid-pelo-pidcodes-vid-1209)) |
 
 Os modos 4 a 9 imitam o controle original de cada mini console, com o ID e o relatório dele (a partir dos descritores do GP2040-CE, licença MIT). Não têm combo de boot: escolha pelo configurador, pelo menu do OLED ou pela página do Wi-Fi. Por que usamos IDs de outras empresas: [pedido-pid.md](pedido-pid.md#ids-de-terceiros).
 
@@ -170,7 +170,9 @@ Siga [latencia.md](latencia.md). Publique aperto e soltura separados. Para a col
 
 ## Como relatar
 
-Abra uma issue com o formulário **"Relato de hardware"** no GitHub. Ele pede:
+O jeito mais curto: no [configurador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/), conectado em modo HID, use **Copiar diagnóstico** (versão, build id, `elf_sha256`, modo, polling e diagnóstico num texto só) e **Relatar no GitHub**, que abre o formulário já preenchido em outra aba. Revise antes de enviar.
+
+Ou abra a issue à mão com o formulário **"Relato de hardware"** no GitHub. Ele pede:
 - a versão do firmware e o modo USB;
 - a placa (YD-ESP32-S3 ou outra, e a memória: N8R2, N8R8, N16R8);
 - o sistema ou o console, com a versão;

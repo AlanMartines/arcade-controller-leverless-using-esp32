@@ -2,6 +2,12 @@
 # Reconstrução completa: footprints -> esquemático -> ERC -> netlist -> placa (posições, rotas, planos) -> DRC.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# versão do KiCad (A-P2.40): os arquivos versionados são do 9.0.8 (a imagem kicad/kicad:9.0.8 do CI);
+# outra versão muda o formato e as rotas. LEVERLESS_KICAD_QUALQUER=1 ignora (só para experimentar).
+KVER=$(kicad-cli version 2>/dev/null | tr -d '\r' || true)
+if [ "$KVER" != "9.0.8" ] && [ -z "${LEVERLESS_KICAD_QUALQUER:-}" ]; then
+  echo "ERRO: kicad-cli ${KVER:-ausente}; este projeto é gerado e conferido com o 9.0.8" >&2; exit 1
+fi
 TMP=${LEVERLESS_BUILD_TMP:-$(mktemp -d "${TMPDIR:-/tmp}/leverless_build.XXXXXX")}; mkdir -p "$TMP"
 echo "relatórios ERC/DRC em $TMP"
 # o modelo 3D do JST NH só é refeito com o CadQuery (../.venv-cad); sem ele, fica o STEP versionado

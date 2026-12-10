@@ -39,6 +39,7 @@ class InputHistory {
   uint8_t count_ = 0;
   uint32_t prev_ = 0;
   uint32_t lastUs_ = 0;
+  uint64_t sinceUs_ = 0;  // desde a última entrada (somado volta a volta)
   bool started_ = false;
   uint32_t revision_ = 0;
 };

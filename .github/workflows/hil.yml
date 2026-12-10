@@ -25,6 +25,11 @@ concurrency:
   group: hil
   cancel-in-progress: false
 
+# bash com pipefail em todo "run" (A-P3.47)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   bancada:
     name: Testes na bancada

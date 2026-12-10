@@ -61,6 +61,9 @@
     "envelope_travas_e_corpo_x_tampo": 0.0,
     "espaco_dos_fios_sob_botoes_x_base": 0.0,
     "espaco_dos_fios_sob_botoes_x_zona_placa_e_fios": 0.0,
+    "eletronica_x_espaco_dos_botoes": 0.0,
+    "plugue_do_j8_x_base": 0.0,
+    "plugue_do_j8_x_tampo": 0.0,
     "pes_x_base": 0.0,
     "pes_x_espaco_dos_botoes": 0.0,
     "guia_de_luz_x_eletronica": 0.0,
@@ -69,7 +72,68 @@
     "tubo_da_guia_x_espaco_dos_botoes": 0.0
   },
   "folga_terminais_ao_fundo_mm": 20.0,
-  "folga_eletronica_ao_tampo_mm": 3.0,
+  "folga_eletronica_ao_tampo_mm": {
+    "menor": 17.9,
+    "parte": "brook_plugue",
+    "por_parte": {
+      "placa_expansao": 35.4,
+      "bornes": 26.2,
+      "conector_jlf": 20.5,
+      "barra_oled": 32.9,
+      "usb_c": 35.1,
+      "barramentos": 26.9,
+      "devkit": 25.3,
+      "modulo_wroom": 22.2,
+      "portas_usb": 22.1,
+      "brook": 26.9,
+      "brook_plugue": 17.9,
+      "ph4": 36.6,
+      "trava_e_plugue": 24.4,
+      "jacks_da_placa": 32.4
+    }
+  },
+  "folga_eletronica_ao_tubo_da_guia_mm": 6.9,
+  "conectores_da_carrier": {
+    "brook_j6_topo_do_plugue_mm": 26.1,
+    "ph4_j8_boca": "virada para dentro do case (borda de trás da placa)",
+    "trava_j7_topo_do_plugue_mm": 19.6,
+    "jacks_j30_j32": {
+      "jacks": {
+        "J30": {
+          "botao": "B1",
+          "x_mm": 3.0
+        },
+        "J31": {
+          "botao": "B2",
+          "x_mm": 12.0
+        },
+        "J32": {
+          "botao": "B3",
+          "x_mm": 21.0
+        }
+      },
+      "boca_y_mm": -173.3,
+      "boca_ate_a_parede_de_tras_mm": 245.3,
+      "boca_ate_a_parede_da_frente_mm": -0.3,
+      "acessivel_com_o_case_fechado": true,
+      "abertura_na_parede_da_frente_mm": [
+        -1.9,
+        25.9,
+        6.6,
+        15.6
+      ],
+      "boca_ate_a_face_externa_mm": 1.7,
+      "obs": "boca na parede da frente, numa abertura só para os três (capa do plugue até 8 mm; eixo a 2,5 mm da placa, ESTIMATIVA)"
+    },
+    "topo_da_eletronica_mm": 26.1,
+    "plugue_do_j8_no_espaco_dos_botoes_mm3": 258.2,
+    "plugue_do_j8_sob_os_botoes": [
+      "UP"
+    ]
+  },
+  "avisos": [
+    "carrier v2: o plugue do J8 (PH de 4 vias, entrada lateral para dentro do case) ocupa 258 mm³ do espaço dos fios sob UP; se montar o J8, passe esses fios ao lado do plugue (ou deixe o J8 sem montar: L3 e R3 também têm borne)"
+  ],
   "placa_de_expansao": {
     "modelo": "carrier v2 do projeto (hardware/)",
     "placa_mm": [
@@ -202,7 +266,7 @@
     ],
     "furo_no_tampo_mm": 5.3,
     "ponta_acima_do_led_mm": 1.0,
-    "tubo_ate_mm": 26.5,
+    "tubo_ate_mm": 29.1,
     "led_mm": 19.7
   },
   "ressaltos": [
@@ -242,6 +306,13 @@
       "forma": "retangular (ponte)",
       "medida_mm": [
         13.0,
+        9.0
+      ]
+    },
+    "abertura dos jacks da carrier": {
+      "forma": "retangular (ponte)",
+      "medida_mm": [
+        27.7,
         9.0
       ]
     }
@@ -313,8 +384,8 @@
       "pes": "TPU 95A a 100 %"
     },
     "itens_g": {
-      "base": 321.7,
-      "tampo": 308.5,
+      "base": 321.1,
+      "tampo": 308.3,
       "pes_tpu": 3.7,
       "guia_de_luz": 0.9,
       "botao_LEFT": 7.4,
@@ -343,16 +414,16 @@
       "lastro_aco_maximo_1": 186.9,
       "lastro_aco_maximo_2": 77.4
     },
-    "total_sem_lastro_g": 865,
-    "total_com_lastro_g": 1129,
+    "total_sem_lastro_g": 864,
+    "total_com_lastro_g": 1128,
     "centro_de_gravidade_sem_lastro_mm": [
       83.3,
-      -52.9,
+      -52.8,
       28.7
     ],
     "centro_de_gravidade_com_lastro_mm": [
       89.7,
-      -58.3,
+      -58.2,
       22.6
     ],
     "centro_do_contorno_mm": [
@@ -386,12 +457,12 @@
       ]
     ],
     "distancia_do_cg_a_cada_pe_mm": [
-      152.8,
+      152.9,
       148.2,
       163.7,
-      159.4
+      159.3
     ],
-    "margem_do_cg_ate_a_borda_do_apoio_mm": 102.7,
+    "margem_do_cg_ate_a_borda_do_apoio_mm": 102.8,
     "atrito_referencia": {
       "PU adesivo (3M Bumpon SJ5744, fabricante)": 1.1
     },
@@ -402,5 +473,32 @@
     "base.3mf": "estanque",
     "tampo.stl": "estanque",
     "tampo.3mf": "estanque"
+  },
+  "pecas_impressao": [
+    "base.3mf",
+    "base.stl",
+    "tampo.3mf",
+    "tampo.stl"
+  ],
+  "previas": [
+    "previa.png",
+    "previa_fundo.png",
+    "previa_placa.png",
+    "previa_tampo_baixo.png"
+  ],
+  "origem": {
+    "argumentos": [
+      "--carrier-v2",
+      "--parafusos-por-baixo"
+    ],
+    "sha256": {
+      "gerar_case.py": "d1b73eec22ee65016be99e4507ab7aa820c26a27e676d1597eaf6b54c7f3248d",
+      "detalhes_web.py": "17c218ab01c244f9083a2e323b8ebd742ca1b4d47d02118f2e3cee567558b577",
+      "glb_web.py": "ad5025e9aa92f72fd3012433fdbc8581ace9583a8dac744b0f4de005d93ba1a4",
+      "origem.py": "a1176c0d949db69736d98601480c2991765dd1777e02fe6787711db96404b889",
+      "carrier_v2.py": "6fb4411bd57dd47f79daf37d6a7c4ef39ef9a27cf6674bf877a44c8826040e06",
+      "layouts": "d2ec59a8978a07e883f9ad3fbb7ad3faf10cc3c06e66ddf09dfdefc875c2d33a"
+    },
+    "cadquery": "2.8.0"
   }
 }

@@ -1,0 +1,33 @@
+{
+  "_leia": "Versões fixadas à mão nos workflows, que o Dependabot não acompanha (A-P3.50). firmware/tools/conferir_versoes_fixas.py confere que cada valor aparece onde diz e avisa quando 'revisar_desde' (a data em que o item entrou aqui ou foi revisto pela última vez) passa de 6 meses: confira a fonte, suba a versão (com o SHA-256 novo) nos workflows e aqui, e atualize a data. A imagem do KiCad tem o Dependabot (ecossistema docker, .github/docker/kicad/Dockerfile).",
+  "itens": [
+    {
+      "nome": "arduino-cli",
+      "valor": "ARDUINO_CLI_VERSAO: \"1.6.0\"",
+      "arquivos": [".github/workflows/ci.yml"],
+      "fonte": "https://github.com/arduino/arduino-cli/releases",
+      "revisar_desde": "2026-12-10"
+    },
+    {
+      "nome": "core esp32 do arduino-cli (o mesmo do PlatformIO)",
+      "valor": "ESP32_CORE: \"esp32:esp32@4.0.0\"",
+      "arquivos": [".github/workflows/ci.yml"],
+      "fonte": "firmware/tools/pacotes.snapshot.txt (framework-arduinoespressif32) e https://github.com/espressif/arduino-esp32/releases",
+      "revisar_desde": "2026-12-10"
+    },
+    {
+      "nome": "PrusaSlicer (AppImage, com SHA-256)",
+      "valor": "PRUSA_SHA256: 565f2f4bd4dbb05904a459d54db1916b6932124709c1d17b5aacfe9f5f2f1b03",
+      "arquivos": [".github/workflows/case-variantes.yml"],
+      "fonte": "https://github.com/prusa3d/PrusaSlicer/releases",
+      "revisar_desde": "2026-12-10"
+    },
+    {
+      "nome": "osv-scanner (binário, com SHA-256)",
+      "valor": "OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8",
+      "arquivos": [".github/workflows/osv.yml"],
+      "fonte": "https://github.com/google/osv-scanner/releases",
+      "revisar_desde": "2026-12-10"
+    }
+  ]
+}

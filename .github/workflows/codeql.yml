@@ -18,10 +18,16 @@ concurrency:
   group: codeql-${{ github.ref }}
   cancel-in-progress: true
 
+# bash com pipefail em todo "run" (A-P3.47)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   analisar:
     name: CodeQL (${{ matrix.linguagem }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read # ler o código
       actions: read # ler os workflows (linguagem "actions")

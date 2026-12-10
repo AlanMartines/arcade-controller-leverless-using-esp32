@@ -13,8 +13,10 @@
 //   [14..14+len) carga = bloco da config (sem a senha do Wi-Fi)
 //
 // Escrita só depois de um nvs_commit OK, no setor que NÃO tem a cópia mais
-// nova, com seq = mais nova + 1. No boot, sem `cfg` na NVS e com cópia
-// válida: restaura, loga e marca "config restaurada" (relatórios 8 e 10).
+// nova, com seq = mais nova + 1, e sempre com encodeConfig de uma config
+// lida inteira (nunca o bloco cru da NVS, A-P2.6/A-P3.14). No boot a decisão
+// é planBoot() (abaixo): com a NVS vazia OU inválida e uma cópia válida,
+// restaura, loga e marca "config restaurada" (relatórios 8 e 10).
 // O padrão de fábrica apaga os dois setores. Aqui só a codificação e a
 // escolha; o acesso à flash (esp_partition_*) é do firmware.
 #pragma once
@@ -42,6 +44,7 @@ size_t encodeSlot(const uint8_t* payload, size_t len, uint32_t seq, uint8_t* out
 
 struct SlotInfo {
   bool valid = false;
+  bool magic = false;  // "LVCF" no começo (mesmo com CRC errado): `seq` lido
   uint32_t seq = 0;
   uint16_t len = 0;
   const uint8_t* payload = nullptr;  // aponta para dentro do setor lido
@@ -59,7 +62,9 @@ struct WritePlan {
   uint8_t slot;  // 0 = A, 1 = B
   uint32_t seq;
 };
-// Onde e com que número gravar a próxima cópia.
+// Onde e com que número gravar a próxima cópia. Sem cópia válida, o seq
+// continua depois do maior seq de um setor com o magic (A-P3.5: um CRC
+// estragado não faz o contador voltar a 1 e a cópia velha "ganhar").
 WritePlan planWrite(const SlotInfo& a, const SlotInfo& b);
 
 // false se a cópia mais nova já tem exatamente esta carga (não grava à toa).
@@ -69,5 +74,19 @@ bool needsWrite(const SlotInfo& a, const SlotInfo& b, const uint8_t* payload, si
 // se ela não decodificar, tenta a outra. Devolve o índice usado ou -1 (aí
 // `out` não muda).
 int restore(const SlotInfo& a, const SlotInfo& b, Config& out);
+
+// O que o boot faz com a configuração (A-P2.6, A-P3.14). Pura e testada.
+struct BootPlan {
+  bool tryRestore = false;  // ler a cópia A/B; se uma decodificar, usá-la e regravar a NVS
+  bool migrate = false;     // regravar a NVS (formato atual) já no boot
+  bool syncBackup = false;  // pôr a cópia A/B em dia com encodeConfig(config)
+};
+//   modo seguro, Newer (somente leitura) ou Recovered: nada (a NVS fica como
+//     está, para um firmware mais novo ler de novo; a cópia não é tocada);
+//   Empty ou Invalid: tenta restaurar (antes, Invalid contava como "achada" e
+//     o blob cru ia para a cópia mais nova, apagando as cópias boas);
+//   Ok numa versão antiga (v1-v3) ou só as chaves 1.x: migra já no boot;
+//   Ok no formato atual: só a cópia A/B em dia.
+BootPlan planBoot(LoadStatus status, uint8_t version, bool legacyKeys, bool safeMode);
 
 }  // namespace cfgbackup

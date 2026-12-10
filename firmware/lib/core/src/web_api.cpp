@@ -258,7 +258,10 @@ size_t formatStatusJson(char* out, size_t cap, const WebStatus& s) {
     const uint8_t n = s.coreDumpAddrs ? (s.coreDumpAddrCount > 8 ? 8 : s.coreDumpAddrCount) : 0;
     for (uint8_t i = 0; i < n; ++i)
       j.add(i ? ",\"0x%08lx\"" : "\"0x%08lx\"", static_cast<unsigned long>(s.coreDumpAddrs[i]));
-    j.add("]}");
+    j.add("],\"elf\":");  // A-P3.15: firmware que travou
+    if (s.coreDumpElf) j.str(s.coreDumpElf);
+    else j.add("null");
+    j.add("}");
   }
   j.add(",\"elf_sha256\":");
   if (s.elfSha) j.str(s.elfSha);
@@ -266,6 +269,10 @@ size_t formatStatusJson(char* out, size_t cap, const WebStatus& s) {
   j.add(",\"build\":");
   if (s.buildId) j.str(s.buildId);
   else j.add("null");
+  j.add(",\"gravacao\":{\"resultado\":%u,\"contador\":%u}", s.lastSave, s.saveCount);
+  j.add(",\"carga_boot\":{\"estado\":%u,\"perfis_refeitos\":%u,\"global_refeito\":%s}", s.loadStatus,
+        s.loadBadProfiles & 0x0Fu, s.loadBadGlobal ? "true" : "false");
+  j.add(",\"sem_copia_ab\":%s", s.noBackup ? "true" : "false");
   j.add("}");
   return j.done();
 }
@@ -318,41 +325,4 @@ size_t formatBackupJson(char* out, size_t cap, const Config& c, const char* vers
   }
   j.add("]}}");
   return j.done();
-}
-
-namespace {
-int hexDigit(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return -1;
-}
-}  // namespace
-
-size_t parseBackupBlob(const char* json, size_t len, uint8_t* blob, size_t cap) {
-  if (json == nullptr || blob == nullptr) return 0;
-  static constexpr char kKey[] = "\"blob\"";
-  constexpr size_t k = sizeof(kKey) - 1;
-  size_t i = 0;
-  for (;; ++i) {
-    if (i + k > len) return 0;
-    if (memcmp(json + i, kKey, k) == 0) break;
-  }
-  i += k;
-  while (i < len && (json[i] == ' ' || json[i] == '\t' || json[i] == '\n' || json[i] == '\r')) ++i;
-  if (i >= len || json[i] != ':') return 0;
-  ++i;
-  while (i < len && (json[i] == ' ' || json[i] == '\t' || json[i] == '\n' || json[i] == '\r')) ++i;
-  if (i >= len || json[i] != '"') return 0;
-  ++i;
-  size_t n = 0;
-  while (i < len && json[i] != '"') {
-    if (i + 1 >= len || n >= cap) return 0;
-    const int hi = hexDigit(json[i]), lo = hexDigit(json[i + 1]);
-    if (hi < 0 || lo < 0) return 0;
-    blob[n++] = static_cast<uint8_t>(hi << 4 | lo);
-    i += 2;
-  }
-  if (i >= len) return 0;  // sem as aspas de fechamento
-  return n;
 }

@@ -10,6 +10,7 @@
 #include "freertos/task.h"
 #include "menu.h"
 #include "pins.h"
+#include "wifi_screen.h"
 
 namespace {
 
@@ -194,8 +195,7 @@ TaskHandle_t gOledTask = nullptr;
 volatile uint8_t gOledContrast = 0x8F;
 volatile bool gOledAsleep = false;
 volatile uint8_t gOledShift = 0;
-char gOledWeb[24] = "";    // nome da rede no modo configuração
-char gOledWebPw[24] = "";  // senha mostrada (vazia = não mostra)
+WifiScreen gOledWeb;  // tela do modo configuração (wifi_screen.h)
 // Aviso ampliado
 char gOledFlashTitle[12] = "", gOledFlashValue[12] = "";
 volatile uint32_t gOledFlashUs = 0;
@@ -368,18 +368,14 @@ void drawGame(const OledGame& g, int ox) {
   }
 }
 
+// A-P3.23: o nome da rede como é e a senha numa linha só dela (21 colunas).
 void drawWeb(uint32_t physical) {
   memset(gFb, 0, sizeof(gFb));
-  char line[32];
-  text(0, 0, "CONFIG WIFI");
-  text(0, 10, gOledWeb);
-  if (gOledWebPw[0]) {
-    (void)snprintf(line, sizeof(line), "SENHA %s", gOledWebPw);
-    text(0, 20, line);
-  }
-  text(0, 30, "192.168.4.1");
+  for (size_t i = 0; i < kWifiScreenLines; ++i) text(0, static_cast<int>(10 * i), gOledWeb.line[i]);
   for (const auto& sp : kSpots) dot(sp.x, sp.y, 4, physical & sp.button);
 }
+
+bool oledDrawable(char c) { return c != 0 && strchr(kGlyphs, c) != nullptr; }
 
 // ---------------------------------------------------------- tarefa ----
 
@@ -469,7 +465,7 @@ void task(void*) {
       drawConfirm(gOledHoldLeftMs, gOledWindowLeftMs);
     } else if (s.menu) {
       drawMenu(s.view);
-    } else if (gOledWeb[0]) {
+    } else if (gOledWeb.line[0][0]) {
       drawWeb(s.game.physical);
     } else if (flashOn) {
       drawFlash();
@@ -516,12 +512,16 @@ bool oledBegin(uint8_t contrast) {
     return false;
   }
   gOledContrast = contrast;
+  // Sem a tarefa não há display (A-P3.30): o menu não pode abrir às cegas.
+  if (xTaskCreatePinnedToCore(task, "oled", 4096, nullptr, 1, &gOledTask, 0) != pdPASS) {
+    gOledTask = nullptr;
+    Wire.end();
+    Serial.println("leverless: tarefa do OLED não criada; seguindo sem display");
+    return false;
+  }
   gOledPresent = true;
-  xTaskCreatePinnedToCore(task, "oled", 4096, nullptr, 1, &gOledTask, 0);
   return true;
 }
-
-bool oledPresent() { return gOledPresent; }
 
 void oledSetContrast(uint8_t contrast) { gOledContrast = contrast; }
 
@@ -533,18 +533,9 @@ void oledSetSleep(bool asleep, uint8_t shift) {
 }
 
 void oledSetWebInfo(const char* ssid, const char* password) {
-  size_t i = 0;
-  for (; ssid[i] && i + 1 < sizeof(gOledWeb); ++i)
-    gOledWeb[i] = (ssid[i] >= 'a' && ssid[i] <= 'z') ? ssid[i] - 'a' + 'A' : ssid[i];
-  gOledWeb[i] = 0;
-  if (password) {
-    // Senha com letra que a fonte não tem (escolhida na página): não mostra
-    // nada errado: quem escolheu sabe qual é.
-    bool drawable = strlen(password) < sizeof(gOledWebPw);
-    for (const char* c = password; drawable && *c; ++c) drawable = strchr(kGlyphs, *c) != nullptr;
-    strncpy(gOledWebPw, drawable ? password : "(A ESCOLHIDA)", sizeof(gOledWebPw) - 1);
-    gOledWebPw[sizeof(gOledWebPw) - 1] = 0;
-  }
+  // Senha longa demais ou com letra que a fonte não tem (escolhida na
+  // página): "(A ESCOLHIDA)", nunca um pedaço dela (wifi_screen.h).
+  formatWifiScreen(ssid, password, oledDrawable, gOledWeb);
   gOledDirty = true;
 }
 

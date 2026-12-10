@@ -4,10 +4,13 @@
 //
 // O WebHID falso responde com os BYTES dos vetores do firmware
 // (firmware/test/vetores/protocolo4.json, gerados do lib/core) e imita as
-// regras do feature.cpp que a página precisa ver: situação no relatório 7,
-// trava (configChangeAllowed + comandos 2, 3, 4, 8 e 10), perfil ativo que
+// regras do feature.cpp que a página precisa ver (com `comId`, o GET vem com
+// o ID do relatório no 1º byte, como o Chrome pode entregar): situação no relatório 7,
+// trava (configChangeAllowed + comandos 2, 3, 4, 8, 10 e 11), perfil ativo que
 // não pode ser desativado, confirmação física dos comandos 3 e 4 e
-// "aplicar" que troca a configuração publicada pela que foi escrita.
+// "aplicar" que troca a configuração publicada pela que foi escrita depois
+// de a gravação adiada terminar (situação 1 por algumas leituras, depois 8,
+// ou 9 = a gravação falhou, ou 10 = a config mudou no controle).
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { readFileSync, existsSync, statSync } from "node:fs";
@@ -90,6 +93,12 @@ export async function focoVisivel(page: Page) {
 export type OpcoesHid = {
   modo?: number; trava?: boolean; chave?: boolean; estado?: number;
   protocoloInfo?: number; protocoloResposta?: number; jaPermitido?: boolean; leiturasConfirmacao?: number;
+  // Aplicar: leituras do relatório 7 em "aceito" antes do resultado, e o
+  // resultado (8 executado, 9 a gravação falhou, 10 desatualizado).
+  leiturasGravacao?: number; resultadoAplicar?: number;
+  // O Chrome pode devolver o ID do relatório no 1º byte do GET: o falso
+  // imita isso em todos os relatórios (revisão, achado 2).
+  comId?: boolean;
 };
 
 const hexDe = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -105,14 +114,16 @@ export function dadosHid(o: OpcoesHid = {}) {
   info[17] = (o.estado ?? P.ESTADO.tela) | (o.chave ? P.ESTADO.travaChave : 0);
   info[18] = 0;
   info.fill(0, 20, 24);
-  const rel: Record<number, string> = { 2: hexDe(info) };
+  // O firmware de protocolo 3 (2.1.0) responde a info com 24 bytes.
+  const rel: Record<number, string> = { 2: hexDe(info[0] === 3 ? info.slice(0, P.TAM_INFO_V3) : info) };
   v.config.perfis.forEach((p: unknown, i: number) => { rel[3 + i] = hexDe(P.codificarPerfil(p)); });
   rel[8] = V.estatisticas[0].hex;
   rel[9] = V.historico[0].hex;
   rel[10] = V.diagnostico.find((d: { nome: string }) => d.nome === "nada").hex;
   rel[11] = V.travamento.find((d: { nome: string }) => d.nome === "ausente").hex;
-  return { rel, ativo: info[6], protocoloResposta: o.protocoloResposta ?? P.PROTOCOLO, jaPermitido: o.jaPermitido ?? false,
-    chave: Boolean(o.chave), leiturasConfirmacao: o.leiturasConfirmacao ?? 3 };
+  return { rel, ativo: info[6], protocoloResposta: o.protocoloResposta ?? o.protocoloInfo ?? P.PROTOCOLO, jaPermitido: o.jaPermitido ?? false,
+    comId: Boolean(o.comId), chave: Boolean(o.chave), leiturasConfirmacao: o.leiturasConfirmacao ?? 3,
+    leiturasGravacao: o.leiturasGravacao ?? 2, resultadoAplicar: o.resultadoAplicar ?? 8 };
 }
 
 // Roda dentro da página (addInitScript): não pode usar nada de fora.
@@ -123,9 +134,10 @@ function hidFalso(d: ReturnType<typeof dadosHid>) {
   let encenado: Record<number, Uint8Array> | null = null;
   let sit = 0;
   let confirmando = 0;
+  let gravando = 0;
   const log: [string, number, number[]][] = [];
   const ouvintes: Record<string, ((e: unknown) => void)[]> = {};
-  const travado = () => rel[2][5] === 1 || d.chave;
+  const travado = () => rel[2][5] === 1 || d.chave || Boolean(rel[2][17] & 32);
   const copia = () => Object.fromEntries(Object.entries(rel).map(([k, v]) => [k, Uint8Array.from(v)]));
   let permitido = d.jaPermitido;
   const disp = {
@@ -139,24 +151,30 @@ function hidFalso(d: ReturnType<typeof dadosHid>) {
       let b: Uint8Array;
       if (id === 7) {
         if (sit === 3 && --confirmando <= 0) sit = 8;
+        if (gravando && --gravando <= 0) {
+          // A gravação adiada terminou: publica (8) ou descarta (9, 10).
+          sit = d.resultadoAplicar;
+          if (sit === 8 && encenado) Object.assign(rel, encenado);
+          encenado = null;
+        }
         b = Uint8Array.from([0x4c, 0x56, d.protocoloResposta, sit]);
       } else {
         if (!rel[id]) throw new DOMException("relatório desconhecido", "NotAllowedError");
         b = Uint8Array.from(rel[id]);
       }
+      if (d.comId) b = Uint8Array.from([id, ...b]);
       return new DataView(b.buffer);
     },
     async sendFeatureReport(id: number, dados: BufferSource) {
       const b = new Uint8Array(ArrayBuffer.isView(dados) ? dados.buffer.slice(dados.byteOffset, dados.byteOffset + dados.byteLength) : dados);
       log.push(["set", id, Array.from(b)]);
       if (id === 7) {
-        if (b[0] !== 0x4c || b[1] !== 0x56 || b[2] !== 4) { sit = 6; return; }
+        if (b[0] !== 0x4c || b[1] !== 0x56 || b[2] !== d.protocoloResposta) { sit = 6; return; }
         const cmd = b[3];
-        if (travado() && [2, 3, 4, 8, 10].includes(cmd)) { sit = 2; return; }
+        if (travado() && [2, 3, 4, 8, 10, 11].includes(cmd)) { sit = 2; return; }
         if (cmd === 1 || cmd === 2) {
-          if (encenado) Object.assign(rel, encenado);
-          encenado = null;
-          sit = 8;
+          sit = 1;
+          gravando = Math.max(1, d.leiturasGravacao);
         } else if (cmd === 3 || cmd === 4) {
           sit = 3;
           confirmando = d.leiturasConfirmacao;
@@ -189,6 +207,9 @@ function hidFalso(d: ReturnType<typeof dadosHid>) {
   (window as unknown as Record<string, unknown>).__hid = {
     log, disp, rel,
     definir(id: number, h: string) { rel[id] = hex(h); },
+    // Muda um byte de um relatório (como se o menu, um atalho ou a chave
+    // LOCK mudassem algo no controle).
+    byte(id: number, i: number, v: number) { rel[id][i] = v; },
     entrada(bytes: number[]) {
       const ev = { reportId: 1, data: new DataView(Uint8Array.from(bytes).buffer), timeStamp: performance.now(), device: disp };
       for (const f of ouvintes.inputreport || []) f(ev);

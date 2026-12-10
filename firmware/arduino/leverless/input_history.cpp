@@ -25,8 +25,12 @@ void InputHistory::update(uint32_t mask, uint32_t nowUs) {
   if (!started_) {
     started_ = true;
     lastUs_ = nowUs;
+    sinceUs_ = 0;
     prev_ = 0;  // o que já está segurado no começo conta como aperto
   }
+  // Soma volta a volta (A-P2.3): o µs de 32 bits dá a volta a cada ~71,6 min.
+  sinceUs_ += nowUs - lastUs_;
+  lastUs_ = nowUs;
   const uint8_t dir = numpadDirection(mask);
   const uint32_t pressed = mask & ~prev_ & ~btn::DIRECTIONS;
   const bool dirChanged = dir != numpadDirection(prev_);
@@ -36,8 +40,9 @@ void InputHistory::update(uint32_t mask, uint32_t nowUs) {
   HistoryEntry& e = entries_[head_];
   e.dir = dir;
   e.buttons = pressed;
-  e.dtMs = (nowUs - lastUs_) / 1000;
-  lastUs_ = nowUs;
+  const uint64_t ms = sinceUs_ / 1000u;
+  e.dtMs = ms > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(ms);
+  sinceUs_ = 0;
   head_ = static_cast<uint8_t>((head_ + 1) % kSize);
   if (count_ < kSize) ++count_;
   ++revision_;

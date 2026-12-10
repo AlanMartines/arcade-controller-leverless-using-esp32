@@ -135,11 +135,40 @@ test("Gamepad API standard → bits do firmware (consoles.cpp, XInput)", () => {
 
 test("opções pela URL", () => {
   const L = { hitbox: { alavanca: {} }, compacto: {} };
-  assert.deepEqual(O.lerOpcoes("", L), { fonte: "gamepad", layout: "hitbox", alavanca: false, fundo: "transparente", historico: true, limpo: false });
-  const o = O.lerOpcoes("?fonte=serial&layout=compacto&alavanca=1&fundo=verde&historico=0&limpo=1", L);
-  assert.deepEqual(o, { fonte: "serial", layout: "compacto", alavanca: false, fundo: "verde", historico: false, limpo: true });
+  assert.deepEqual(O.lerOpcoes("", L), { fonte: "gamepad", layout: "hitbox", alavanca: false, fundo: "transparente", historico: true, limpo: false, layout_hid: 0, lang: "" });
+  const o = O.lerOpcoes("?fonte=serial&layout=compacto&alavanca=1&fundo=verde&historico=0&limpo=1&layout_hid=1&lang=en", L);
+  assert.deepEqual(o, { fonte: "serial", layout: "compacto", alavanca: false, fundo: "verde", historico: false, limpo: true, layout_hid: 1, lang: "en" });
   const url = O.urlDasOpcoes("https://x/overlay/", { ...o, layout: "hitbox", alavanca: true });
   assert.deepEqual(O.lerOpcoes(new URL(url).search, L), { ...o, layout: "hitbox", alavanca: true, limpo: true });
+});
+
+test("botões: overlay e treino usam a lista do protocolo (A-P3.68)", () => {
+  assert.deepEqual(O.BOTOES, P.BOTOES);
+  assert.deepEqual(T.BOTOES.slice(0, P.BOTOES.length), P.BOTOES);
+  assert.equal(T.BOTOES[17], "Capture");
+});
+
+test("Gamepad API sem mapeamento (modo HID): hat e layout HID (A-P2.17)", () => {
+  // Hat do Chrome: eixo depois dos 6 analógicos, 8 posições em passos de 2/7.
+  const ax = (hat) => [0, 0, 0, 0, 0, 0, hat];
+  assert.equal(O.direcoesDoHat(ax(-1)), B.UP);
+  assert.equal(O.direcoesDoHat(ax(-1 + 2 / 7)), B.UP | B.RIGHT);
+  assert.equal(O.direcoesDoHat(ax(-1 + 4 / 7)), B.RIGHT);
+  assert.equal(O.direcoesDoHat(ax(1 / 7)), B.DOWN);
+  assert.equal(O.direcoesDoHat(ax(5 / 7)), B.LEFT);
+  assert.equal(O.direcoesDoHat(ax(1)), B.UP | B.LEFT);
+  assert.equal(O.direcoesDoHat(ax(9 / 7)), 0); // solto
+  // Linux: HAT0X/HAT0Y como dois eixos.
+  assert.equal(O.direcoesDoHat([0, 0, 0, 0, 0, 0, 1, 1]), B.DOWN | B.RIGHT);
+  assert.equal(O.direcoesDoHat([0, 0, 0, 0, 0, 0, 0, 0]), 0);
+  assert.equal(O.direcoesDoHat([0, 0, 0, 0, 0, 0]), null);
+  assert.equal(O.direcoesDoHat([0, 0, 0, 0, 0, 0, 0.4]), null); // analógico, não hat
+  // Botões pela ordem do layout HID: B1 é o botão 1 no PS3/DInput e o 0 no Android.
+  const pad = (aperta, hat) => ({ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: aperta.includes(i) })), axes: ax(hat) });
+  assert.equal(O.mascaraDoPadHid(pad([1], -1 + 4 / 7), 0), B.B1 | B.RIGHT);
+  assert.equal(O.mascaraDoPadHid(pad([0], 9 / 7), 1), B.B1);
+  // Sem hat: os dois primeiros eixos.
+  assert.equal(O.mascaraDoPadHid({ buttons: [], axes: [0, 1] }, 0), B.DOWN);
 });
 
 // ------------------------------------------------------------- treino --
@@ -205,6 +234,32 @@ test("linha do tempo: tempos absolutos, várias leituras e perda", () => {
   assert.equal(l2.perdidas, 4);
   assert.equal(l2.eventos[0].perda, 4);
   assert.equal(l2.eventos.length, 11);
+});
+
+test("linha do tempo: reconexão e reinício do controle não inventam perdas (A-P2.16)", () => {
+  const l = new T.LinhaDoTempo();
+  l.acrescentar(P.decodificarHistorico(rel9(500, [[B.B1, 10]])));
+  l.acrescentar(P.decodificarHistorico(rel9(501, [[0, 2000], [B.B1, 10]])));
+  assert.equal(l.perdidas, 0);
+  // Reconectou (A-P2.16): a primeira leitura só ancora.
+  l.reancorar();
+  assert.deepEqual(l.acrescentar(P.decodificarHistorico(rel9(9000, [[B.B2, 10]]))), []);
+  assert.equal(l.perdidas, 0);
+  // Controle reiniciou sem a página perceber: a revisão volta para trás.
+  assert.deepEqual(l.acrescentar(P.decodificarHistorico(rel9(1, [[B.B3, 10]]))), []);
+  assert.equal(l.perdidas, 0);
+  const novos = l.acrescentar(P.decodificarHistorico(rel9(2, [[0, 5000], [B.B3, 10]])));
+  assert.deepEqual(novos.map((e) => e.mascara), [0]);
+});
+
+test("apertouAtaque: só borda de subida de ataque, ignorando perdas (A-P3.42)", () => {
+  const ap = (novos, antes) => T.apertouAtaque(novos, antes).apertou;
+  assert.equal(ap([{ mascara: B.DOWN }], 0), false);
+  assert.equal(ap([{ mascara: B.B1 }], 0), true);
+  assert.equal(ap([{ mascara: B.B1 }], B.B1), false); // já estava apertado
+  assert.equal(ap([{ mascara: 0 }, { mascara: B.B2 }], B.B1), true);
+  assert.equal(ap([{ mascara: B.B1, perda: 3 }], 0), false);
+  assert.deepEqual(T.apertouAtaque([{ mascara: B.DOWN }, { mascara: B.DOWN | B.B3 }], 0), { apertou: true, mascara: B.DOWN | B.B3 });
 });
 
 test("movimentos, dash, plink, resumo e CSV", () => {

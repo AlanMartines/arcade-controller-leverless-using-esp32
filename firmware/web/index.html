@@ -22,7 +22,7 @@
     <section id="c-senha" class="cartao">
       <h2 data-t="senhaT">Senha da rede</h2>
       <p id="senha-padrao" class="aviso" hidden data-t="senhaPadrao">A rede ainda usa a senha padrão `leverless`. Troque por uma sua para liberar a configuração.</p>
-      <p class="nota" data-t="senhaNota">De 8 a 63 caracteres, sem acento. Vale a partir da próxima vez que entrar neste modo. O padrão de fábrica apaga a senha.</p>
+      <p class="nota" data-t="senhaNota">De 8 a 63 caracteres, sem acento. Vale na hora: o aparelho cai e precisa entrar de novo na rede com a senha nova. O padrão de fábrica apaga a senha.</p>
       <form id="form-senha" class="linha">
         <input id="senha" type="password" minlength="8" maxlength="63" autocomplete="new-password" aria-label="Nova senha" data-t-rotulo="novaSenha">
         <button type="submit" class="botao secundario" data-t="trocarSenha">Trocar senha</button>
@@ -55,6 +55,8 @@
         <div><dt data-t="gpio">GPIOs reconfigurados</dt><dd id="gpio">–</dd></div>
         <div><dt>Build</dt><dd id="build">–</dd></div>
         <div><dt>ELF sha256</dt><dd id="elf">–</dd></div>
+        <div><dt data-t="ultimaGravacao">Última gravação da configuração</dt><dd id="ultima-gravacao">–</dd></div>
+        <div><dt data-t="carga">Configuração no boot</dt><dd id="carga">–</dd></div>
       </dl>
       <p class="nota" data-t="teleNota">A latência e o polling da USB só são medidos no modo USB HID, pelo configurador do computador.</p>
       <details>
@@ -73,6 +75,7 @@
       <div id="travamento" hidden>
         <h3 data-t="travamentoT">Relatório de travamento</h3>
         <textarea id="travamento-texto" rows="6" readonly spellcheck="false"></textarea>
+        <p id="travamento-elf" class="aviso" hidden></p>
         <p class="acoes">
           <button id="copiar-travamento" type="button" class="botao secundario" data-t="copiarTravamento">Copiar</button>
           <button id="apagar-travamento" type="button" class="botao perigo" disabled data-t="apagarTravamento">Apagar o relatório</button>

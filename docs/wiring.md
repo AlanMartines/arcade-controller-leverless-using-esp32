@@ -145,19 +145,21 @@ Não use acendedor piezoelétrico nem outra fonte de faísca: o pulso pode danif
 
 ## Com a PCB carrier v2 (opcional)
 
-A placa de expansão pronta continua sendo o padrão. A carrier v2 (revisão v2.1) da pasta [hardware/](../hardware/) é uma alternativa que **nunca foi fabricada nem testada**. O case dela é `gerar_case.py --carrier-v2`.
+A placa de expansão pronta continua sendo o padrão. A carrier v2 (revisão v2.2) da pasta [hardware/](../hardware/) é uma alternativa que **nunca foi fabricada nem testada**. O case dela é `gerar_case.py --carrier-v2`.
 
 - **DevKit:** serve a **DevKitC-1** (fileira interna, marcada "C1") e a **YD-ESP32-S3** (fileira externa, marcada "YD"). As duas usam a mesma fileira J1.
 - **Botões:** cada um tem um **borne de parafuso de 2 vias** com o nome na serigrafia: 1 = sinal, 2 = GND. São 2 fios por botão, sem GND em cadeia. Os bornes ficam nas bordas da placa, com a entrada dos fios para fora; os parafusos ficam por cima.
 - **USB:** o cabo do controle vai no **USB-C da carrier**, na parede da frente do case. Ele chega à USB nativa da DevKit pelos pinos (GPIO19/20). **Não ligue a porta `USB` da DevKit ao mesmo tempo.** A porta `UART` da DevKit continua livre para log e gravação.
 - **Alavanca:** a JLF entra no conector **JST NH** de 5 vias (`JLF`), em paralelo com os bornes das direções. O chicote precisa do housing H5P-SHF-AA na ponta da placa. Ordem adotada na placa: 1 GND, 2 Baixo, 3 Cima, 4 Direita, 5 Esquerda (Arcade Otaku Wiki). As fontes divergem (compare com a tabela do vendedor [acima](#com-alavanca-arcade-stick)): **confira com o multímetro**. Se sair trocado, a orientação ou o remapeamento resolvem sem mexer no fio.
 - **Pull-up e 1 nF:** os lugares existem na placa, mas vêm vazios. Monte os dois juntos, e só se houver ruído.
-- **Display:** o conector `EXP` (3V3, GND, GPIO41/SDA, GPIO42/SCL) é o do display OLED I²C (ver [Display OLED](#display-oled-opcional)).
-- **Conectores opcionais da v2.1** (não montados; pinagem em [hardware/README.md](../hardware/README.md)): JST PH de 2 vias para a chave de trava (pino 1 = sinal, vai ao `IO21`; pino 2 = GND); barra 2×10 para o chicote de 20 vias da Brook e JST PH de 4 vias (L3, R3), em paralelo com os bornes; 3 jacks de 3,5 mm para `B1`, `B2` e `B3` (ponta = sinal, corpo = GND). O VCC do chicote Brook não é ligado. **Confira o chicote com o multímetro.**
+- **Display:** o conector `EXP` (`J2`) é o do display OLED I²C, na v2.2 na ordem do módulo: 1 GND, 2 3V3, 3 SCL (GPIO42), 4 SDA (GPIO41). Um cabo reto de 4 vias do módulo das fotos liga pino a pino. Na v2.1 a ordem era a inversa (3V3, GND, SDA, SCL): um cabo reto inverteria a alimentação. Confira a serigrafia da sua placa ([Display OLED](#display-oled-opcional)).
+- **Conectores opcionais** (não montados; pinagem em [hardware/README.md](../hardware/README.md)): JST PH de 2 vias para a chave de trava (`J7`, ao lado do SRV05-4 U5; pino 1 = sinal, vai ao `IO21`; pino 2 = GND); barra 2×10 para o chicote de 20 vias da Brook e JST PH de 4 vias (L3, R3), em paralelo com os bornes; 3 jacks de 3,5 mm (4 terminais, ST-005-G) para `B1`, `B2` e `B3` (ponta = sinal, corpo = GND), na borda da frente, com a boca para fora e um SRV05-4 próprio (U7); barra de pads de acesso `J9` (GND, IO47, IO40, IO39, EN, IO0). O VCC do chicote Brook não é ligado. **Confira o chicote com o multímetro.**
 
 ## Extras opcionais
 
 Todos ligam aos bornes da mesma placa de expansão. Os GPIOs estão em [pinout.md](pinout.md#extras-opcionais).
+
+> **Buzzer, saída serial do overlay e LED da DevKitC-1 v1.1 pedem firmware recompilado.** O firmware do gravador web vem com o buzzer e a saída serial desligados (`-1` no `pins.h`) e com o LED de status no GPIO48 (YD-ESP32-S3 e DevKitC-1 v1.0). Para usar qualquer um deles, mude o `pins.h` e grave pelo PlatformIO ou pela Arduino IDE ([README](../README.md#como-gravar)). Na DevKitC-1 v1.1, sem isso, o LED fica apagado e somem as piscadas de estado e o aviso "segure Start"; com o display OLED, a tela mostra o mesmo. A chave de trava e os jacks funcionam com o firmware do gravador.
 
 | Extra | Borne do sinal | Outro terminal | Observação |
 |---|---|---|---|

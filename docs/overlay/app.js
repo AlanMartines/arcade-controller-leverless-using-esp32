@@ -10,20 +10,27 @@
 // Layouts: cópia de case/layouts/*.json em layouts.js (gerada; ver o topo
 // dele). Lógica pura (notação, quadro da UART, Gamepad) em overlay.js.
 //
+// Conexão WebHID comum em ../configurar/hid.js; textos em textos.js
+// (?lang=pt|en).
+//
 // Sem innerHTML (CSP com Trusted Types): tudo é montado com nós do DOM.
 
 import * as O from "./overlay.js";
 import { LAYOUTS } from "./layouts.js";
 import * as P from "../configurar/protocolo.js";
+import * as H from "../configurar/hid.js";
+import { escolherIdioma, criarT, traduzirPagina } from "../configurar/textos.js";
+import { HTML_EN, TX } from "./textos.js";
 
 const NS = "http://www.w3.org/2000/svg";
-const VIDS = [0x303a, 0x1209];
-const PAGINA_CONFIG = 0xff00;
-const FILTROS = VIDS.map((vendorId) => ({ vendorId, usagePage: PAGINA_CONFIG }));
 const MASCARA_UART = (1 << 18) - 1; // 17 botões + Capture
 
 const $ = (id) => document.getElementById(id);
 const opcoes = O.lerOpcoes(location.search, LAYOUTS);
+const LANG = escolherIdioma();
+const EN = LANG === "en";
+const t = criarT(LANG, TX);
+if (EN) opcoes.lang = "en";
 const historico = new O.Historico(16);
 
 let desenhar = () => {};
@@ -105,7 +112,7 @@ function aplicarOpcoes() {
   $("abrir-limpo").href = url;
   const precisaConectar = opcoes.fonte !== "gamepad" && !disp && !porta;
   $("conectar-limpo").hidden = !(opcoes.limpo && precisaConectar);
-  $("conectar").textContent = opcoes.fonte === "gamepad" ? "Procurar controle" : "Conectar";
+  $("conectar").textContent = t(opcoes.fonte === "gamepad" ? "procurar" : "conectar");
   montar();
 }
 
@@ -114,6 +121,7 @@ function preencher() {
   $("layout").value = opcoes.layout;
   $("fundo").value = opcoes.fundo;
   $("mostrar-historico").checked = opcoes.historico;
+  $("layout-hid").checked = opcoes.layout_hid === 1;
   for (const r of document.querySelectorAll('input[name="fonte"]')) r.checked = r.value === opcoes.fonte;
 }
 
@@ -122,7 +130,7 @@ function preencher() {
 function escolherPad() {
   const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
   if (!pads.length) return null;
-  const nosso = pads.find((p) => /303a|1209/i.test(p.id));
+  const nosso = pads.find((p) => H.padNosso(p.id));
   if (padEscolhido !== null) {
     const p = pads.find((x) => x.index === padEscolhido);
     if (p) return p;
@@ -130,14 +138,11 @@ function escolherPad() {
   return nosso || pads.reduce((a, b) => (b.timestamp > a.timestamp ? b : a));
 }
 
+// Modo HID sem mapeamento "standard": botões na ordem do layout HID
+// escolhido e direções no hat (A-P2.17), em overlay.js.
 function mascaraDoPad(p) {
   if (p.mapping === "standard") return O.mascaraDoGamepad(p);
-  // Modo HID sem mapeamento "standard": a ordem dos botões é a do layout HID.
-  let m = 0;
-  P.LAYOUT_HID[0].forEach((bit, i) => {
-    if (bit >= 0 && p.buttons[bit] && p.buttons[bit].pressed) m |= 1 << i;
-  });
-  return (m | (O.mascaraDoGamepad({ buttons: [], axes: p.axes.slice(0, 2) }) & 0xf)) >>> 0;
+  return O.mascaraDoPadHid(p, opcoes.layout_hid);
 }
 
 function lacoGamepad() {
@@ -146,7 +151,7 @@ function lacoGamepad() {
     if (p) {
       if ($("estado").dataset.pad !== p.id) {
         $("estado").dataset.pad = p.id;
-        estado(`Controle: ${p.id}`);
+        estado(t("controle", p.id));
       }
       novaMascara(mascaraDoPad(p), p.timestamp || performance.now());
     }
@@ -166,15 +171,15 @@ async function abrirHid(d) {
       const info = P.decodificarInfo(await ler(P.ID.info, P.TAM.info));
       const perfil = P.decodificarPerfil(await ler(P.ID.perfil + info.global.ativo, P.TAM.perfil), info.global.ativo);
       hid = { layout: info.global.layout_hid, dpad: perfil.dpad };
-      estado(`Conectado a ${d.productName} (firmware ${info.versao}), modo HID.`);
+      estado(t("conectadoHid", d.productName, info.versao));
     } catch (e) {
       hid = { layout: 0, dpad: 0 };
-      estado(`Conectado a ${d.productName}, sem ler a configuração (${e.message}): usando o layout HID padrão.`);
+      estado(t("semConfig", d.productName, e.message));
     }
     d.addEventListener("inputreport", aoRelatorio);
   } catch (e) {
     disp = null;
-    estado(`Não conectou: ${e.message}`);
+    estado(t("naoConectou", e.message));
   }
   aplicarOpcoes();
 }
@@ -189,10 +194,10 @@ function aoRelatorio(e) {
 
 async function conectarHid() {
   try {
-    const [d] = await navigator.hid.requestDevice({ filters: FILTROS });
+    const d = await H.pedir();
     if (d) await abrirHid(d);
   } catch (e) {
-    estado(`Não conectou: ${e.message}`);
+    estado(t("naoConectou", e.message));
   }
 }
 
@@ -204,7 +209,7 @@ async function abrirSerial(p) {
   try {
     await p.open({ baudRate: O.SERIAL_BAUD });
     porta = p;
-    estado(`Porta serial aberta a ${O.SERIAL_BAUD} baud. Aperte um botão.`);
+    estado(t("serialAberta", O.SERIAL_BAUD));
     aplicarOpcoes();
     while (porta && p.readable) {
       leitura = p.readable.getReader();
@@ -221,7 +226,7 @@ async function abrirSerial(p) {
       }
     }
   } catch (e) {
-    estado(`Porta serial: ${e.message}`);
+    estado(t("serialErro", e.message));
   }
   porta = null;
   aplicarOpcoes();
@@ -231,7 +236,7 @@ async function conectarSerial() {
   try {
     abrirSerial(await navigator.serial.requestPort());
   } catch (e) {
-    estado(`Nenhuma porta escolhida (${e.message}).`);
+    estado(t("semPorta", e.message));
   }
 }
 
@@ -246,10 +251,10 @@ function demonstrar() {
     clearTimeout(demo);
     demo = 0;
     novaMascara(0);
-    $("demo").textContent = "Demonstração";
+    $("demo").textContent = t("demo");
     return;
   }
-  $("demo").textContent = "Parar demonstração";
+  $("demo").textContent = t("pararDemo");
   let i = 0;
   const passo = () => {
     const [m, ms] = ROTEIRO[i++ % ROTEIRO.length];
@@ -266,19 +271,29 @@ function conectar() {
   else if (opcoes.fonte === "serial") conectarSerial();
   else {
     const p = escolherPad();
-    estado(p ? `Controle: ${p.id}` : "Nenhum controle ainda: aperte um botão dele com esta página aberta.");
+    estado(p ? t("controle", p.id) : t("semControle"));
   }
 }
 
 function avisoApi() {
-  const falta = (opcoes.fonte === "webhid" && !("hid" in navigator)) ? "Este navegador não tem WebHID: use o Chrome ou o Edge do computador, ou a fonte Gamepad API."
-    : (opcoes.fonte === "serial" && !("serial" in navigator)) ? "Este navegador não tem Web Serial: use o Chrome, o Edge ou o Firefox 151+."
+  const falta = (opcoes.fonte === "webhid" && !("hid" in navigator)) ? t("semWebhid")
+    : (opcoes.fonte === "serial" && !("serial" in navigator)) ? t("semSerial")
       : "";
   $("sem-api").textContent = falta;
   $("sem-api").hidden = !falta;
   $("conectar").disabled = Boolean(falta);
 }
 
+traduzirPagina(document, LANG, HTML_EN);
+{
+  const outro = EN ? "pt" : "en";
+  const a = $("trocar-idioma");
+  a.textContent = t("outroIdioma");
+  a.href = `?lang=${outro}`;
+  a.hreflang = outro;
+  a.lang = outro === "pt" ? "pt-BR" : "en";
+  if (EN) for (const l of document.querySelectorAll("a.com-idioma")) l.href = `${l.getAttribute("href")}?lang=en`;
+}
 preencher();
 aplicarOpcoes();
 avisoApi();
@@ -292,6 +307,7 @@ for (const r of document.querySelectorAll('input[name="fonte"]')) {
 $("layout").addEventListener("change", () => { opcoes.layout = $("layout").value; aplicarOpcoes(); });
 $("fundo").addEventListener("change", () => { opcoes.fundo = $("fundo").value; aplicarOpcoes(); });
 $("alavanca").addEventListener("change", () => { opcoes.alavanca = $("alavanca").checked; aplicarOpcoes(); });
+$("layout-hid").addEventListener("change", () => { opcoes.layout_hid = $("layout-hid").checked ? 1 : 0; aplicarOpcoes(); });
 $("mostrar-historico").addEventListener("change", () => {
   opcoes.historico = $("mostrar-historico").checked;
   $("historico").textContent = opcoes.historico ? historico.linha(40) : "";
@@ -303,33 +319,29 @@ $("demo").addEventListener("click", demonstrar);
 $("copiar").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText($("url").value);
-    $("msg-copiar").textContent = "Endereço copiado.";
+    $("msg-copiar").textContent = t("copiado");
   } catch {
     $("url").select();
-    $("msg-copiar").textContent = "Selecionado: copie com Ctrl+C.";
+    $("msg-copiar").textContent = t("selecionado");
   }
 });
-window.addEventListener("gamepadconnected", (e) => { if (/303a|1209/i.test(e.gamepad.id)) padEscolhido = e.gamepad.index; });
+window.addEventListener("gamepadconnected", (e) => { if (H.padNosso(e.gamepad.id)) padEscolhido = e.gamepad.index; });
 
-// Reabre sozinho o que o usuário já permitiu (WebHID e Serial).
+// Reabre sozinho o que o usuário já permitiu (WebHID e Serial), só o
+// controle com a coleção de configuração (../configurar/hid.js).
 if ("hid" in navigator) {
-  navigator.hid.addEventListener("disconnect", (e) => {
-    if (e.device !== disp) return;
-    disp.removeEventListener("inputreport", aoRelatorio);
-    disp = null;
-    novaMascara(0);
-    estado("Controle desconectado; ele volta sozinho ao ser ligado.");
-    aplicarOpcoes();
-  });
-  navigator.hid.addEventListener("connect", (e) => {
-    if (opcoes.fonte === "webhid" && !disp && VIDS.includes(e.device.vendorId)) abrirHid(e.device);
-  });
-  if (opcoes.fonte === "webhid") {
-    navigator.hid.getDevices().then((l) => {
-      const d = l.find((x) => VIDS.includes(x.vendorId));
-      if (d) abrirHid(d);
-    });
-  }
+  H.conectarAuto({
+    atual: () => disp,
+    abrir: abrirHid,
+    quando: () => opcoes.fonte === "webhid",
+    perdeu: () => {
+      disp.removeEventListener("inputreport", aoRelatorio);
+      disp = null;
+      novaMascara(0);
+      estado(t("desconectado"));
+      aplicarOpcoes();
+    },
+  }).catch(() => {});
 }
 if ("serial" in navigator && opcoes.fonte === "serial") {
   navigator.serial.getPorts().then((l) => { if (l.length === 1) abrirSerial(l[0]); });

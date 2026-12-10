@@ -1,5 +1,8 @@
 #include "boot_gate.h"
 
+#include "buttons.h"
+#include "web_api.h"
+
 void BootComboGate::begin(uint32_t held, bool locked, uint32_t nowUs) {
   combo_ = held;
   locked_ = locked;
@@ -39,4 +42,21 @@ BootGateResult BootComboGate::update(uint32_t held, uint32_t nowUs) {
                                                          : BootGateResult::Apply;
   }
   return result_;
+}
+
+BootComboPlan planBootCombo(uint32_t held, const Config& cfg) {
+  BootComboPlan p;
+  p.next = cfg;
+  if (held == 0) return p;
+  if (isWebConfigCombo(held, cfg)) {
+    p.kind = BootComboKind::WebMode;
+    return p;
+  }
+  if (held == (btn::S1 | btn::S2 | btn::A1) && !cfg.lockMenu) {
+    p.kind = BootComboKind::Factory;
+    p.next = Config{};
+    return p;
+  }
+  if (applyBootCombo(applyOrientation(held, cfg.orientation), p.next)) p.kind = BootComboKind::Config;
+  return p;
 }

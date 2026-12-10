@@ -19,7 +19,7 @@
 //     feature ID 8 (estatísticas) ... 63
 //     feature ID 9 (histórico) ...... 63
 //     feature ID 10 (diagnóstico) ... 63
-//     feature ID 11 (travamento) .... 56
+//     feature ID 11 (travamento) .... 58
 //     (o ID 0 do PS3 não vai no descritor: feature.h)
 //   kSwitchReportDesc (modo Switch, sem ID):
 //     entrada ........................ 8  [botões 16][hat 4 + 4][LX LY RX RY][fab]
@@ -125,7 +125,7 @@ inline constexpr uint8_t kHidReportDesc[] = {
     0xB1, 0x02,        //   Feature (Data, Var, Abs)
     0x85, 0x0B,        //   Report ID (11) travamento
     0x09, 0x0B,        //   Usage (11)
-    0x95, 0x38,        //   Report Count (56)
+    0x95, 0x3A,        //   Report Count (58)
     0xB1, 0x02,        //   Feature (Data, Var, Abs)
     0xC0,              // End Collection
 };
@@ -139,7 +139,7 @@ inline constexpr uint8_t kHidCommandSize = 4;
 inline constexpr uint8_t kHidStatsSize = 63;
 inline constexpr uint8_t kHidHistorySize = 63;
 inline constexpr uint8_t kHidDiagSize = 63;
-inline constexpr uint8_t kHidCoreDumpSize = 56;
+inline constexpr uint8_t kHidCoreDumpSize = 58;
 
 // --------------------------------------------------------- modo Switch ----
 // Descritor do HORIPAD/Pokken (VID 0x0F0D, PID 0x0092), reconhecido pelo

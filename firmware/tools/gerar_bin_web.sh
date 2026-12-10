@@ -9,13 +9,19 @@
 #
 # Uso: firmware/tools/gerar_bin_web.sh [--sem-build] [--dir PASTA] [--manifest ARQ]
 #                                      [--sem-manifest] [--merged ARQ] [--prefixo NOME]
-#                                      [--flash-args ARQ]
-#        firmware/tools/gerar_bin_web.sh --da-release PASTA --versao X.Y.Z [--dir ...] [--manifest ...]
+#                                      [--flash-args ARQ] [--protocolo N]
+#        firmware/tools/gerar_bin_web.sh --da-release PASTA --versao X.Y.Z --protocolo N
+#                                        [--dir ...] [--manifest ...]
 #   --sem-build     não roda "pio run" (usa o build que já está em .pio/build/esp32s3)
 #   --dir           pasta das partes (padrão: docs/gravar/firmware)
 #   --manifest      manifest do ESP Web Tools (padrão: docs/gravar/manifest.json)
 #   --sem-manifest  não escreve o manifest (para a release)
-#   --merged        também gera o binário único (só para a release; APAGA a NVS)
+#   --merged        também gera o binário único (só para a release). Ele leva 0xFF
+#                   na NVS (lacuna entre as partes) e também sobre a cópia A/B da
+#                   configuração (os setores do início da partição spiffs, tamanho
+#                   lido de lib/core/src/config_backup.h): gravado em 0x0, volta TUDO
+#                   ao padrão, inclusive a trava e o modo (A-P1.3). Sem isso, o boot
+#                   restauraria a configuração da cópia A/B.
 #   --prefixo       prefixo dos nomes das partes (padrão: leverless-esp32s3)
 #   --flash-args    escreve "offset arquivo" de cada parte, para o esptool:
 #                   esptool --chip esp32s3 write-flash @ARQ (rodado na pasta das partes)
@@ -23,6 +29,10 @@
 #                   uma release (PASTA com *-flash_args.txt e os .bin que ele cita).
 #                   É o modo do pages.yml, que só publica binários atestados.
 #   --versao        versão escrita no manifest (padrão: firmware/VERSION)
+#   --protocolo     kProtocol do firmware, escrito no campo "protocolo" do manifest
+#                   (o conferir_protocolo.py confere se o configurador o entende).
+#                   Padrão: o de lib/core/src/feature.h; obrigatório com --da-release
+#                   (o pages.yml lê o feature.h da tag).
 #
 # Variáveis opcionais: PIO (comando do PlatformIO), ESPTOOL (comando do esptool).
 #
@@ -46,6 +56,7 @@ VERSAO_ARQ="$FIRMWARE/VERSION"
 COMPILAR=1
 DA_RELEASE=""
 VERSAO=""
+PROTOCOLO=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -58,7 +69,8 @@ while [ $# -gt 0 ]; do
     --flash-args) FLASH_ARGS=$(realpath -m "$2"); shift ;;
     --da-release) DA_RELEASE=$(realpath -m "$2"); COMPILAR=0; shift ;;
     --versao) VERSAO="$2"; shift ;;
-    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+    --protocolo) PROTOCOLO="$2"; shift ;;
+    -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 2 ;;
   esac
   shift
@@ -77,6 +89,18 @@ if [ -z "$VERSAO" ]; then
 fi
 [[ "$VERSAO" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] \
   || { echo "erro: VERSION inválida: '$VERSAO'" >&2; exit 1; }
+
+if [ -z "$PROTOCOLO" ] && [ "$ESCREVER_MANIFEST" = 1 ]; then
+  if [ -n "$DA_RELEASE" ]; then
+    echo "erro: --da-release precisa de --protocolo (kProtocol do feature.h da tag)" >&2
+    exit 2
+  fi
+  PROTOCOLO=$(sed -n 's/.*constexpr[[:space:]]\{1,\}uint8_t[[:space:]]\{1,\}kProtocol[[:space:]]*=[[:space:]]*\([0-9]\{1,\}\).*/\1/p' \
+    "$FIRMWARE/lib/core/src/feature.h" | head -n 1)
+fi
+if [ "$ESCREVER_MANIFEST" = 1 ]; then
+  [[ "$PROTOCOLO" =~ ^[0-9]+$ ]] || { echo "erro: protocolo inválido: '$PROTOCOLO'" >&2; exit 1; }
+fi
 
 cd "$FIRMWARE"
 if [ "$COMPILAR" = 1 ]; then
@@ -222,11 +246,12 @@ if [ -n "$FLASH_ARGS" ]; then
 fi
 
 if [ "$ESCREVER_MANIFEST" = 1 ]; then
-  python3 - "$MANIFEST" "$VERSAO" "$PASTA" "$TMPDIR_GBW/partes.txt" <<'PY'
+  python3 - "$MANIFEST" "$VERSAO" "$PASTA" "$TMPDIR_GBW/partes.txt" "$PROTOCOLO" <<'PY'
 import json, os, pathlib, sys
 arq = pathlib.Path(sys.argv[1])
 versao = sys.argv[2]
 pasta = pathlib.Path(sys.argv[3])
+protocolo = int(sys.argv[5])
 partes = []
 for linha in pathlib.Path(sys.argv[4]).read_text().splitlines():
     offset, _, destino = linha.split(" ", 2)
@@ -239,6 +264,9 @@ manifest["version"] = versao
 manifest.setdefault("new_install_prompt_erase", True)
 manifest.setdefault("new_install_improv_wait_time", 0)
 manifest["builds"] = [{"chipFamily": "ESP32-S3", "parts": partes}]
+# Não é do ESP Web Tools (que ignora o campo): é o kProtocol destas partes,
+# conferido contra o configurador por firmware/tools/conferir_protocolo.py.
+manifest["protocolo"] = protocolo
 arq.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
 PY
   echo "  manifest: ${MANIFEST#"$RAIZ/"}"
@@ -268,14 +296,49 @@ if [ -n "$MERGED" ]; then
     MERGE=(merge_bin -o)
     OPCOES=(--flash_mode keep --flash_freq keep --flash_size keep)
   fi
+  # Cópia A/B da configuração (A-P1.3): 0xFF sobre os setores que o firmware
+  # usa no início da partição spiffs. Sem isso, o boot acha a NVS vazia e
+  # restaura tudo da cópia A/B, e o merged não "volta ao padrão".
+  python3 - "$TABELA" "$FIRMWARE/lib/core/src/config_backup.h" "$TMPDIR_GBW/ab.bin" \
+    >"$TMPDIR_GBW/ab.txt" <<'PY'
+import pathlib, re, struct, sys
+tabela, cabecalho, saida = (pathlib.Path(a) for a in sys.argv[1:4])
+if not tabela.is_file():
+    sys.exit(f"erro: falta a tabela de partições {tabela} (precisa dela para achar a cópia A/B)")
+dados = tabela.read_bytes()
+spiffs = []
+for i in range(0, len(dados) - 31, 32):
+    if dados[i:i + 2] != b"\xaa\x50":
+        continue
+    _, tipo, subtipo, offset, tamanho = struct.unpack_from("<HBBII", dados, i)
+    if tipo == 1 and subtipo == 0x82:
+        spiffs.append((offset, tamanho))
+if len(spiffs) != 1:
+    sys.exit(f"erro: esperada uma partição spiffs (cópia A/B) na tabela, achadas {len(spiffs)}")
+texto = cabecalho.read_text(encoding="utf-8")
+m_tam = re.search(r"kSlotSize\s*=\s*(\d+)", texto)
+m_off = re.search(r"kSlotOffset\[2\]\s*=\s*\{\s*(\d+)\s*,\s*(\d+)\s*\}", texto)
+if not (m_tam and m_off):
+    sys.exit(f"erro: kSlotSize/kSlotOffset não encontrados em {cabecalho}")
+fim = max(int(m_off.group(1)), int(m_off.group(2))) + int(m_tam.group(1))
+fim = (fim + 0xFFF) & ~0xFFF          # setores inteiros de 4 KB
+offset, tamanho = spiffs[0]
+if fim > tamanho:
+    sys.exit(f"erro: a cópia A/B ({fim} bytes) não cabe na partição spiffs ({tamanho} bytes)")
+saida.write_bytes(b"\xff" * fim)
+print(f"0x{offset:x} {fim}")
+PY
+  read -r AB_OFFSET AB_TAMANHO <"$TMPDIR_GBW/ab.txt"
   mkdir -p "$(dirname "$MERGED")"
-  "${ESPTOOL_CMD[@]}" --chip esp32s3 "${MERGE[@]}" "$MERGED" "${OPCOES[@]}" "${ARGS[@]}"
+  "${ESPTOOL_CMD[@]}" --chip esp32s3 "${MERGE[@]}" "$MERGED" "${OPCOES[@]}" "${ARGS[@]}" \
+    "$AB_OFFSET" "$TMPDIR_GBW/ab.bin"
   TAMANHO=$(stat -c %s "$MERGED")
-  if [ "$TAMANHO" -gt $((4 * 1024 * 1024)) ]; then
-    echo "erro: $MERGED tem $TAMANHO bytes, mais que 4 MB" >&2
+  ESPERADO=$((AB_OFFSET + AB_TAMANHO))
+  if [ "$TAMANHO" -ne "$ESPERADO" ]; then
+    echo "erro: $MERGED tem $TAMANHO bytes; esperado $ESPERADO (até o fim da cópia A/B)" >&2
     exit 1
   fi
-  echo "  merged: $MERGED ($TAMANHO bytes; gravado em 0x0 APAGA a NVS)"
+  echo "  merged: $MERGED ($TAMANHO bytes; gravado em 0x0 APAGA a NVS e a cópia A/B em $AB_OFFSET)"
 fi
 
 echo "ok: partes em ${PASTA#"$RAIZ/"}, versão $VERSAO"

@@ -5,6 +5,7 @@
 # Especificação: lib/core/src/feature.h (protocolo WebHID 4), config.h
 # (formato v4), conformity.h, ruleset.h e consoles.h (minis retrô, bytes do
 # GP2040-CE no commit 8d1d58a56f28c4009c78b92fa98048a19efd8521).
+# As regras por jogo vêm de docs/regras.json (A-P3.37).
 # Os bytes 1..3 da info são a versão do firmware (2.1.0 aqui): quem compara
 # ignora esses bytes ("ignorar_bytes"). O protocolo3.json (protocolo 3,
 # formato v3) fica só como histórico.
@@ -12,6 +13,7 @@ import copy
 import json
 import struct
 import sys
+from pathlib import Path
 
 NOMES_BOTOES = "UP DOWN LEFT RIGHT B1 B2 B3 B4 L1 R1 L2 R2 S1 S2 L3 R3 A1".split()
 B = {n: 1 << i for i, n in enumerate(NOMES_BOTOES)}
@@ -24,17 +26,17 @@ def m(*ns):
 
 
 # ------------------------------------------------------------ regras ----
-# ruleset.h / docs/regras.json. SOCD: 0 Cima prioritário, 1 Neutro,
+# Lidas de docs/regras.json (fonte única, A-P3.37); test_r2 confere o
+# ruleset.h contra o mesmo arquivo. SOCD: 0 Cima prioritário, 1 Neutro,
 # 2 Última vence, 3 Primeira vence, 4 Bypass.
-REGRAS = [
-    dict(id=0, nome="Livre", socd_permitidos=[0, 1, 2, 3, 4], quatro_direcoes=True),
-    dict(id=1, nome="SF6 (CPT 2026)", socd_permitidos=[1], quatro_direcoes=False),
-    dict(id=2, nome="Tekken 8 (TWT/EWC 2026)", socd_permitidos=[0], quatro_direcoes=True),
-    dict(id=3, nome="2XKO", socd_permitidos=[0, 1], quatro_direcoes=True),
-    dict(id=4, nome="Fatal Fury CotW (SWC 2026)", socd_permitidos=[1, 4], quatro_direcoes=False),
-    dict(id=5, nome="Outros jogos na EVO", socd_permitidos=[0, 1, 2, 3], quatro_direcoes=True),
-    dict(id=6, nome="Outros SNK (SWC 2026)", socd_permitidos=[0, 1, 4], quatro_direcoes=False),
-]
+def ler_regras():
+    raiz = Path(__file__).resolve().parents[3]
+    jogos = json.loads((raiz / "docs" / "regras.json").read_text(encoding="utf-8"))["jogos"]
+    return [dict(id=j["id"], nome=j["nome"], socd_permitidos=j["socd_permitidos"],
+                 quatro_direcoes=j["quatro_direcoes"]) for j in sorted(jogos, key=lambda j: j["id"])]
+
+
+REGRAS = ler_regras()
 
 
 # ------------------------------------------------------------ config ----
@@ -109,8 +111,8 @@ def conformidade(p):
         f |= 1
     if twice & m('B1', 'B2', 'B3', 'B4', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3'):
         f |= 2
-    if p['quatro_direcoes']:
-        f |= 8
+    if p['quatro_direcoes'] and not REGRAS[p['jogo_alvo']]['quatro_direcoes']:
+        f |= 8  # só quando o jogo-alvo proíbe (A-P3.37)
     if p['socd'] not in REGRAS[p['jogo_alvo']]['socd_permitidos']:
         f |= 16
     if p['alternar']:
@@ -165,20 +167,23 @@ def enc_diag(d):
     t = d['autoteste']
     b = bytes([4, d['estado']]) + struct.pack('<I', d['presa_mascara']) + \
         bytes([d['presa_motivo'], t['estado']]) + struct.pack('<II', t['curtos'], t['nao_testados']) + \
-        bytes([t['pares'], t['par_a'], t['par_b'], 0]) + \
+        bytes([t['pares'], t['par_a'], t['par_b'], d['gravacao']]) + \
         struct.pack('<II', d['gravacao_max_us'], d['gpio_divergencias']) + \
-        bytes.fromhex(d['elf_sha256']) + nome_bytes(d['build'], 25)[:24] + bytes(3)
+        bytes.fromhex(d['elf_sha256']) + nome_bytes(d['build'], 25)[:24] + \
+        bytes([min(d['gravacoes'], 255), d['carga']['estado'],
+               (d['carga']['perfis_refeitos'] & 0x0F) | (0x10 if d['carga']['global_refeito'] else 0)])
     assert len(b) == 63, len(b)
     return b
 
 
 def enc_travamento(t):
     if not t['presente']:
-        return bytes(56)
+        return bytes(58)
     n = min(len(t['enderecos']), 8)
     b = bytes([1, n]) + nome_bytes(t['tarefa'], 17)[:16] + struct.pack('<I', t['pc'])
-    b += b''.join(struct.pack('<I', a) for a in t['enderecos'][:n]) + bytes(4 * (8 - n)) + bytes(2)
-    assert len(b) == 56, len(b)
+    b += b''.join(struct.pack('<I', a) for a in t['enderecos'][:n]) + bytes(4 * (8 - n))
+    b += bytes.fromhex(t['elf'])  # A-P3.15: 4 bytes do elf_sha256 de quem travou
+    assert len(b) == 58, len(b)
     return b
 
 
@@ -319,6 +324,9 @@ configs = [
          reencode_hex=hx(enc_config(cfg()))),
     dict(nome="v4 curto", hex=hx(v4[:-1]), valido=False),
     dict(nome="v3 curto", hex=hx(v3[:-1]), valido=False),
+    dict(nome="v1 com 1 byte a mais (tamanho exato, A-P3.9)", hex=hx(v1 + b'\0'), valido=False),
+    dict(nome="v3 com 1 byte a mais", hex=hx(v3 + b'\0'), valido=False),
+    dict(nome="v4 com 1 byte a mais", hex=hx(v4 + b'\0'), valido=False),
     dict(nome="versao 5 (mais nova: somente leitura)", hex=hx(mut(v4, 0, 5)), valido=False, somente_leitura=True),
     dict(nome="modo 10 (XInput composto reservado) invalido", hex=hx(mut(v4, 1, 10)), valido=False),
     dict(nome="modo 11 invalido", hex=hx(mut(v4, 1, 11)), valido=False),
@@ -339,6 +347,46 @@ configs = [
     dict(nome="nome de perfil com lixo depois do zero invalido", hex=hx(mut(v4, GP + 3 * PP + 26 + 5, 0x41)),
          valido=False),
     dict(nome="nome de perfil sem zero no fim invalido", hex=hx(mut(v4, GP + 26 + 11, 0x41)), valido=False),
+]
+
+# Carga tolerante (loadConfig, A-P2.7): campo do global inválido volta ao
+# padrão daquele campo e o resto fica; perfil inválido volta ao padrão dele.
+# estado: 0 ok, 1 recuperada, 2 vazia, 3 invalida (fábrica), 4 mais nova.
+def g4_com(**kw):
+    c = copy.deepcopy(g4)
+    c.update(kw)
+    return c
+
+
+def g4_perfil_padrao(i):
+    c = copy.deepcopy(g4)
+    c['perfis'][i] = perfil(i)
+    return c
+
+
+carga = [
+    dict(nome="v4 inteira", hex=hx(v4), estado=0, perfis_refeitos=0, global_refeito=False, espera=g4),
+    dict(nome="modo 11: so o modo volta ao padrao, perfis ficam", hex=hx(mut(v4, 1, 11)), estado=1,
+         perfis_refeitos=0, global_refeito=True, espera=g4_com(modo=0)),
+    dict(nome="orientacao 8: so a orientacao volta", hex=hx(mut(v4, 4, 8)), estado=1, perfis_refeitos=0,
+         global_refeito=True, espera=g4_com(orientacao=0)),
+    dict(nome="debounce 10240: so o debounce volta", hex=hx(mut(v4, 6, 0x28)), estado=1, perfis_refeitos=0,
+         global_refeito=True, espera=g4_com(debounce_us=3000)),
+    dict(nome="nome USB com 0x7F: so o nome volta", hex=hx(mut(v4, 14, 0x7F)), estado=1, perfis_refeitos=0,
+         global_refeito=True, espera=g4_com(nome_usb="")),
+    dict(nome="trava 2: falha fechada (trava ligada)", hex=hx(mut(v4, 2, 2)), estado=1, perfis_refeitos=0,
+         global_refeito=True, espera=g4_com(trava=True)),
+    dict(nome="opcao nova 0x80: os bits conhecidos ficam", hex=hx(mut(v4, 13, v4[13] | 0x80)), estado=1,
+         perfis_refeitos=0, global_refeito=True, espera=g4),
+    dict(nome="remap 17 no perfil 1: so ele volta", hex=hx(mut(v4, GP + 2, 17)), estado=1, perfis_refeitos=1,
+         global_refeito=False, espera=g4_perfil_padrao(0)),
+    dict(nome="v4 com 1 byte a mais: le e marca recuperada", hex=hx(v4 + b'\0'), estado=1, perfis_refeitos=0,
+         global_refeito=False, espera=g4),
+    dict(nome="vazia", hex="", estado=2, perfis_refeitos=0, global_refeito=False, espera=cfg()),
+    dict(nome="v4 curto: fabrica", hex=hx(v4[:-1]), estado=3, perfis_refeitos=0, global_refeito=False,
+         espera=cfg()),
+    dict(nome="versao 5: fabrica, sem gravar", hex=hx(mut(v4, 0, 5)), estado=4, perfis_refeitos=0,
+         global_refeito=False, espera=cfg()),
 ]
 
 i1 = cfg(modo=3, ativo=2, orientacao=5, debounce_us=2500, nome_usb="Arcade", sem_radio=True)
@@ -363,7 +411,10 @@ for nome, p in [
     ("direcao duplicada", perfil(0, remap=[0, 0] + list(range(2, 17)))),
     ("L3 duplicado (ataque)", perfil(0, remap=list(range(15)) + [14, 16])),
     ("R3 duplicado (ataque)", perfil(0, remap=list(range(14)) + [15, 15, 16])),
-    ("4 direcoes", perfil(0, quatro_direcoes=True)),
+    ("4 direcoes no Livre (aceito)", perfil(0, quatro_direcoes=True)),
+    ("4 direcoes no SF6 (proibido)", perfil(0, quatro_direcoes=True, jogo_alvo=1, socd=1)),
+    ("4 direcoes no Tekken 8 (aceito)", perfil(0, quatro_direcoes=True, jogo_alvo=2, socd=0)),
+    ("4 direcoes nos outros SNK (proibido)", perfil(0, quatro_direcoes=True, jogo_alvo=6, socd=1)),
     ("SF6 com Bypass", perfil(0, jogo_alvo=1, socd=4)),
     ("SF6 com Neutro", perfil(0, jogo_alvo=1, socd=1)),
     ("Tekken com Neutro", perfil(0, jogo_alvo=2, socd=1)),
@@ -383,7 +434,8 @@ CONFIRMA = {3, 4}
 comandos = [dict(comando=k, nome=v, hex=hx(bytes([0x4C, 0x56, 4, k])), bloqueado_pela_trava=k in BLOQUEADOS,
                  precisa_confirmar=k in CONFIRMA) for k, v in NOMES_CMD.items()]
 situacoes = {0: "ocioso", 1: "aceito", 2: "travado", 3: "aguardando_confirmacao", 4: "confirmacao_expirou",
-             5: "comando_desconhecido", 6: "magico_ou_protocolo_errado", 7: "invalido", 8: "executado"}
+             5: "comando_desconhecido", 6: "magico_ou_protocolo_errado", 7: "invalido", 8: "executado",
+             9: "gravacao_falhou", 10: "desatualizado"}
 respostas = [dict(situacao=k, nome=v, hex=hx(bytes([0x4C, 0x56, 4, k]))) for k, v in situacoes.items()]
 
 st = dict(estado=0xA5, voltas_s=0x01020304, laco=dict(p50=100, p99=70000, max=0x1234, n=7),
@@ -409,16 +461,20 @@ diag_campos = dict(estado=0x0B, presa_mascara=B['DOWN'] | B['A1'], presa_motivo=
                    autoteste=dict(estado=3, curtos=B['B1'] | B['B2'], nao_testados=B['S2'], pares=1,
                                   par_a=4, par_b=5),
                    gravacao_max_us=123456, gpio_divergencias=70000, elf_sha256="0123456789abcdef",
-                   build="v2.1.0-12-g1a2b3c4-dirty")
+                   build="v2.1.0-12-g1a2b3c4-dirty", gravacao=3, gravacoes=42,
+                   carga=dict(estado=1, perfis_refeitos=0b0101, global_refeito=True))
+diag_campos['estado'] |= 16  # sem cópia A/B (A-P3.29)
 diag_vazio = dict(estado=0, presa_mascara=0, presa_motivo=0,
                   autoteste=dict(estado=0, curtos=0, nao_testados=0, pares=0, par_a=255, par_b=255),
-                  gravacao_max_us=0, gpio_divergencias=0, elf_sha256="0000000000000000", build="sem-git")
+                  gravacao_max_us=0, gpio_divergencias=0, elf_sha256="0000000000000000", build="sem-git",
+                  gravacao=0, gravacoes=0, carga=dict(estado=0, perfis_refeitos=0, global_refeito=False))
 diagnostico = [dict(nome="tudo preenchido", campos=diag_campos, hex=hx(enc_diag(diag_campos))),
                dict(nome="nada", campos=diag_vazio, hex=hx(enc_diag(diag_vazio)))]
 
 trav = dict(presente=True, tarefa="loopTask", pc=0x42001234,
-            enderecos=[0x42001234, 0x42005678, 0x40379abc])
-travamento = [dict(nome="ausente", campos=dict(presente=False, tarefa="", pc=0, enderecos=[]), hex=hx(bytes(56))),
+            enderecos=[0x42001234, 0x42005678, 0x40379abc], elf="9f3a00c7")
+travamento = [dict(nome="ausente", campos=dict(presente=False, tarefa="", pc=0, enderecos=[], elf="00000000"),
+                   hex=hx(bytes(58))),
               dict(nome="loopTask, 3 enderecos", campos=trav, hex=hx(enc_travamento(trav)))]
 
 retro_masks = [0, m('UP'), m('UP', 'RIGHT'), m('RIGHT'), m('DOWN', 'RIGHT'), m('DOWN'), m('DOWN', 'LEFT'),
@@ -448,7 +504,7 @@ doc = {
     "ids": {"ps3": 0, "gamepad": 1, "info": 2, "perfil0": 3, "comando": 7, "estatisticas": 8, "historico": 9,
             "diagnostico": 10, "travamento": 11},
     "tamanhos": {"info": 44, "perfil": 38, "perfil_v3": 20, "perfil_v2": 19, "comando": 4, "estatisticas": 63,
-                 "historico": 63, "diagnostico": 63, "travamento": 56, "ps3": 8, "max_relatorio": 63,
+                 "historico": 63, "diagnostico": 63, "travamento": 58, "ps3": 8, "max_relatorio": 63,
                  "config": 186, "config_v3": 93, "config_v2": 81, "config_v1": 80,
                  "nome_perfil": 12, "nome_usb": 20, "historico_entradas": 10, "build": 24},
     "ps3_hex": "2126010700000000",
@@ -456,10 +512,16 @@ doc = {
     "modos": {"0": "hid", "1": "xinput", "2": "switch", "3": "teclado", "4": "astro_city_mini",
               "5": "egret_ii_mini", "6": "neogeo_mini", "7": "mega_drive_mini", "8": "pc_engine_mini",
               "9": "ps_classic", "10": "xinput_composto (reservado: recusado)"},
+    "situacoes": {str(k): v for k, v in situacoes.items()},
+    "diagnostico_estado": {"1": "travamento", "2": "config_restaurada", "4": "chave_trava",
+                           "8": "sem_radio", "16": "sem_copia_ab"},
+    "gravacao_resultado": {"0": "nenhuma", "1": "pendente", "2": "ok", "3": "erro_nvs", "4": "modo_seguro",
+                           "5": "somente_leitura"},
+    "carga_estado": {"0": "ok", "1": "recuperada", "2": "vazia", "3": "invalida", "4": "mais_nova"},
     "avisos": {"1": "DIRECAO_DUPLICADA", "2": "ATAQUE_DUPLICADO", "4": "DIRECAO_E_ALAVANCA",
                "8": "MODO_4_DIRECOES", "16": "SOCD_FORA_DA_REGRA", "32": "TOGGLE_ATIVO"},
     "regras": REGRAS,
-    "config": configs, "info": infos, "perfil": perfis, "conformidade": conform,
+    "config": configs, "carga_tolerante": carga, "info": infos, "perfil": perfis, "conformidade": conform,
     "comando": comandos, "resposta_comando": respostas,
     "estatisticas": estat, "historico": historico, "diagnostico": diagnostico, "travamento": travamento,
     "retro": retro_vet, "xinput_led": xinput_led, "teclado": teclado,

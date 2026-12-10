@@ -81,7 +81,8 @@ for (const p of PAGINAS) {
 }
 
 test("módulos comuns sem innerHTML", () => {
-  for (const f of ["firmware/web/protocolo.js", "firmware/web/textos.js", "firmware/web/controle.js"]) {
+  for (const f of ["firmware/web/protocolo.js", "firmware/web/textos.js", "firmware/web/controle.js",
+    "firmware/web/formulario.js", "docs/configurar/hid.js", "docs/configurar/relato.js"]) {
     assert.doesNotMatch(ler(f), /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write/, f);
   }
 });
@@ -112,5 +113,15 @@ test("configurador: todo campo inválido tem nome legível", async () => {
   c.perfis.forEach((p) => { p.nome = ""; p.alternar = -1; });
   const campos = P.camposInvalidos(c).map((k) => k.replace(/^perfis\.\d\./, ""));
   assert.ok(campos.length >= 11);
-  for (const k of campos) assert.ok(CONF_TX[`campo_${k}`], `campo_${k}`);
+  for (const k of campos) assert.ok(COMUNS[`campo_${k}`], `campo_${k}`);
+});
+
+// formulario.js só conhece os textos comuns (as duas páginas o usam).
+test("formulario.js: toda chave de t() está em COMUNS", () => {
+  const { fixas, prefixos } = chavesJs(ler("firmware/web/formulario.js"));
+  for (const k of fixas) assert.ok(COMUNS[k], `formulario.js: t("${k}") fora de COMUNS`);
+  for (const pre of prefixos) assert.ok(Object.keys(COMUNS).some((k) => k.startsWith(pre)), pre);
+  for (const [pre, n] of [["gravacao", 6], ["carga", 5], ["auto", 6], ["modo", 10], ["jogo", 7], ["socd", 5]]) {
+    for (let i = 0; i < n; i++) assert.ok(COMUNS[`${pre}${i}`], `${pre}${i}`);
+  }
 });

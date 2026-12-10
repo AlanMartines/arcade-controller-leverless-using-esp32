@@ -213,7 +213,7 @@ void changeValue(uint8_t item, int d, Config& cfg) {
       p.socd = stepEnum(p.socd, d, kLastSocdMode);
       break;
     case kDpad:
-      p.dpad = stepEnum(p.dpad, d, DpadMode::RightStick);
+      p.dpad = stepEnum(p.dpad, d, kLastDpadMode);
       break;
     case kFourWay:
       p.fourWay = !p.fourWay;
@@ -450,6 +450,7 @@ void Menu::handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd)
     lockByMenu_ = cfg.lockMenu;
   } else if ((ev == btn::LEFT || ev == btn::RIGHT) && hasValue(cursor_)) {
     changeValue(cursor_, ev == btn::LEFT ? -1 : +1, cfg);
+    afterValueChange();
   } else if (ev == btn::B1) {
     switch (cursor_) {
       case kProfileList:
@@ -484,11 +485,20 @@ void Menu::handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd)
         break;
       default:
         changeValue(cursor_, +1, cfg);
+        afterValueChange();
         break;
     }
   } else if (ev == btn::B2) {
     close(held, MenuCommand::Closed, cmd);
   }
+}
+
+// A-P2.2: a orientação muda na hora, e o firmware gira a entrada do menu com
+// ela. A direção ainda segurada chegaria girada na volta seguinte e contaria
+// como um aperto novo (o cursor sairia do item). Todas as direções ficam
+// fora do menu até serem soltas.
+void Menu::afterValueChange() {
+  if (cursor_ == kOrientation) ignore_ |= btn::DIRECTIONS;
 }
 
 // Perfis ativados: ↑ ↓ escolhe, ← → ou B1 liga/desliga. O ativo não desliga.

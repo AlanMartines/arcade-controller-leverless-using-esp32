@@ -4,17 +4,22 @@
 // WebHID e mede movimentos (236, 214, 623, 41236 + ataque), dash e backdash,
 // plink e reação. Só leitura: a página nunca manda relatório de saída nem
 // comando ao controle. Lógica pura em treino.js; protocolo em
-// ../configurar/protocolo.js.
+// ../configurar/protocolo.js; conexão WebHID comum em ../configurar/hid.js;
+// textos (pt/en, ?lang=) em textos.js.
 //
 // Sem innerHTML (CSP com Trusted Types): tudo é montado com nós do DOM.
 
 import * as P from "../configurar/protocolo.js";
+import * as H from "../configurar/hid.js";
+import { escolherIdioma, criarT, traduzirPagina } from "../configurar/textos.js";
 import * as T from "./treino.js";
+import { HTML_EN, TX } from "./textos.js";
 import { Historico } from "../overlay/overlay.js";
 
-const VIDS = [0x303a, 0x1209];
-const PAGINA_CONFIG = 0xff00;
-const FILTROS = VIDS.map((vendorId) => ({ vendorId, usagePage: PAGINA_CONFIG }));
+const LANG = escolherIdioma();
+const EN = LANG === "en";
+const t = criarT(LANG, TX);
+const LOCAL = EN ? "en" : "pt-BR";
 const INTERVALO_MS = 62; // ~16 leituras por segundo: 10 entradas bastam até ~160 mudanças/s
 const MAX_LINHAS = 200;
 
@@ -28,9 +33,11 @@ let hid = { layout: 0, dpad: 0 };
 let temporizador = 0;
 let reacoes = [];        // {total (µs), aproximado}
 let reacaoT0 = 0;        // performance.now() do sinal; 0 = sem sinal
-let reacaoEspera = 0;    // temporizador até o sinal
+let reacaoEspera = 0;    // temporizador até o sinal; 0 = não está esperando
 let mascaraHid = 0;
+let mascaraHist = 0;     // máscara do histórico na última leitura (apertos fora do HID)
 let contagemAnterior = 0;
+let temRelatorioDeEntrada = false;
 
 const exercicio = () => T.EXERCICIOS.find((e) => e.id === $("exercicio").value);
 
@@ -50,19 +57,20 @@ function resultados() {
 function mostrarResultados() {
   const lista = resultados();
   const corpo = $("tentativas");
+  const tempo = (us) => T.textoTempo(us, LOCAL);
   const linhas = lista.slice(-MAX_LINHAS).map((r, i, arr) => {
     const tr = novo("tr");
     const n = lista.length - arr.length + i + 1;
-    const total = (r.aproximado ? "≈ " : "") + T.textoTempo(r.total);
-    const etapas = r.passos.map((us) => (us / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })).join(" · ");
+    const total = (r.aproximado ? "≈ " : "") + tempo(r.total);
+    const etapas = r.passos.map((us) => (us / 1000).toLocaleString(LOCAL, { maximumFractionDigits: 1 })).join(" · ");
     tr.append(novo("td", { textContent: String(n) }), novo("td", { textContent: total }),
       novo("td", { textContent: etapas ? `${etapas} ms` : "–" }), novo("td", { textContent: T.nomes(r.botoes).join("+") || "–" }));
     return tr;
   }).reverse();
   corpo.replaceChildren(...linhas);
   const s = T.resumo(lista.map((r) => r.total));
-  const itens = s.n ? [["Tentativas", String(s.n)], ["Média", T.textoTempo(s.media)], ["Desvio-padrão", T.textoTempo(s.desvio)],
-    ["Melhor", T.textoTempo(s.min)], ["Pior", T.textoTempo(s.max)]] : [["Tentativas", "0"]];
+  const itens = s.n ? [[t("tentativas"), String(s.n)], [t("media"), tempo(s.media)], [t("desvio"), tempo(s.desvio)],
+    [t("melhor"), tempo(s.min)], [t("pior"), tempo(s.max)]] : [[t("tentativas"), "0"]];
   $("resumo").replaceChildren(...itens.map(([k, v]) => {
     const d = novo("div");
     d.append(novo("dt", { textContent: k }), novo("dd", { textContent: v }));
@@ -70,10 +78,11 @@ function mostrarResultados() {
   }));
   if (lista.length > contagemAnterior) {
     const r = lista[lista.length - 1];
-    $("ultimo").textContent = `${exercicio().id === "reacao" ? "Reação" : "Última"}: ${r.aproximado ? "≈ " : ""}${T.textoTempo(r.total)}`;
+    const valor = `${r.aproximado ? "≈ " : ""}${tempo(r.total)}`;
+    $("ultimo").textContent = exercicio().id === "reacao" ? t("reacaoUlt", valor) : t("ultima", valor);
   }
   contagemAnterior = lista.length;
-  $("perdas").textContent = linha.perdidas ? `${linha.perdidas} entradas perdidas entre leituras (apertos rápidos demais para 16 leituras/s); os tempos logo depois de uma perda ficam de fora.` : "";
+  $("perdas").textContent = linha.perdidas ? t("perdas", linha.perdidas) : "";
 }
 
 // ------------------------------------------------------------- leitura --
@@ -91,39 +100,51 @@ async function acompanhar() {
     if (novos.length) {
       for (const e of novos) if (!e.perda) notacao.atualizar(e.mascara, e.t / 1000);
       $("entradas").textContent = notacao.linha(32) || "–";
-      // Reação sem relatório de entrada (fora do modo HID): pela leitura, ≈ 60 ms de resolução.
-      if (reacaoT0 && !temRelatorioDeEntrada && novos.some((e) => !e.perda && e.mascara & T.ATAQUES)) {
-        registrarReacao(chegada, true);
+      // Fora do modo HID (sem relatório de entrada), a reação vem da leitura
+      // do histórico (≈ 60 ms de resolução); um aperto antes do sinal é
+      // antecipação (A-P3.42).
+      const { apertou, mascara } = T.apertouAtaque(novos, mascaraHist);
+      mascaraHist = mascara;
+      if (apertou && !temRelatorioDeEntrada && exercicio().id === "reacao") {
+        if (reacaoT0) registrarReacao(chegada, true);
+        else if (reacaoEspera) cedoDemais();
       }
       mostrarResultados();
     }
   } catch (e) {
-    estado(`Erro ao ler o histórico: ${e.message}`);
+    estado(t("erroHistorico", e.message));
   }
   temporizador = setTimeout(acompanhar, INTERVALO_MS);
 }
 
 // ------------------------------------------------------------- reação --
 
-let temRelatorioDeEntrada = false;
-
 function registrarReacao(quando, aproximado) {
   if (!reacaoT0) return;
   reacoes.push({ total: Math.max(0, (quando - reacaoT0) * 1000), aproximado });
   reacaoT0 = 0;
-  $("sinal").textContent = "Pronto. Nova tentativa?";
+  $("sinal").textContent = t("pronto");
   $("sinal").classList.remove("ja");
   mostrarResultados();
+}
+
+// Aperto antes do sinal: cancela a tentativa.
+function cedoDemais() {
+  clearTimeout(reacaoEspera);
+  reacaoEspera = 0;
+  $("sinal").textContent = t("cedo");
 }
 
 function novaReacao() {
   clearTimeout(reacaoEspera);
   reacaoT0 = 0;
   $("sinal").classList.remove("ja");
-  $("sinal").textContent = "Espere…";
+  $("sinal").textContent = t("espere");
   reacaoEspera = setTimeout(() => {
+    // O sinal saiu: daqui em diante um aperto é reação, não antecipação.
+    reacaoEspera = 0;
     reacaoT0 = performance.now();
-    $("sinal").textContent = "JÁ!";
+    $("sinal").textContent = t("ja");
     $("sinal").classList.add("ja");
   }, 1500 + Math.random() * 2500);
 }
@@ -138,11 +159,7 @@ function aoRelatorio(e) {
     mascaraHid = m;
     if (!apertou || exercicio().id !== "reacao") return;
     if (reacaoT0) registrarReacao(e.timeStamp, false);
-    else if (reacaoEspera) {
-      clearTimeout(reacaoEspera);
-      reacaoEspera = 0;
-      $("sinal").textContent = "Cedo demais! Nova tentativa?";
-    }
+    else if (reacaoEspera) cedoDemais();
   } catch { /* relatório de outro tamanho */ }
 }
 
@@ -153,25 +170,37 @@ async function abrir(d) {
   try {
     if (!d.opened) await d.open();
     disp = d;
+    // Nova conexão (inclusive depois de o controle reiniciar): a revisão do
+    // histórico recomeça; a primeira leitura só ancora (A-P2.16).
+    linha.reancorar();
+    temRelatorioDeEntrada = false;
     const info = P.decodificarInfo(await ler(P.ID.info, P.TAM.info));
     const perfil = P.decodificarPerfil(await ler(P.ID.perfil + info.global.ativo, P.TAM.perfil), info.global.ativo);
     hid = { layout: info.global.layout_hid, dpad: perfil.dpad };
     disp.addEventListener("inputreport", aoRelatorio);
-    estado(`Conectado a ${d.productName} (firmware ${info.versao}). Faça o exercício no controle.`);
+    estado(t("conectadoA", d.productName, info.versao));
     acompanhar();
   } catch (e) {
     disp = null;
-    estado(`Não conectou: ${e.message}`);
+    estado(t("naoConectou", e.message));
   }
 }
 
 async function conectar() {
   try {
-    const [d] = await navigator.hid.requestDevice({ filters: FILTROS });
+    const d = await H.pedir();
     if (d) await abrir(d);
   } catch (e) {
-    estado(`Não conectou: ${e.message}`);
+    estado(t("naoConectou", e.message));
   }
+}
+
+function perdeu() {
+  disp.removeEventListener("inputreport", aoRelatorio);
+  disp = null;
+  clearTimeout(temporizador);
+  temporizador = 0;
+  estado(t("desconectado"));
 }
 
 function baixarCsv() {
@@ -186,17 +215,26 @@ function baixarCsv() {
 function trocarExercicio() {
   const ex = exercicio();
   $("reacao").hidden = ex.id !== "reacao";
-  $("dica").textContent = ex.id === "reacao"
-    ? "Clique em Nova tentativa e aperte um ataque assim que a caixa ficar verde. No modo HID o tempo vem do relatório de entrada (≈ 1 ms); nos outros, da leitura do histórico (≈ 60 ms, marcado com ≈). Inclui o atraso da tela e do navegador."
-    : ex.id === "plink"
-      ? "Aperte dois ataques diferentes em seguida (ex.: B1 e B2). O tempo é o intervalo entre os dois apertos; 1 quadro = 16,67 ms."
-      : `Faça ${ex.padrao.replace("+P", " + um ataque")} (notação numérica, lado P1: 6 = frente). O total vai da primeira direção ${ex.padrao.includes("+P") ? "até o aperto do ataque" : "até a última direção"}; as etapas são os tempos entre uma direção e a seguinte.`;
+  $("dica").textContent = ex.id === "reacao" ? t("dicaReacao")
+    : ex.id === "plink" ? t("dicaPlink")
+      : t("dicaMovimento", ex.padrao.replace("+P", t("umAtaque")), t(ex.padrao.includes("+P") ? "ateAtaque" : "ateDirecao"));
   contagemAnterior = resultados().length;
   $("ultimo").textContent = "";
   mostrarResultados();
 }
 
-$("exercicio").replaceChildren(...T.EXERCICIOS.map((e) => new Option(e.nome, e.id)));
+// Idioma: textos fixos, link para o outro idioma e ?lang= nos links internos.
+traduzirPagina(document, LANG, HTML_EN);
+{
+  const outro = EN ? "pt" : "en";
+  const a = $("trocar-idioma");
+  a.textContent = t("outroIdioma");
+  a.href = `?lang=${outro}`;
+  a.hreflang = outro;
+  a.lang = outro === "pt" ? "pt-BR" : "en";
+  if (EN) for (const l of document.querySelectorAll("a.com-idioma")) l.href = `${l.getAttribute("href")}?lang=en`;
+}
+$("exercicio").replaceChildren(...T.EXERCICIOS.map((e) => new Option(EN ? e.en : e.nome, e.id)));
 trocarExercicio();
 $("exercicio").addEventListener("change", trocarExercicio);
 $("conectar").addEventListener("click", conectar);
@@ -214,18 +252,5 @@ if (!("hid" in navigator)) {
   $("sem-webhid").hidden = false;
   $("conectar").disabled = true;
 } else {
-  navigator.hid.addEventListener("disconnect", (e) => {
-    if (e.device !== disp) return;
-    disp.removeEventListener("inputreport", aoRelatorio);
-    disp = null;
-    clearTimeout(temporizador);
-    estado("Controle desconectado; ele volta sozinho ao ser ligado.");
-  });
-  navigator.hid.addEventListener("connect", (e) => {
-    if (!disp && VIDS.includes(e.device.vendorId)) abrir(e.device);
-  });
-  navigator.hid.getDevices().then((l) => {
-    const d = l.find((x) => VIDS.includes(x.vendorId));
-    if (d) abrir(d);
-  });
+  H.conectarAuto({ atual: () => disp, abrir, perdeu });
 }

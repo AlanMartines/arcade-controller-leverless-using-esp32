@@ -2,11 +2,19 @@
 # Exportação para fabricação (JLCPCB) e revisão: Gerber/furação (zip), BOM, CPL, PDF, SVG, STEP, renders 3D.
 # Uso: scripts/export_fab.sh            pacote completo em fab/ e renders/
 #      scripts/export_fab.sh --so-csv D  só BOM/CPL (e a conferência) na pasta D (usado por conferir_regeneracao.py)
+#      scripts/export_fab.sh --so-gerber D  só Gerber e furação, sem zip, na pasta D (idem)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# versão do KiCad (A-P2.40): os arquivos versionados são do 9.0.8 (a imagem kicad/kicad:9.0.8 do CI);
+# outra versão muda o formato e as rotas. LEVERLESS_KICAD_QUALQUER=1 ignora (só para experimentar).
+KVER=$(kicad-cli version 2>/dev/null | tr -d '\r' || true)
+if [ "$KVER" != "9.0.8" ] && [ -z "${LEVERLESS_KICAD_QUALQUER:-}" ]; then
+  echo "ERRO: kicad-cli ${KVER:-ausente}; este projeto é gerado e conferido com o 9.0.8" >&2; exit 1
+fi
 P=leverless_carrier
-SO_CSV=0; OUT=fab
+SO_CSV=0; SO_GERBER=0; OUT=fab
 if [ "${1:-}" = "--so-csv" ]; then SO_CSV=1; OUT=${2:?pasta de saída}; mkdir -p "$OUT"; fi
+if [ "${1:-}" = "--so-gerber" ]; then SO_GERBER=1; SO_CSV=1; GOUT=${2:?pasta de saída}; mkdir -p "$GOUT"; fi
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/leverless_fab.XXXXXX"); mkdir -p "$TMP/gerber"
 trap 'rm -rf "$TMP"' EXIT
 if [ "$SO_CSV" = 0 ]; then
@@ -14,11 +22,12 @@ if [ "$SO_CSV" = 0 ]; then
   rm -f fab/* renders/*
 fi
 
-if [ "$SO_CSV" = 0 ]; then
+if [ "$SO_CSV" = 0 ] || [ "$SO_GERBER" = 1 ]; then
 kicad-cli pcb export gerbers --layers F.Cu,B.Cu,F.Paste,B.Paste,F.SilkS,B.SilkS,F.Mask,B.Mask,Edge.Cuts \
   --subtract-soldermask --use-drill-file-origin -o "$TMP/gerber/" $P.kicad_pcb
 kicad-cli pcb export drill --format excellon --excellon-separate-th --generate-map --map-format gerberx2 \
   --drill-origin plot -o "$TMP/gerber/" $P.kicad_pcb
+if [ "$SO_GERBER" = 1 ]; then cp "$TMP"/gerber/* "$GOUT"/; exit 0; fi
 (cd "$TMP/gerber" && zip -q -X "$OLDPWD/fab/gerbers-$P.zip" ./*)
 fi
 

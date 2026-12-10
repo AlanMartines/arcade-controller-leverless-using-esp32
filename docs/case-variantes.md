@@ -8,7 +8,7 @@ Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) e da rodada 2 ([p
 |---|---|
 | Nervuras sob o tampo | Grade de nervuras de 2 × 6 mm: 4 linhas em y com passo de 51,5 mm e 5 linhas em x com passo de 52,5 mm, cerca de 1,29 m de nervura no total. O gerador escolhe o passo, dentro da faixa `NERVURA_PASSO` (50–60 mm), que deixa as nervuras mais compridas. Cada nervura para a 0,5 mm do envelope do botão, que é o maior entre o rebaixo, a aba (limite das travas abertas) e o corpo. Também desvia dos ressaltos e do tubo da guia de luz. Trechos com menos de 10 mm são descartados |
 | Rebaixo | Não mudou. A chapa na trava continua com 2,5 mm (o "piso de 1,5 mm" do P3 é a profundidade do rebaixo; ver a seção 24 da pesquisa). Como as nervuras couberam fora do envelope, não foi preciso reduzir o rebaixo |
-| Lastro | Até três molduras de 2 mm de parede e 5,5 mm de altura sobre o fundo, em áreas sem botão em cima (não ocupam o espaço dos fios) e a 15 mm ou mais da antena da DevKit. No padrão cabem duas: chapa de aço de até **89 × 69 × 5 mm** (à direita, na frente) e de até **39 × 50 × 5 mm** (atrás, à esquerda). O fundo de 2,4 mm fica inteiro. Aceita também moedas ou esferas de aço coladas com epóxi. Com as duas chapas, o case vai de ~735 g para ~1050 g |
+| Lastro | Até três molduras de 2 mm de parede e 5,5 mm de altura sobre o fundo, em áreas sem botão em cima (não ocupam o espaço dos fios) e a 15 mm ou mais da antena da DevKit. No padrão cabem duas: chapa de aço de até **89 × 69 × 5 mm** (à direita, na frente) e de até **39,2 × 50,2 × 5 mm** (atrás, à esquerda; no arcade stick, 33,9 × 39 × 5 mm). O fundo de 2,4 mm fica inteiro. Aceita também moedas ou esferas de aço coladas com epóxi. Com as duas chapas, o case vai de ~735 g para ~1053 g. Cada versão na [tabela](#fixação-lastro-e-massa-por-versão) |
 | Pés de TPU 95A | Peça separada [pes_tpu.stl](../case/saida/pes_tpu.stl) / `.3mf`: 4 pés com sapata de Ø16 × 3,6 mm (3 mm abaixo do fundo) e **haste em cogumelo**: haste de Ø3,3 mm no furo de 3,6 mm do fundo e cabeça de Ø4,8 mm com fenda de 1,2 mm, que trava 0,6 mm por lado sobre um ressalto de Ø8 × 1,6 mm por dentro. Não precisa de cola. O rebaixo raso da sapata (Ø16,6 × 0,6 mm) aceita pé adesivo de poliuretano de 10–16 mm. Os pés deslizam para longe das colunas dos fios dos botões quando preciso. Imprima com a sapata na mesa e 100 % de preenchimento. Calibre o furo no `teste_fixacao` |
 | Peça de teste de fixação | [teste_fixacao.stl](../case/saida/teste_fixacao.stl) e [teste_fixacao_macho.stl](../case/saida/teste_fixacao_macho.stl): insertos M3 em 4,0 / 4,1 / 4,2 mm, furos-guia de M2 (1,6 / 1,7 / 1,8) e de M3 (2,4 / 2,5 / 2,6), alojamentos de ímã com +0,1 / +0,2 / +0,3 mm, furo do pé, furo de M3 passante com rebaixo da cabeça e caudas de andorinha com 0,15 / 0,20 / 0,25 mm de folga. Cada medida vai gravada em relevo. Roteiro no [case/README.md](../case/README.md#antes-de-imprimir-o-tampo) |
 | Tampões | [tampao_24.stl](../case/saida/tampao_24.stl) e [tampao_30.stl](../case/saida/tampao_30.stl): disco de 27 / 34 mm sobre a face de cima e tubo de 24 / 30 mm com trava de 0,5 mm além do furo, que cabe no rebaixo das travas. Fecham um furo de botão sem uso (por exemplo, o UP de polegar no mixbox sem display) |
@@ -26,11 +26,14 @@ Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) e da rodada 2 ([p
 ```bash
 cd case
 ../.venv-cad/bin/python gerar_case.py                  # case padrão
-../.venv-cad/bin/python gerar_case.py --variantes      # as 15 flags, uma por vez, as combinações e os layouts abaixo (38 gerações)
+../.venv-cad/bin/python gerar_case.py --variantes -j 4 # as 15 flags, uma por vez, as combinações e os layouts abaixo (40 gerações, 4 por vez)
 ../.venv-cad/bin/python gerar_case.py --duas-metades --acrilico --oled   # dá para combinar
+../.venv-cad/bin/python gerar_case.py --help           # todas as flags e modos
 ```
 
-Cada variante grava só as peças que muda, em STL e 3MF, dentro de `case/saida/variantes/<nome>/`. Cada uma tem o seu `relatorio.json` e uma prévia em PNG. O gerador para com erro se alguma verificação falhar.
+Cada variante apaga a própria pasta e grava só as peças que muda, em STL e 3MF, dentro de `case/saida/variantes/<nome>/`. Cada uma tem o seu `relatorio.json`, com a lista das peças (`pecas_impressao`), das prévias (`previas`) e a origem da geração (`origem`: argumentos, sha256 do gerador e dos layouts, versão do CadQuery). Toda variante tem a `previa.png` da montagem e uma prévia a mais por aspecto que muda: `previa_tampo_cima`, `previa_tampo_baixo`, `previa_fundo`, `previa_placa` (carrier v2), `previa_usb_painel`, `previa_paredes`, `previa_tapete` e `previa_gabarito_alavanca`. O gerador para com erro se alguma verificação falhar; o `--variantes` roda todas e lista as que falharam no fim.
+
+Flag desconhecida ou repetida, `--jacks` fora de 1 a 8 e as combinações sem sentido param antes de gerar qualquer peça (lista em [Combinações](#combinações)). Para conferir sem gerar nada que a saída versionada é a do gerador atual: `python3 case/conferir_saida.py`.
 
 ### LED de status visível (guia de luz)
 
@@ -49,16 +52,69 @@ Todo `relatorio.json` tem o bloco `massa`, com cada item em gramas, o total com 
 - **Componentes:** botões Sanwa OBSF-30 ~10 g e OBSF-24 ~7,4 g (Focus Attack e Newegg, secundário); JLF-TP-8YT 200 g (as lojas dão de 159 a 280 g); DevKit, placa de expansão, fios, insertos e parafusos estimados (`MASSA_G`). O lastro é a maior chapa de aço que cabe na moldura.
 - **Referência:** o Hit Box Beast Box tem 1,7 kg, pelo fabricante. O 1,7 kg citado para o Hit Box Ultra não foi confirmado pelo fabricante.
 
+<!-- tabela gerada: massas (case/tabelas_docs.py) -->
 | Versão | Sem lastro | Com lastro | Centro de gravidade com lastro (x, y, z) |
 |---|---|---|---|
-| Padrão | 735 g | 1053 g | 88,8; −33,4; 20,9 mm (centro do contorno: 86,5; −26) |
-| `--terminal-bandeira` | 713 g | 1031 g | 88,9; −33,5; 17,3 mm |
-| `--alavanca` | 973 g | 1266 g | 83,9; −39,8; 23,6 mm (centro do contorno: 86,5; −32) |
-| `--carrier-v2` | 862 g | 1126 g | 89,6; −58,4; 22,8 mm (centro do contorno: 86,5; −50,5) |
-| `--tapete` | 801 g | 1119 g | 88,7; −33,0; 19,5 mm |
-| `--layout compacto` | 679 g | 945 g | — |
+| Padrão | 735 g | 1053 g | 88,8; −33,4; 20,9 mm (centro do contorno: 86,5; −26,0) |
+| `--terminal-bandeira` | 713 g | 1031 g | 88,9; −33,5; 17,3 mm (centro do contorno: 86,5; −26,0) |
+| `--alavanca` | 973 g | 1266 g | 83,9; −39,8; 23,6 mm (centro do contorno: 86,5; −32,0) |
+| `--carrier-v2` | 861 g | 1125 g | 89,6; −58,3; 22,8 mm (centro do contorno: 86,5; −50,5) |
+| `--alavanca --carrier-v2` | 985 g | 1096 g | 79,7; −36,2; 27,0 mm (centro do contorno: 86,5; −32,0) |
+| `--tapete` | 801 g | 1119 g | 88,7; −33,0; 19,5 mm (centro do contorno: 86,5; −26,0) |
+| `--layout compacto` | 679 g | 945 g | 83,2; −35,4; 21,3 mm (centro do contorno: 78,2; −31,0) |
+<!-- fim da tabela gerada -->
 
 O lastro é a soma das chapas de aço de 5 mm que cabem nas molduras. Mesmo com elas, o leverless fica mais leve que um Hit Box comercial (1,7 kg): faltariam uns 650 g, que não cabem no fundo sem engrossar o case. O bloco `apoio_na_mesa` dá a área de contato (804 mm² com os 4 pés; ~48 000 mm² com `--tapete`), a distância do centro de gravidade a cada pé e a margem até a borda do polígono de apoio (78,6 mm no padrão).
+
+### Fixação, lastro e massa por versão
+
+Gerada dos `relatorio.json` de cada pasta por `python3 case/tabelas_docs.py` (o teste `case/testes` confere que ela bate com os relatórios). Parafusos do tampo e insertos saem dos ressaltos que o gerador manteve (ele descarta os que colidem com botões, alavanca ou display); o arcade stick tem mais 4 insertos para a tampa do alçapão. A chapa de lastro é a maior que cabe em cada moldura (5 mm de espessura).
+
+<!-- tabela gerada: fixacao (case/tabelas_docs.py) -->
+| Versão | Parafusos do tampo | Insertos M3 (tampo + alçapão) | Chapas de lastro (máximo, mm) | Massa sem / com lastro |
+|---|---|---|---|---|
+| Padrão | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 735 / 1053 g |
+| `--acrilico` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 824 / 1142 g |
+| `--acrilico --alavanca --oled` | 5 × M3 × 8 por cima | 9 | 89 × 69 × 5 + 33,9 × 39 × 5 | 1084 / 1377 g |
+| `--acrilico --oled` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 827 / 1145 g |
+| `--acrilico --parafusos-por-baixo` | 6 × M3 × 12 por baixo | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 826 / 1145 g |
+| `--alavanca` | 5 × M3 × 8 por cima | 9 | 89 × 69 × 5 + 33,9 × 39 × 5 | 973 / 1266 g |
+| `--alavanca --carrier-v2` | 6 × M3 × 8 por cima | 10 | 69 × 41 × 5 | 985 / 1096 g |
+| `--alavanca --oled` | 5 × M3 × 8 por cima | 9 | 89 × 69 × 5 + 33,9 × 39 × 5 | 976 / 1269 g |
+| `--alavanca --oled --chave-trava` | 5 × M3 × 8 por cima | 9 | 89 × 69 × 5 + 33,9 × 39 × 5 | 976 / 1269 g |
+| `--alavanca --oled --parafusos-por-baixo` | 5 × M3 × 12 por baixo | 9 | 89 × 69 × 5 + 33,9 × 39 × 5 | 982 / 1275 g |
+| `--apoio-palma` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 736 / 1055 g |
+| `--bisel-frente` | 6 × M3 × 8 por cima | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 729 / 1047 g |
+| `--bisel-frente --apoio-palma` | 6 × M3 × 8 por cima | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 730 / 1049 g |
+| `--carrier-v2` | 7 × M3 × 8 por cima | 7 | 69 × 69 × 5 + 39,2 × 50,2 × 5 | 861 / 1125 g |
+| `--carrier-v2 --parafusos-por-baixo` | 7 × M3 × 12 por baixo | 7 | 69 × 69 × 5 + 39,2 × 50,2 × 5 | 864 / 1128 g |
+| `--chave-trava` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 735 / 1053 g |
+| `--duas-metades` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 735 / 1053 g |
+| `--duas-metades --chave-trava` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 735 / 1053 g |
+| `--duas-metades --oled` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 737 / 1056 g |
+| `--duas-metades --parafusos-por-baixo` | 6 × M3 × 12 por baixo | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 736 / 1055 g |
+| `--espacamento-31` | 7 × M3 × 8 por cima | 7 | 89 × 64,1 × 5 + 40 × 50,2 × 5 | 735 / 1037 g |
+| `--jacks 4` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 734 / 1053 g |
+| `--carrier-v2 --chave-trava --jacks 8` | 7 × M3 × 8 por cima | 7 | 69 × 69 × 5 + 39,2 × 50,2 × 5 | 860 / 1125 g |
+| `--chave-trava --jacks 8` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 734 / 1053 g |
+| `--lados-inclinados` | 7 × M3 × 8 por cima | 7 | 77,3 × 69 × 5 + 39,2 × 40 × 5 | 734 / 1005 g |
+| `--layout compacto` | 7 × M3 × 8 por cima | 7 | 87 × 59,5 × 5 + 40 × 40,2 × 5 | 679 / 945 g |
+| `--layout espelhado` | 7 × M3 × 8 por cima | 7 | 68,8 × 69 × 5 | 731 / 918 g |
+| `--oled --layout espelhado` | 7 × M3 × 8 por cima | 7 | 68,8 × 69 × 5 | 734 / 920 g |
+| `--layout mixbox` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 33,9 × 31 × 5 | 734 / 1016 g |
+| `--oled --layout mixbox` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 33,9 × 31 × 5 | 736 / 1018 g |
+| `--layout polegar_duplo` | 7 × M3 × 8 por cima | 7 | 64,2 × 69 × 5 + 40 × 50,2 × 5 | 735 / 988 g |
+| `--oled` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 737 / 1056 g |
+| `--oled --parafusos-por-baixo` | 6 × M3 × 12 por baixo | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 740 / 1058 g |
+| `--oled --terminal-bandeira --protecao-aux` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 719 / 1038 g |
+| `--parafusos-por-baixo` | 6 × M3 × 12 por baixo | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 736 / 1055 g |
+| `--protecao-aux` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 739 / 1057 g |
+| `--tapete` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 801 / 1119 g |
+| `--terminal-bandeira` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 713 / 1031 g |
+| `--terminal-bandeira --parafusos-por-baixo` | 6 × M3 × 12 por baixo | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 715 / 1033 g |
+| `--usb-painel` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 736 / 1055 g |
+| `--usb-painel --alavanca --oled` | 5 × M3 × 8 por cima | 9 | 89 × 69 × 5 + 33,9 × 39 × 5 | 978 / 1271 g |
+<!-- fim da tabela gerada -->
 
 ### Gabarito da arte do tampo
 
@@ -157,11 +213,14 @@ O padrão usa a placa de bornes pronta, sem solda. Esta flag troca essa placa pe
 - **Fixação:** 4 suportes de Ø7 × 7 mm com parafuso M3 × 8 auto-atarraxante (furo-guia de 2,5 mm), com 15 mm livres de cada lado para os fios dos bornes.
 - **USB:** abertura de 13 × 9 mm na parede da frente; a boca do USB-C fica a 3,2 mm da face externa (centro a 10,2 mm do fundo). A DevKitC-1, que passa 1 mm da borda da placa, também cabe (portas a 0,38 mm da parede).
 - **LED de status:** a guia de luz vai junto com a DevKit (x = 40,5, y = −140,6 mm no leverless).
-- **Lastro:** a moldura da frente fica menor (chapa de até 69 × 69 × 5 mm, mais a de 39 × 50 × 5 mm atrás; no arcade stick, só uma de 69 × 41 × 5 mm), por causa da placa.
-- **Arcade stick (`alavanca_carrier_v2`):** 984 g sem lastro e 1056 g com lastro; 6 parafusos no tampo (um a mais que no stick padrão); LED em x = 40,5, y = −109,5 mm.
+- **Lastro:** a moldura da frente fica menor (chapa de até 69 × 69 × 5 mm, mais a de 39,2 × 50,2 × 5 mm atrás; no arcade stick, só uma de 69 × 41 × 5 mm), por causa da placa.
+- **Arcade stick (`alavanca_carrier_v2`):** 6 parafusos no tampo (um a mais que no stick padrão); LED em x = 40,5, y = −109,5 mm. Massa e lastro na [tabela por versão](#fixação-lastro-e-massa-por-versão).
+- **Conectores opcionais (v2.1/v2.2):** o case modela, com o plugue encaixado, o header Brook (J6; com o plugue do chicote, 26,1 mm acima do fundo, o ponto mais alto da placa, que passa a definir a altura da eletrônica), o PH de 4 vias (J8), o PH da trava (J7) e os jacks J30–J32. Na v2.2 os jacks ficam na borda do USB-C: a parede da frente ganha uma abertura só para os três (27,7 × 9 mm, à esquerda do USB-C), e o bico de cada jack entra na abertura, a 1,7 mm da face externa. A capa do plugue P2 que cabe nela é de até 8 mm, e o eixo do plugue a 2,5 mm da placa é **estimativa** (o KiCad não traz o modelo 3D do ST-005-G): confira no jack comprado. Se a placa voltar a ter a boca dos jacks virada para dentro (como na v2.1), o gerador avisa e manda usar `--jacks N`.
+- **Plugue do J8:** a entrada do PH de 4 vias é lateral e virada para dentro do case. Com o plugue, ele ocupa parte do espaço dos fios sob o UP (no arcade stick, sob o B1). O gerador avisa (`avisos` no relatório) em vez de falhar, porque o J8 é opcional: se montar, passe os fios desse botão ao lado do plugue; ou deixe o J8 sem montar (L3 e R3 também têm borne).
+- **Conferência com a placa:** as cotas da carrier ficam em [case/carrier_v2.py](../case/carrier_v2.py). `python3 case/conferir_carrier_case.py` compara cada uma (contorno, furos, pinos e redes dos bornes, JLF, EXP, USB-C, barras da DevKit e os opcionais) com o `hardware/leverless_carrier.kicad_pcb` e sai com erro se alguma divergir.
 - **Verificações extras:** nenhum botão, com o espaço dos fios embaixo, sobre a placa e a faixa dos fios; USB-C na abertura da parede; portas da DevKitC-1 a 0,2 mm ou mais da parede.
 - **Esquema de ligação:** sai em `saida/variantes/carrier_v2/esquema_ligacao.svg` (o [esquema_ligacao.svg](esquema_ligacao.svg) do padrão é o da placa pronta).
-- **Combinações:** com `--terminal-bandeira`, a placa fica nos suportes de 7 mm. Com `--duas-metades`, a mesa mínima sobe para 252 mm, porque o corte é só em x. Com `--espacamento-31`, a escala parte de (x do LEFT, y do UP). **Não combina com `--usb-painel`:** o USB-C já fica na parede, e não sobra lugar para o plugue de uma extensão. O gerador para com erro.
+- **Combinações:** com `--terminal-bandeira`, a placa fica nos suportes de 7 mm. Com `--duas-metades`, a mesa mínima sobe para 252 mm, porque o corte é só em x. Com `--espacamento-31`, a escala parte de (x do LEFT, y do UP). Com `--chave-trava --jacks 8`, os jacks de painel ficam nas paredes (gerado no `--variantes`). **Não combina com `--usb-painel`:** o USB-C já fica na parede, e não sobra lugar para o plugue de uma extensão. **Nem com `--apoio-palma`:** o apoio encosta na parede da frente e taparia o USB-C. O gerador para com erro nos dois casos.
 - Sai em STL e 3MF: `base` e `tampo`, mais o `gabarito_arte.svg` e o `esquema_ligacao.svg` (o bastão da guia de luz é o mesmo do padrão). Resultados em `case/saida/variantes/carrier_v2/relatorio.json` e `case/saida/variantes/alavanca_carrier_v2/`.
 
 ### `--alavanca`: arcade stick com Sanwa JLF e layout Vewlix
@@ -264,7 +323,7 @@ O padrão usa a placa de bornes pronta, sem solda. Esta flag troca essa placa pe
 - Duas metades ocas de **123,8 × 80 × 56,4 mm** (cabem na mesa), com nervuras por dentro e 4 pés de TPU cada (os mesmos do case). A face de cima fica no nível do tampo encostado no case e cai 2,5° para quem joga (54 mm atrás, 50,5 mm na frente).
 - Presas por **8 ímãs de 10 × 3 mm**: 4 em bossas na parede da frente da base (alojamentos de Ø10,2 mm em gota, abertos por dentro) e 2 em cada metade, de frente para eles, com 0,5 mm de folga ao case. As metades não se prendem uma na outra.
 - Imprima cada metade com a face de cima na mesa: o STL já sai girado 177,5°, com a face inclinada apoiada. ~347 g de PETG no par.
-- Sai em STL e 3MF: `base`, `apoio_palma_esq` e `apoio_palma_dir`. **Não combina com `--duas-metades`.** Combina com `--bisel-frente` (gerado no `--variantes`).
+- Sai em STL e 3MF: `base`, `apoio_palma_esq` e `apoio_palma_dir`. **Não combina com `--duas-metades` nem com `--carrier-v2`** (o apoio taparia o USB-C da carrier, que sai pela parede da frente). Combina com `--bisel-frente` (gerado no `--variantes`).
 
 ### Layouts `mixbox` e `polegar_duplo`
 
@@ -274,7 +333,12 @@ O padrão usa a placa de bornes pronta, sem solda. Esta flag troca essa placa pe
 
 ## Combinações
 
-O `--variantes` gera, além de cada flag sozinha, as combinações abaixo. As outras também funcionam pela linha de comando, menos as recusadas na seção `--alavanca`.
+O `--variantes` gera, além de cada flag sozinha, as combinações abaixo. As outras também funcionam pela linha de comando, menos estas, que o gerador recusa com a explicação antes de gerar qualquer peça (`recusa_combinacao` no gerador, com teste em `case/testes/`):
+
+- `--alavanca` com `--espacamento-31`, `--lados-inclinados`, `--duas-metades`, `--terminal-bandeira`, `--protecao-aux`, `--tapete` ou `--layout` (veja a seção `--alavanca`);
+- `--carrier-v2` com `--usb-painel` ou `--apoio-palma`;
+- `--apoio-palma` com `--duas-metades`;
+- `--layout` diferente de `hitbox` com `--espacamento-31` ou `--lados-inclinados`.
 
 | Pasta | Flags | O que muda |
 |---|---|---|
@@ -294,6 +358,8 @@ O `--variantes` gera, além de cada flag sozinha, as combinações abaixo. As ou
 | `alavanca_oled_chave_trava` | `--alavanca --chave-trava --oled` | Arcade stick com trava |
 | `oled_parafusos_por_baixo`, `alavanca_oled_parafusos_por_baixo`, `acrilico_parafusos_por_baixo`, `duas_metades_parafusos_por_baixo`, `carrier_v2_parafusos_por_baixo`, `terminal_bandeira_parafusos_por_baixo` | `--parafusos-por-baixo` com `--oled`, `--alavanca --oled`, `--acrilico`, `--duas-metades`, `--carrier-v2` e `--terminal-bandeira` | Parafusos por baixo em cada família de case |
 | `bisel_frente_apoio_palma` | `--bisel-frente --apoio-palma` | Borda chanfrada com o apoio de palma |
+| `duas_metades_chave_trava` | `--duas-metades --chave-trava` | A emenda da base desvia do berço da chave |
+| `jacks_8_carrier_v2_chave_trava` | `--carrier-v2 --chave-trava --jacks 8` | Placa do projeto com a trava e os 8 jacks de painel |
 
 **Display sob o acrílico.** O acrílico fica inteiro sobre o display, que aparece através dele e fica protegido. Se houver arte impressa entre o tampo e o acrílico, recorte nela a área visível: ela está no gabarito, na camada `MARCACAO_DISPLAY` do DXF e no retângulo verde tracejado do SVG (não é para cortar o acrílico). Os ímãs desviam da placa do módulo.
 
@@ -324,7 +390,9 @@ Rodam a cada geração, no padrão e em cada variante. Todas passaram:
 - antena: lastro a 15 mm ou mais e peças pequenas de metal a 10 mm ou mais, em planta;
 - furos horizontais: nenhum redondo (todos em gota ou retangulares, de ponte curta);
 - pés: haste do comprimento do furo, sapata abaixo do fundo, longe das colunas dos fios e, com `--parafusos-por-baixo`, longe do rebaixo das cabeças;
-- parafusos por baixo, bisel, chave, jacks e apoio de palma: interferência zero e distâncias mínimas de cada um (ver as seções acima).
+- parafusos por baixo, bisel, chave, jacks e apoio de palma: interferência zero e distâncias mínimas de cada um (ver as seções acima); a emenda das duas metades desvia do berço da chave e dos jacks;
+- tampo e eletrônica: a folga é medida parte a parte, só sobre a planta de cada parte e sem o tubo da guia de luz (`folga_eletronica_ao_tampo_mm`, com o valor de cada parte; mínimo de 1 mm). O tubo da guia é medido à parte (`folga_eletronica_ao_tubo_da_guia_mm`, mínimo de 3 mm);
+- carrier v2: os conectores opcionais com o plugue fora do tampo, da base e do espaço dos botões; abertura dos jacks longe do USB-C, dos ressaltos e das quinas; cotas iguais às do `.kicad_pcb` (`case/conferir_carrier_case.py`, fora do gerador).
 
 ## Recomendações de impressão
 

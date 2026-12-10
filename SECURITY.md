@@ -36,12 +36,12 @@ O controle é um dispositivo USB sem segredos importantes. O que proteger:
 
 ### Pelo Wi-Fi (modo configuração)
 
-O Wi-Fi só existe quando o jogador segura `S2` ao conectar o cabo. Jogando, o rádio fica desligado. Com a opção *Wi-Fi desativado* da configuração, o modo nem sobe (o OLED mostra `SEM RADIO`), e o configurador pelo cabo continua funcionando. O modo desliga sozinho depois de 10 minutos sem a página aberta. Se o servidor da página não subir, o rádio é desligado.
+O Wi-Fi só existe quando o jogador segura `S2` ao conectar o cabo. Jogando, o rádio fica desligado. Com a opção *Wi-Fi desativado* da configuração, o modo nem sobe (o OLED mostra `SEM RADIO`), e o configurador pelo cabo continua funcionando. O modo desliga sozinho depois de 10 minutos sem pedido aceito da página. Se o servidor da página não subir, o rádio é desligado.
 
 Proteções:
 - WPA2/WPA3 (`WIFI_AUTH_WPA2_WPA3_PSK`) e **um aparelho por vez**.
 - **Senha padrão:** sem display, a senha é `leverless`, que está publicada. Enquanto ela não for trocada, a API só aceita ler o estado e trocar a senha. Com display, o controle cria uma senha aleatória de 10 caracteres na primeira vez e mostra na tela.
-- **Origem conferida:** todo pedido precisa de um `Host` igual a `192.168.4.1` (com ou sem `:80`), contra DNS rebinding; um GET com outro `Host` é redirecionado para a página. Os pedidos que mudam algo precisam também do cabeçalho `X-Leverless` e, se o navegador mandar `Origin`, que seja o da própria página.
+- **Origem conferida:** todo pedido precisa de um `Host` igual a `192.168.4.1` (com ou sem `:80`), contra DNS rebinding; um GET com outro `Host` é redirecionado para a página. Os pedidos que mudam algo precisam também do cabeçalho `X-Leverless` e, se o navegador mandar `Origin`, que seja o da própria página. Um `Host` ou `Origin` longo demais para o buffer conta como presente e inválido (403 ou redirecionamento), nunca como ausente.
 - **Com a trava ligada**, a página não consegue trocar o modo USB, desligar a trava nem voltar ao padrão de fábrica. *Sair* continua valendo (só sai do modo Wi-Fi). O padrão de fábrica pedido pela página também exige segurar Start 2 s no controle.
 - Política de segurança de conteúdo (CSP) restrita, sem scripts de fora.
 - Tempo limite de 3 s, com no máximo 3 tentativas, para receber e enviar dados, para que um cliente lento não trave o servidor.
@@ -49,11 +49,14 @@ Proteções:
 
 Riscos que continuam:
 - Se o modo Wi-Fi estiver ligado com a senha padrão, alguém por perto pode entrar antes do dono e trocar a senha. O dono recupera com o padrão de fábrica (`S1` + `S2` + `A1` ao conectar, com a trava desligada). Por isso: troque a senha padrão, ou use o display.
+- **Troca de senha:** depois de gravar a senha nova, o controle reconfigura a rede (cerca de 0,5 s depois) e derruba o aparelho conectado; a senha antiga, inclusive a padrão, deixa de valer na hora. Se a reconfiguração falhar, o log avisa e a senha nova só vale no próximo boot: nesse caso, use *Sair*. Não testado numa placa.
+- O prazo de inatividade (10 min) só é renovado por pedidos aceitos da página. Os testes automáticos de portal cativo dos celulares e os pedidos recusados (outro `Host` ou `Origin`) não contam. Mesmo assim, saia com *Sair* em vez de esperar o prazo.
 - A senha do Wi-Fi fica na flash sem criptografia (ver abaixo).
 
 ### Firmware publicado
 
-- O binário do gravador web e das releases é compilado no GitHub Actions, com as actions fixadas por SHA, as ferramentas com versão exata e as dependências Python instaladas com hash (`pip install --require-hashes`).
+- O binário das releases é compilado no GitHub Actions, com as actions fixadas por SHA, as ferramentas com versão exata e as dependências Python instaladas com hash (`pip install --require-hashes`).
+- **O binário do gravador web depende de como o Pages é publicado.** Com o Pages pelo Actions (variável `PAGES_POR_ACTIONS` ligada), o [`pages.yml`](.github/workflows/pages.yml) baixa as partes da última release estável, confere a soma e a atestação de cada uma e só então monta o gravador. **Hoje (dezembro de 2026) essa variável ainda não está ligada**: o Pages serve a pasta `docs/` do branch, e os `.bin` de [`docs/gravar/firmware/`](docs/gravar/firmware/) são um build local versionado no git, **sem atestação**. Nesse caso, `gh attestation verify` falha para eles, e isso não indica adulteração, só a falta da atestação. Quem precisa de um binário conferido grava as partes da release pelo `esptool` (ver abaixo e o [manual](docs/uso.md#pela-porta-uart-sempre-funciona)), ou compara o build id e o `elf_sha256` que o configurador mostra com os da release.
 - As releases têm atestação de proveniência (Sigstore) e somas SHA-256. A release é criada como rascunho, conferida e só então publicada.
 - O firmware informa o build exato (`git describe`, no log serial, no configurador e na página do Wi-Fi) e o `elf_sha256` da imagem, para comparar com a release.
 - O gravador web e o configurador são servidos do próprio GitHub Pages, sem CDN. As bibliotecas copiadas (ESP Web Tools, three.js) têm versão e hash registrados em `docs/vendor.json`, conferidos no CI.

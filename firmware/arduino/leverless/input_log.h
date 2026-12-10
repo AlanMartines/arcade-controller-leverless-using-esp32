@@ -13,7 +13,8 @@ class InputLog {
  public:
   static constexpr uint8_t kSize = feature::kHistoryEntries;
 
-  // A cada varredura, com a máscara que foi para o jogo.
+  // A cada varredura, com a máscara que foi para o jogo. O intervalo é
+  // somado volta a volta e satura (o relatório 9 corta em 16777215 µs).
   void update(uint32_t mask, uint32_t nowUs);
   void clear();
 
@@ -34,5 +35,6 @@ class InputLog {
   uint16_t revision_ = 0;
   uint32_t prev_ = 0;
   uint32_t lastUs_ = 0;
+  uint32_t sinceUs_ = 0;  // desde a última entrada (satura)
   bool started_ = false;
 };

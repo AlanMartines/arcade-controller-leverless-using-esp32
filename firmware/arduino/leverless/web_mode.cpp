@@ -3,6 +3,7 @@
 #include <Arduino.h>  // temperatureRead()
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -32,6 +33,14 @@ Config gWebCfg;              // última configuração publicada pelo loop
 WebStatus gWebStatus;        // última telemetria publicada pelo loop
 Config gWebStaged;           // configuração recebida, à espera do loop
 bool gWebHasStaged = false;
+// Resposta do laço ao POST /api/config em curso (A-P2.8): o pedido espera.
+// Cada POST tem um número (revisão, achado 5): a resposta leva o número da
+// config que o laço tirou, e o pedido só aceita a sua (um POST que desistiu
+// com 503 não responde pelo seguinte).
+WebConfigReply gWebReply = WebConfigReply::Pending;
+uint32_t gWebSeq = 0;       // número do último POST (o de gWebStaged)
+uint32_t gWebTakenSeq = 0;  // número da config que o laço tirou
+uint32_t gWebReplySeq = 0;  // número da config de gWebReply
 WebCommand gWebCommand = WebCommand::None;
 volatile uint32_t gWebLastUseUs = 0;
 char gWebSsidBuf[33] = "";
@@ -40,6 +49,26 @@ TaskHandle_t gWebHttpTask = nullptr;
 constexpr int kWebRecvTries = 3;     // tempos limite de recv seguidos até o 408
 constexpr int kWebSockTimeoutS = 3;
 constexpr int8_t kWebTxPowerQdBm = 34;  // 8,5 dBm (R2-P2.19)
+constexpr uint32_t kWebReplyWaitMs = 3000;  // espera da gravação no POST /api/config
+constexpr uint32_t kWebPwApplyUs = 500000;  // a resposta 204 sai antes de trocar a rede
+
+// Senha nova da rede (A-P2.10), à espera de webPoll (laço) para ir ao AP.
+char gWebNewPw[kWifiPasswordMax + 1] = "";
+bool gWebNewPwPending = false;
+uint32_t gWebNewPwAtUs = 0;
+
+// JSON de /api/estado e /api/backup.json: alocado só no modo Wi-Fi
+// (A-P3.70), em vez de 5 KB fixos em .bss jogando. Só a tarefa do
+// servidor (uma) usa.
+constexpr size_t kWebJsonCap = 3072;  // o JSON v4 de estado passa de 1 KB
+static_assert(kBackupJsonMax <= kWebJsonCap, "o backup usa o mesmo buffer");
+char* gWebJson = nullptr;
+
+// Handlers: os assets da página, 11 da API e o "/*" do portal cativo, mais
+// folga (A-P3.25). Cada registro é conferido.
+constexpr size_t kWebApiHandlers = 11;
+constexpr size_t kWebHandlers = sizeof(kWebAssets) / sizeof(kWebAssets[0]) + kWebApiHandlers + 1;
+constexpr size_t kWebHandlerSlack = 2;
 
 uint32_t webNowUs() { return static_cast<uint32_t>(esp_timer_get_time()); }
 
@@ -58,17 +87,24 @@ void webCommonHeaders(httpd_req_t* r) {
 
 esp_err_t webRedirect(httpd_req_t* r);
 
-// Lê um cabeçalho; ausente ou longo demais = "".
+// Lê um cabeçalho. Ausente = "" (false). Longo demais para `out` =
+// kWebHeaderTooLong (true): presente e nunca aceito (A-P3.26).
 bool webHeader(httpd_req_t* r, const char* name, char* out, size_t cap) {
-  if (httpd_req_get_hdr_value_str(r, name, out, cap) == ESP_OK) return true;
+  const esp_err_t e = httpd_req_get_hdr_value_str(r, name, out, cap);
+  if (e == ESP_OK) return true;
+  if (e == ESP_ERR_HTTPD_RESULT_TRUNC) {
+    strncpy(out, kWebHeaderTooLong, cap - 1);
+    out[cap - 1] = 0;
+    return true;
+  }
   out[0] = 0;
   return false;
 }
 
 // Regras de Host, Origin e senha padrão (webCheckRequest, web_api.h) em
-// todo pedido. false = a resposta já foi enviada.
+// todo pedido. false = a resposta já foi enviada. Só o pedido aceito conta
+// como uso para a inatividade (A-P2.11).
 bool webGuard(httpd_req_t* r, bool isPost) {
-  gWebLastUseUs = webNowUs();
   char host[64], origin[96], path[64];
   webHeader(r, "Host", host, sizeof(host));
   const bool hasOrigin = webHeader(r, "Origin", origin, sizeof(origin));
@@ -78,6 +114,7 @@ bool webGuard(httpd_req_t* r, bool isPost) {
   const WebVerdict v = webCheckRequest(isPost, path, host, hasOrigin ? origin : nullptr, nullptr, gWebDefaultPw);
   switch (v) {
     case WebVerdict::Allow:
+      gWebLastUseUs = webNowUs();
       return true;
     case WebVerdict::BadHost:
       // GET com outro nome: portal cativo (o celular testando a internet)
@@ -141,6 +178,14 @@ esp_err_t webSendNoContent(httpd_req_t* r) {
   return httpd_resp_send(r, nullptr, 0);
 }
 
+// Erro com um status que httpd_resp_send_err não tem (409, 503).
+esp_err_t webSendStatus(httpd_req_t* r, const char* status, const char* text) {
+  httpd_resp_set_status(r, status);
+  httpd_resp_set_type(r, "text/plain");
+  webCommonHeaders(r);
+  return httpd_resp_sendstr(r, text);
+}
+
 esp_err_t webAsset(httpd_req_t* r) {
   if (!webGuard(r, false)) return ESP_OK;
   const auto* a = static_cast<const WebAsset*>(r->user_ctx);
@@ -178,12 +223,11 @@ esp_err_t webStatus(httpd_req_t* r) {
   wifi_sta_list_t sta;
   if (esp_wifi_ap_get_sta_list(&sta) == ESP_OK) s.stations = static_cast<uint8_t>(sta.num);
   s.stackFree[3] = webTaskStackFree();
-  static char out[3072];  // só a tarefa do servidor usa (o JSON v4 passa de 1 KB)
-  const size_t n = formatStatusJson(out, sizeof(out), s);
+  const size_t n = formatStatusJson(gWebJson, kWebJsonCap, s);
   if (n == 0) return httpd_resp_send_500(r);
   httpd_resp_set_type(r, "application/json");
   webCommonHeaders(r);
-  return httpd_resp_send(r, out, static_cast<ssize_t>(n));
+  return httpd_resp_send(r, gWebJson, static_cast<ssize_t>(n));
 }
 
 Config webCurrentConfig() {
@@ -209,13 +253,12 @@ esp_err_t webGetConfig(httpd_req_t* r) {
 esp_err_t webBackup(httpd_req_t* r) {
   if (!webGuard(r, false)) return ESP_OK;
   const Config c = webCurrentConfig();
-  static char out[kBackupJsonMax];  // só a tarefa do servidor usa
-  const size_t n = formatBackupJson(out, sizeof(out), c, FW_VERSION_STRING);
+  const size_t n = formatBackupJson(gWebJson, kBackupJsonMax, c, FW_VERSION_STRING);
   if (n == 0) return httpd_resp_send_500(r);
   httpd_resp_set_type(r, "application/json");
   httpd_resp_set_hdr(r, "Content-Disposition", "attachment; filename=\"leverless-backup.json\"");
   webCommonHeaders(r);
-  return httpd_resp_send(r, out, static_cast<ssize_t>(n));
+  return httpd_resp_send(r, gWebJson, static_cast<ssize_t>(n));
 }
 
 esp_err_t webPostConfig(httpd_req_t* r) {
@@ -235,8 +278,24 @@ esp_err_t webPostConfig(httpd_req_t* r) {
   portENTER_CRITICAL(&gWebMux);
   gWebStaged = c;
   gWebHasStaged = true;
+  const uint32_t seq = ++gWebSeq;
   portEXIT_CRITICAL(&gWebMux);
-  return webSendNoContent(r);
+  // A-P2.8: responde só depois de o laço gravar (ou recusar). Uma tarefa
+  // só para o servidor: esperar aqui não atrasa ninguém.
+  WebConfigReply reply = WebConfigReply::Pending;
+  for (uint32_t waited = 0; reply == WebConfigReply::Pending && waited < kWebReplyWaitMs; waited += 10) {
+    vTaskDelay(pdMS_TO_TICKS(10));
+    portENTER_CRITICAL(&gWebMux);
+    if (gWebReplySeq == seq) reply = gWebReply;
+    portEXIT_CRITICAL(&gWebMux);
+  }
+  if (reply == WebConfigReply::Saved) return webSendNoContent(r);
+  if (reply == WebConfigReply::Locked) return httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "travado");
+  if (reply == WebConfigReply::ReadOnly)
+    return webSendStatus(r, "409 Conflict", "somente leitura: a config gravada e de um firmware mais novo");
+  if (reply == WebConfigReply::SaveFailed)
+    return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "gravacao falhou");
+  return webSendStatus(r, "503 Service Unavailable", "o controle nao confirmou a gravacao");
 }
 
 esp_err_t webPostPassword(httpd_req_t* r) {
@@ -250,10 +309,18 @@ esp_err_t webPostPassword(httpd_req_t* r) {
   if (!isValidWifiPassword(pw, len)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, kBad);
   pw[len] = 0;
   const bool ok = webSavePassword(pw);
-  const bool isDefault = isDefaultWifiPassword(pw);
+  if (ok) {
+    // A-P2.10: a rede troca já (webPoll, depois da resposta), não só no
+    // próximo boot. Até lá a regra da senha padrão continua a valer, e o
+    // único lugar da rede está com quem pediu a troca.
+    portENTER_CRITICAL(&gWebMux);
+    memcpy(gWebNewPw, pw, sizeof(gWebNewPw));
+    gWebNewPwPending = true;
+    gWebNewPwAtUs = webNowUs() + kWebPwApplyUs;
+    portEXIT_CRITICAL(&gWebMux);
+  }
   memset(pw, 0, sizeof(pw));
   if (!ok) return httpd_resp_send_500(r);
-  gWebDefaultPw = isDefault;  // a rede troca no próximo boot; a API libera já
   return webSendNoContent(r);
 }
 
@@ -282,9 +349,9 @@ esp_err_t webPostCommand(httpd_req_t* r) {
   return webSendNoContent(r);
 }
 
-// Portal cativo: qualquer outro endereço leva à página.
+// Portal cativo: qualquer outro endereço leva à página. Não conta como uso
+// (A-P2.11): o teste de conexão do celular manteria o rádio ligado.
 esp_err_t webRedirect(httpd_req_t* r) {
-  gWebLastUseUs = webNowUs();
   httpd_resp_set_status(r, "302 Found");
   httpd_resp_set_hdr(r, "Location", kWebHome);
   webCommonHeaders(r);
@@ -293,7 +360,7 @@ esp_err_t webRedirect(httpd_req_t* r) {
 
 bool webStartServer() {
   httpd_config_t c = HTTPD_DEFAULT_CONFIG();
-  c.max_uri_handlers = 20;
+  c.max_uri_handlers = kWebHandlers + kWebHandlerSlack;
   c.stack_size = 8192;
   c.core_id = 0;  // longe do loop de leitura (núcleo 1)
   c.lru_purge_enable = true;
@@ -304,13 +371,23 @@ bool webStartServer() {
   if (httpd_start(&srv, &c) != ESP_OK) return false;
   gWebHttpTask = xTaskGetHandle("httpd");
 
-  auto add = [srv](const char* uri, httpd_method_t m, esp_err_t (*fn)(httpd_req_t*), void* ctx = nullptr) {
+  // A-P3.25: um registro recusado (limite, URI repetida) derruba o modo
+  // Wi-Fi com log, em vez de deixar o portal sem uma rota em silêncio.
+  size_t added = 0;
+  bool ok = true;
+  auto add = [srv, &added, &ok](const char* uri, httpd_method_t m, esp_err_t (*fn)(httpd_req_t*),
+                                void* ctx = nullptr) {
     httpd_uri_t u = {};
     u.uri = uri;
     u.method = m;
     u.handler = fn;
     u.user_ctx = ctx;
-    httpd_register_uri_handler(srv, &u);
+    const esp_err_t e = httpd_register_uri_handler(srv, &u);
+    if (e != ESP_OK) {
+      Serial.printf("leverless: rota %s não registrada: %s\n", uri, esp_err_to_name(e));
+      ok = false;
+    }
+    ++added;
   };
   for (const auto& a : kWebAssets) add(a.path, HTTP_GET, webAsset, const_cast<WebAsset*>(&a));
   add("/api/info", HTTP_GET, webInfo);
@@ -330,7 +407,13 @@ bool webStartServer() {
   add("/api/travamento/apagar", HTTP_POST, webPostCommand,
       reinterpret_cast<void*>(static_cast<uintptr_t>(WebCommand::ClearCrash)));
   add("/*", HTTP_GET, webRedirect);  // por último: o servidor testa na ordem
-  return true;
+  if (added != kWebHandlers) {
+    Serial.printf("leverless: %u rotas registradas, esperadas %u (kWebApiHandlers)\n",
+                  static_cast<unsigned>(added), static_cast<unsigned>(kWebHandlers));
+    ok = false;
+  }
+  if (!ok) httpd_stop(srv);
+  return ok;
 }
 
 // ---------------------------------------------------------------- DNS ----
@@ -351,13 +434,35 @@ void webDnsTask(void*) {
     sockaddr_in from = {};
     socklen_t fromLen = sizeof(from);
     const int n = recvfrom(s, buf, sizeof(buf), 0, reinterpret_cast<sockaddr*>(&from), &fromLen);
-    if (n <= 0) continue;
+    if (n < 0) {
+      // Erro no socket (A-P3.30): pausa, para não girar sem parar no núcleo
+      // 0, cuja tarefa ociosa é vigiada pelo watchdog.
+      vTaskDelay(pdMS_TO_TICKS(10));
+      continue;
+    }
+    if (n == 0) continue;
     const size_t m = dnsAnswer(buf, static_cast<size_t>(n), sizeof(buf), kWebIp);
     if (m > 0) sendto(s, buf, m, 0, reinterpret_cast<sockaddr*>(&from), fromLen);
   }
 }
 
 // --------------------------------------------------------------- Wi-Fi ----
+
+// Configuração do AP com `password` (também na troca de senha, A-P2.10).
+void webApConfig(const char* password, wifi_config_t& wc) {
+  wc = {};
+  memcpy(wc.ap.ssid, gWebSsidBuf, strlen(gWebSsidBuf));
+  wc.ap.ssid_len = static_cast<uint8_t>(strlen(gWebSsidBuf));
+  // Até 63 letras (WPA2-PSK); o resto já é zero (wc = {}).
+  memcpy(wc.ap.password, password, strnlen(password, sizeof(wc.ap.password) - 1));
+  wc.ap.channel = 6;
+  wc.ap.max_connection = 1;  // um aparelho por vez
+  // WPA2 e WPA3 (SAE) juntos: aparelho novo usa WPA3, o antigo cai no WPA2.
+  wc.ap.authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+  wc.ap.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+  wc.ap.pmf_cfg.capable = true;  // o WPA3 exige PMF; o WPA2 continua sem
+  wc.ap.pmf_cfg.required = false;
+}
 
 bool webStartAp(const char* password) {
   esp_err_t e = esp_netif_init();
@@ -376,17 +481,8 @@ bool webStartAp(const char* password) {
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
   (void)snprintf(gWebSsidBuf, sizeof(gWebSsidBuf), "Leverless-%02X%02X", mac[4], mac[5]);
 
-  wifi_config_t wc = {};
-  memcpy(wc.ap.ssid, gWebSsidBuf, strlen(gWebSsidBuf));
-  wc.ap.ssid_len = static_cast<uint8_t>(strlen(gWebSsidBuf));
-  strncpy(reinterpret_cast<char*>(wc.ap.password), password, sizeof(wc.ap.password) - 1);
-  wc.ap.channel = 6;
-  wc.ap.max_connection = 1;  // um aparelho por vez
-  // WPA2 e WPA3 (SAE) juntos: aparelho novo usa WPA3, o antigo cai no WPA2.
-  wc.ap.authmode = WIFI_AUTH_WPA2_WPA3_PSK;
-  wc.ap.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
-  wc.ap.pmf_cfg.capable = true;  // o WPA3 exige PMF; o WPA2 continua sem
-  wc.ap.pmf_cfg.required = false;
+  wifi_config_t wc;
+  webApConfig(password, wc);
 
   if (esp_wifi_set_mode(WIFI_MODE_AP) != ESP_OK || esp_wifi_set_config(WIFI_IF_AP, &wc) != ESP_OK ||
       esp_wifi_start() != ESP_OK)
@@ -405,6 +501,11 @@ bool webBegin(const Config& cfg, const char* password) {
   gWebLastUseUs = webNowUs();
   if (!isValidWifiPassword(password, strlen(password))) return false;
   gWebDefaultPw = isDefaultWifiPassword(password);
+  if (gWebJson == nullptr) gWebJson = static_cast<char*>(malloc(kWebJsonCap));
+  if (gWebJson == nullptr) {
+    Serial.println("leverless: sem memória para o modo Wi-Fi");
+    return false;
+  }
   // Falhou no meio: desliga o rádio (o controle segue no modo normal, e
   // jogando o Wi-Fi não pode ficar no ar).
   if (!webStartAp(password) || !webStartServer()) {
@@ -412,7 +513,10 @@ bool webBegin(const Config& cfg, const char* password) {
     esp_wifi_deinit();
     return false;
   }
-  xTaskCreatePinnedToCore(webDnsTask, "dns", 3072, nullptr, 2, nullptr, 0);
+  // Sem a tarefa do DNS (A-P3.30) a página continua em http://192.168.4.1;
+  // só o aviso automático de "entrar na rede" do celular deixa de aparecer.
+  if (xTaskCreatePinnedToCore(webDnsTask, "dns", 3072, nullptr, 2, nullptr, 0) != pdPASS)
+    Serial.println("leverless: tarefa do DNS não criada (portal cativo sem DNS)");
   return true;
 }
 
@@ -432,9 +536,49 @@ bool webTakeConfig(Config& out) {
   if (has) {
     out = gWebStaged;
     gWebHasStaged = false;
+    gWebTakenSeq = gWebSeq;
   }
   portEXIT_CRITICAL(&gWebMux);
   return has;
+}
+
+void webConfigReply(WebConfigReply r) {
+  portENTER_CRITICAL(&gWebMux);
+  gWebReply = r;
+  gWebReplySeq = gWebTakenSeq;
+  portEXIT_CRITICAL(&gWebMux);
+}
+
+bool webPoll(uint32_t nowUs) {
+  char pw[kWifiPasswordMax + 1];
+  bool due = false;
+  portENTER_CRITICAL(&gWebMux);
+  if (gWebNewPwPending && static_cast<int32_t>(nowUs - gWebNewPwAtUs) >= 0) {
+    memcpy(pw, gWebNewPw, sizeof(pw));
+    memset(gWebNewPw, 0, sizeof(gWebNewPw));
+    gWebNewPwPending = false;
+    due = true;
+  }
+  portEXIT_CRITICAL(&gWebMux);
+  if (!due) return false;
+  // A-P2.10: a senha antiga deixa de valer já. Quem estava conectado cai e
+  // conecta de novo com a nova (a página avisa).
+  wifi_config_t wc;
+  webApConfig(pw, wc);
+  const bool isDefault = isDefaultWifiPassword(pw);
+  memset(pw, 0, sizeof(pw));
+  const esp_err_t e = esp_wifi_set_config(WIFI_IF_AP, &wc);
+  memset(&wc, 0, sizeof(wc));
+  // A regra da senha padrão segue a senha GRAVADA (revisão, achado 4): com
+  // ela trocada a API libera, mesmo que o rádio só a use ao reiniciar.
+  gWebDefaultPw = isDefault;
+  if (e != ESP_OK) {
+    Serial.printf("leverless: senha da rede NÃO trocada agora (%s); vale ao reiniciar\n", esp_err_to_name(e));
+    return false;
+  }
+  esp_wifi_deauth_sta(0);  // 0 = todos
+  Serial.println("leverless: senha da rede trocada; conecte de novo com a senha nova");
+  return true;
 }
 
 WebCommand webTakeCommand() {
@@ -447,7 +591,8 @@ WebCommand webTakeCommand() {
 
 bool webIdleExpired(uint32_t nowUs) {
   // A página aberta pede a telemetria várias vezes por segundo; aparelho
-  // conectado sem a página aberta não conta como uso.
+  // conectado sem a página aberta, o portal cativo e pedidos recusados não
+  // contam como uso (A-P2.11).
   constexpr uint32_t kIdleUs = kWebIdleMinutes * 60u * 1000000u;
   return nowUs - gWebLastUseUs >= kIdleUs;
 }

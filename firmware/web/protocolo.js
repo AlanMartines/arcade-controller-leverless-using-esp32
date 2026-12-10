@@ -16,6 +16,11 @@
 //              alternar, nome }] x4 }
 
 export const PROTOCOLO = 4;
+// Protocolos antigos que a página ainda abre, só para leitura (estado, teste
+// dos botões e "Atualizar firmware"): o gravador do site pode servir um build
+// de protocolo 3 até a próxima release. firmware/tools/conferir_protocolo.py
+// lê esta lista (nome exato) para conferir o .bin servido x a página.
+export const PROTOCOLOS_SO_LEITURA = [3];
 export const FORMATO = 4;
 export const N_BOTOES = 17;
 export const N_PERFIS = 4;
@@ -26,7 +31,7 @@ export const ID = {
 };
 export const TAM = {
   info: 44, perfil: 38, perfilV3: 20, perfilV2: 19, comando: 4, estatisticas: 63, historico: 63,
-  diagnostico: 63, travamento: 56, gamepad: 11, config: 186, configV3: 93, configV2: 81, configV1: 80,
+  diagnostico: 63, travamento: 58, gamepad: 11, config: 186, configV3: 93, configV2: 81, configV1: 80,
   nomePerfil: 12, nomeUsb: 20, historicoEntradas: 10, build: 24,
 };
 const GLOBAL = 34;
@@ -40,8 +45,11 @@ export const CMD_TRAVADOS = [2, 3, 4, 8, 10, 11];
 export const CMD_CONFIRMAR = [3, 4];
 export const SIT = {
   ocioso: 0, aceito: 1, travado: 2, aguardando: 3, expirou: 4,
-  desconhecido: 5, magico: 6, invalido: 7, executado: 8,
+  desconhecido: 5, magico: 6, invalido: 7, executado: 8, gravacaoFalhou: 9, desatualizado: 10,
 };
+// "Aplicar" fica em `aceito` até a gravação adiada terminar (~1,5 s sem
+// entrada); o 11 espera os botões soltos por até 10 s. Prazo das páginas:
+export const PRAZO_GRAVAR_MS = 12000;
 // Bits do byte de estado da info (17).
 export const ESTADO = {
   somenteLeitura: 1, modoSeguro: 2, tela: 4, bypass: 8, medindo: 16, travaChave: 32, testePolling: 64,
@@ -53,16 +61,22 @@ export const ESTAT = {
   entradaPresa: 64, pollingValido: 128,
 };
 // Bits do byte de estado do diagnóstico (relatório 10, byte 1).
-export const DIAG = { travamento: 1, configRestaurada: 2, travaChave: 4, semRadio: 8 };
+export const DIAG = { travamento: 1, configRestaurada: 2, travaChave: 4, semRadio: 8, semCopiaAB: 16 };
+// Resultado da última gravação (diagnóstico [19]; JSON gravacao.resultado).
+export const GRAVACAO = { nenhuma: 0, pendente: 1, ok: 2, erroNvs: 3, modoSeguro: 4, somenteLeitura: 5 };
+// Como a configuração foi carregada no boot (diagnóstico [61]; JSON carga_boot.estado).
+export const CARGA = { ok: 0, recuperada: 1, vazia: 2, invalida: 3, maisNova: 4 };
 // Byte de opções globais (config byte 13, info byte 19).
 export const OPCOES = { semRadio: 1, xinputCompleto: 2 };
 // Avisos de conformidade: índice = bit.
 export const AVISOS = ["DIRECAO_DUPLICADA", "ATAQUE_DUPLICADO", "DIRECAO_E_ALAVANCA", "MODO_4_DIRECOES",
   "SOCD_FORA_DA_REGRA", "TOGGLE_ATIVO"];
-// Modos USB (InputMode). O 10 (XInput composto) é reservado e recusado.
+// Modos USB (InputMode). O 10 (XInput composto, build experimental) não
+// entra na lista: a página mostra "modo experimental" e não salva por cima.
 export const MODOS = ["hid", "xinput", "switch", "teclado", "astro_city_mini", "egret_ii_mini", "neogeo_mini",
   "mega_drive_mini", "pc_engine_mini", "ps_classic"];
 export const MODO_MAX = MODOS.length - 1;
+export const MODO_COMPOSTO = 10;
 export const SOCD = { cima: 0, neutro: 1, ultima: 2, primeira: 3, bypass: 4 };
 // Estado do autoteste de curtos (ShortTestState) e motivo da entrada presa.
 export const AUTOTESTE = { nunca: 0, rodando: 1, ok: 2, curto: 3, naoTestavel: 4, recusado: 5 };
@@ -284,11 +298,14 @@ export function codificarInfo(c, extra = {}) {
   return b;
 }
 
+// Firmware de protocolo antigo: o erro leva `protocolo` e, se ele estiver em
+// PROTOCOLOS_SO_LEITURA, `soLeitura: true` (a página usa decodificarInfoAntiga).
 export function decodificarInfo(b) {
   if (b.length < 1) throw erro("info curta");
   if (b[0] !== PROTOCOLO) {
     throw erro(b[0] > PROTOCOLO ? "firmware mais novo que esta página; recarregue (Ctrl+F5)"
-      : `firmware antigo (protocolo ${b[0]}); atualize o firmware`, { protocolo: b[0] });
+      : `firmware antigo (protocolo ${b[0]}); atualize o firmware`,
+    { protocolo: b[0], soLeitura: PROTOCOLOS_SO_LEITURA.includes(b[0]) });
   }
   if (b.length < TAM.info) throw erro("info curta");
   const nomeUsb = decodificarTexto(b.subarray(24, 24 + TAM.nomeUsb));
@@ -302,15 +319,32 @@ export function decodificarInfo(b) {
   };
 }
 
+// Info do protocolo 3 (24 bytes, firmware 2.1.0 publicado): só o que a
+// página mostra no modo só leitura. [0] 3, [1..3] versão, [4] modo, [5] trava,
+// [6] perfil ativo, [7] nº de perfis, [8] orientação, [17] estado (bits 0..4
+// iguais aos do protocolo 4).
+export const TAM_INFO_V3 = 24;
+export function decodificarInfoAntiga(b) {
+  if (b.length < TAM_INFO_V3 || !PROTOCOLOS_SO_LEITURA.includes(b[0])) throw erro("info antiga inválida");
+  return {
+    protocolo: b[0], versao: `${b[1]}.${b[2]}.${b[3]}`, nPerfis: b[7], estado: b[17] & 0x1f,
+    global: { modo: b[4], trava: b[5] === 1, ativo: b[6], orientacao: b[8], layout_hid: b[12] },
+  };
+}
+
 // --------------------------------------------------- relatório 7: comando --
 
-export function codificarComando(n) {
-  return Uint8Array.from([0x4c, 0x56, PROTOCOLO, n]);
+// `protocolo`: o do firmware conectado (o mágico é 'L','V', protocolo). Só o
+// modo só leitura manda outro (o 3 conhece 1..7: gravador = 4, fábrica = 3).
+export function codificarComando(n, protocolo = PROTOCOLO) {
+  return Uint8Array.from([0x4c, 0x56, protocolo, n]);
 }
 
 // Situação do último comando; erro se o mágico ou o protocolo não baterem.
-export function decodificarResposta(b) {
-  if (b.length < TAM.comando || b[0] !== 0x4c || b[1] !== 0x56 || b[2] !== PROTOCOLO) throw erro("resposta sem o mágico LV4");
+export function decodificarResposta(b, protocolo = PROTOCOLO) {
+  if (b.length < TAM.comando || b[0] !== 0x4c || b[1] !== 0x56 || b[2] !== protocolo) {
+    throw erro(`resposta sem o mágico LV${protocolo}`);
+  }
   return b[3];
 }
 
@@ -353,21 +387,37 @@ export function decodificarDiagnostico(b) {
     gravacao_max_us: u32(b, 20), gpio_divergencias: u32(b, 24),
     elf_sha256: paraHex(b.subarray(28, 36)),
     build: String.fromCharCode(...build.subarray(0, fim < 0 ? build.length : fim)),
+    // [19] última gravação (GRAVACAO), [60] gravações desde o boot (satura em
+    // 255), [61] carga no boot (CARGA), [62] perfis refeitos (bits 0..3) e
+    // global refeito (bit 4).
+    gravacao: b[19], gravacoes: b[60],
+    carga: { estado: b[61], perfis_refeitos: b[62] & 0x0f, global_refeito: Boolean(b[62] & 0x10) },
   };
 }
 
 // ---------------------------------------------- relatório 11: travamento --
 
+// [54..57]: os 4 primeiros bytes do elf_sha256 do firmware que travou (zeros
+// = desconhecido); comparar com os 4 primeiros do diagnóstico (mesmoElf).
 export function decodificarTravamento(b) {
   if (b.length < TAM.travamento) throw erro("relatório de travamento curto");
-  if (!b[0]) return { presente: false, tarefa: "", pc: 0, enderecos: [] };
+  const elf = paraHex(b.subarray(54, 58));
+  if (!b[0]) return { presente: false, tarefa: "", pc: 0, enderecos: [], elf };
   const tarefa = b.subarray(2, 18);
   const fim = tarefa.indexOf(0);
   const n = Math.min(b[1], 8);
   return {
     presente: true, tarefa: String.fromCharCode(...tarefa.subarray(0, fim < 0 ? 16 : fim)), pc: u32(b, 18),
-    enderecos: Array.from({ length: n }, (_, i) => u32(b, 22 + 4 * i)),
+    enderecos: Array.from({ length: n }, (_, i) => u32(b, 22 + 4 * i)), elf,
   };
+}
+
+// O relatório é do firmware que está rodando? `elfTravou`: 8 letras hex (ou
+// null / zeros = desconhecido); `elfAtual`: o elf_sha256 do diagnóstico ou
+// do JSON. Devolve true, false ou null (não dá para saber).
+export function mesmoElf(elfTravou, elfAtual) {
+  if (!elfTravou || /^0+$/.test(elfTravou) || !elfAtual || /^0+$/.test(elfAtual)) return null;
+  return String(elfAtual).toLowerCase().startsWith(String(elfTravou).toLowerCase());
 }
 
 const hex32 = (v) => `0x${v.toString(16).padStart(8, "0")}`;
@@ -380,6 +430,7 @@ export function textoTravamento(t, extra = {}) {
   return [
     "Leverless ESP32-S3: relatório de travamento (core dump)",
     `firmware: ${extra.versao || "?"} build: ${extra.build || "?"} elf_sha256: ${extra.elf || "?"}`,
+    ...(t.elf && !/^0+$/.test(t.elf) ? [`elf do firmware que travou: ${t.elf}`] : []),
     `tarefa: ${t.tarefa || "?"}`,
     `pc: ${pc}`,
     `pilha: ${ends.join(" ")}`,
@@ -434,8 +485,9 @@ export const nomesBotoes = (mascara) => BOTOES.filter((_, i) => mascara & (1 << 
 
 // Mesma regra de lib/core/src/conformity.cpp: bit 0 = duas entradas físicas
 // no mesmo direcional, bit 1 = no mesmo ataque (B1..R2, L3, R3), bit 3 = 4
-// direções, bit 4 = SOCD fora da regra do jogo-alvo, bit 5 = alternar.
-// O bit 2 (direção na alavanca) só o firmware sabe.
+// direções num jogo-alvo cuja regra as proíbe (quatro_direcoes: false),
+// bit 4 = SOCD fora da regra do jogo-alvo, bit 5 = alternar. O bit 2
+// (DIRECAO_E_ALAVANCA) é reservado e nunca é gerado.
 export function conformidade(p) {
   let visto = 0;
   let dois = 0;
@@ -445,7 +497,7 @@ export function conformidade(p) {
     visto |= 1 << t;
   }
   const regra = REGRAS[p.jogo_alvo] || REGRAS[0];
-  return (dois & DIRECOES ? 1 : 0) | (dois & ATAQUES ? 2 : 0) | (p.quatro_direcoes ? 8 : 0) |
+  return (dois & DIRECOES ? 1 : 0) | (dois & ATAQUES ? 2 : 0) | (p.quatro_direcoes && !regra.quatro_direcoes ? 8 : 0) |
     (regra.socd_permitidos.includes(p.socd) ? 0 : 16) | (p.alternar ? 32 : 0);
 }
 
@@ -517,8 +569,10 @@ export function deHex(s) {
   return Uint8Array.from(s.match(/../g) || [], (h) => parseInt(h, 16));
 }
 
-// Mesmo JSON de GET /api/backup.json (formatBackupJson no firmware).
+// Mesmo JSON de GET /api/backup.json (formatBackupJson no firmware). Recusa
+// config inválida: o arquivo tem de poder ser importado de volta (A-P2.15).
 export function gerarBackup(c, versao) {
+  if (!configValida(c)) throw erro("configuração inválida: não dá para exportar");
   const { perfis, ...g } = c;
   return JSON.stringify({ formato: FORMATO, versao, blob: paraHex(codificarConfig(c)),
     config: { ...g, perfis } }, null, 1);
@@ -548,9 +602,16 @@ export function lerBackup(texto) {
 // ----------------------------------------------------------------- WebHID --
 
 // O Chrome pode devolver o ID do relatório no primeiro byte; aceita os dois.
+// `tam` é um tamanho ou a lista dos tamanhos aceitos (a info de 44 bytes do
+// protocolo 4 e a de 24 do protocolo 3): o ID sai se o relatório for maior que
+// o maior deles ou tiver exatamente um byte a mais que algum (a info de 24 + ID
+// tem 25 bytes, menos que 44, e antes chegava com o ID na frente).
 export function bytesDoRelatorio(view, id, tam) {
   const b = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
-  return b.length > tam && b[0] === id ? b.slice(1, 1 + tam) : b.slice(0, tam);
+  const tams = Array.isArray(tam) ? tam : [tam];
+  const maior = Math.max(...tams);
+  const comId = b[0] === id && (b.length > maior || tams.some((t) => b.length === t + 1));
+  return comId ? b.slice(1, 1 + maior) : b.slice(0, maior);
 }
 
 export const copiarConfig = (c) => JSON.parse(JSON.stringify(c));

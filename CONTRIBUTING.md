@@ -14,7 +14,15 @@ Ao participar, você aceita o [Código de Conduta](CODE_OF_CONDUCT.md). Falhas d
 
 ## Antes de abrir um pull request
 
-Os mesmos comandos do CI, todos a partir da raiz do repositório:
+O atalho é um comando só, a partir da raiz do repositório:
+
+```bash
+firmware/tools/conferir_tudo.sh            # gerados + npm test + reuse + pio test/run (pula o que faltar, com aviso)
+firmware/tools/conferir_tudo.sh --rapido   # sem o PlatformIO
+firmware/tools/gerar_tudo.sh               # regera, na ordem: vetores do protocolo 4 → página → sketch
+```
+
+O `conferir_tudo.sh` roda o `firmware/tools/conferir_gerados.sh`, a mesma lista que o CI e a release usam (versão, página, sketch, vetores, descritores, pinos, vendor, menu do OLED × `docs/uso.md`, protocolo do gravador × configurador, locks Python, versões fixadas, sintaxe dos scripts de shell) e lista todas as falhas no fim. Os comandos por partes, para quando um deles falhar:
 
 ```bash
 cd firmware
@@ -30,6 +38,10 @@ python3 firmware/tools/gerar_pagina.py --conferir
 python3 firmware/arduino/gerar_sketch.py --conferir
 python3 firmware/tools/conferir_descritores.py   # descritores USB contra o snapshot e os tamanhos dos relatórios
 python3 firmware/tools/conferir_versao.py        # VERSION, version.h, manifest do gravador e CHANGELOG
+python3 firmware/tools/conferir_pinos.py         # pins.h × sketches × docs/pinout.md × docs/wiring.md
+python3 firmware/tools/conferir_vendor.py        # bibliotecas copiadas em docs/ contra docs/vendor.json
+python3 firmware/test/vetores/gerar_vetores4.py /tmp/protocolo4.json \
+  && cmp /tmp/protocolo4.json firmware/test/vetores/protocolo4.json   # vetores do protocolo 4 em dia
 (cd firmware/web && npm test)                    # contrato do protocolo das páginas (Node 22; rode de dentro da pasta)
 reuse lint                                       # licença de cada arquivo (ver "Dependências Python" abaixo)
 PYTHONPATH=. mkdocs build --strict               # site de documentação, se mexeu em docs/*.md ou no mkdocs.yml
@@ -37,13 +49,15 @@ PYTHONPATH=. mkdocs build --strict               # site de documentação, se me
 
 - No Node 22, `node --test firmware/web/test/` não funciona (o argumento virou um padrão de arquivo). Rode `npm test` de dentro de `firmware/web`: ele passa os padrões `test/*.test.js` e `test/e2e/*.test.mjs`. Sem eles, o Node 22 recente também roda os `.ts` do Playwright e falha.
 - `firmware/tools/descritores.snapshot.txt` só muda de propósito: `conferir_descritores.py --atualizar`, e explique no PR.
-- Fuzz: `CXX=clang++ firmware/tools/fuzz.sh -t 60` (precisa de clang com libFuzzer; o CI roda toda semana).
-- Se mexeu no case, rode `cd case && ../.venv-cad/bin/python gerar_case.py` e confira que as verificações passam. O CI também gera as variantes quando `case/**` muda.
+- Fuzz: `CXX=clang++ firmware/tools/fuzz.sh -t 60` (precisa de clang com libFuzzer; o CI roda a cada push no `main` que mexe no núcleo e toda semana). As sementes `v_*` saem dos vetores: `python3 firmware/test/fuzz/gerar_sementes.py`.
+- Cobertura das páginas: `(cd firmware/web && npm run test:cobertura)` falha abaixo de 90 % de linhas, 80 % de ramos e 85 % de funções.
+- Se mexeu no case, rode `cd case && ../.venv-cad/bin/python gerar_case.py` (ou `--variantes -j N` para as 40 variantes em paralelo) e confira que as verificações passam. Sem CadQuery, em segundos: `python3 case/conferir_saida.py` (a saída versionada bate com o que o gerador declara), `python3 case/tabelas_docs.py --conferir` (tabelas geradas do `docs/case-variantes.md`) e `python3 case/conferir_carrier_case.py` (cotas da carrier no case × `hardware/leverless_carrier.kicad_pcb`; rode ao mudar a placa). O CI também gera as variantes quando `case/**` muda.
+- O env `esp32s3_xinput_composito` liga com `-Wl,--wrap=tud_descriptor_string_cb`: o `__wrap_` responde só o descritor 0xEE (MS OS 1.0) e passa o resto para a callback do núcleo.
 
-O CI roda tudo isso, mais o zizmor nos workflows, a compilação do sketch com o `arduino-cli` (core esp32 4.0.0) e o ERC/DRC da PCB.
+O CI roda tudo isso, mais o zizmor nos workflows, a compilação do sketch com o `arduino-cli` (core esp32 4.0.0) e o ERC/DRC da PCB. Os jobs caros só rodam quando os arquivos deles mudam; o job **"CI ok"** junta o resultado de todos (pulado conta como ok) e é o que a proteção do branch deve exigir.
 
-- A lógica nova vai para `firmware/lib/core/` e ganha teste em `firmware/test/` (`test_core`, `test_v3`, `test_propriedades` ou `test_vetores`).
-- Mudou o protocolo das páginas? Atualize os vetores em `firmware/test/vetores/` (`gerar_vetores.py`): o C++ e o JavaScript são testados contra eles.
+- A lógica nova vai para `firmware/lib/core/` e ganha teste em `firmware/test/`. As suítes do `pio test -e native` são `test_core`, `test_r2`, `test_v3` (organizadas pela rodada em que entraram: procure pelo header que você mudou), as suítes por módulo `test_pipeline` (a cadeia do laço, `InputPipeline`), `test_config` (formato, carga e cópia A/B) e `test_plataforma` (lógica pura de LED, tela do Wi-Fi e USB), `test_propriedades` (testes por propriedade), `test_vetores` (C++ contra os vetores) e `test_diferencial` (C++ contra a implementação em Python, com blobs aleatórios). **Teste novo vai numa suíte por módulo** (crie uma se não houver); as suítes por rodada migram aos poucos.
+- Mudou o protocolo das páginas ou o formato da configuração? Regere os vetores com `python3 firmware/test/vetores/gerar_vetores4.py firmware/test/vetores/protocolo4.json` (protocolo 4): o C++ e o JavaScript são testados contra eles. O `gerar_vetores.py` e o `protocolo3.json` são do protocolo 3 e ficam só como histórico: não os edite.
 - O que depende do hardware fica em `firmware/src/`.
 - Não edite arquivos gerados: `firmware/src/web_page.h`, os sketches de `firmware/arduino/`, `docs/configurar/protocolo.js`, `docs/gravar/firmware/`, as saídas do case e o `hardware/fab/`.
 - Atualize o `CHANGELOG.md` na seção [Não lançado].
@@ -115,11 +129,21 @@ O projeto segue o [SemVer](https://semver.org/lang/pt-BR/) (`MAJOR.MINOR.PATCH`)
 
 O número da versão fica em `firmware/VERSION` e em `firmware/lib/core/src/version.h`. Para lançar:
 
-1. `firmware/tools/subir_versao.sh X.Y.Z [--data AAAA-MM-DD] --com-bin`: atualiza `VERSION` e `version.h`, regera o sketch, transforma [Não lançado] em `## [X.Y.Z] - data` (e abre um [Não lançado] vazio) e regera as partes do gravador web e o `manifest.json` (`firmware/tools/gerar_bin_web.sh`). Recusa versão igual ou menor e [Não lançado] vazio. No fim, roda o `conferir_versao.py`.
+1. `firmware/tools/subir_versao.sh X.Y.Z [--data AAAA-MM-DD]`: atualiza `VERSION`, `version.h` e a versão do `manifest.json` do gravador, regera o sketch e transforma [Não lançado] em `## [X.Y.Z] - data` (e abre um [Não lançado] vazio). Recusa versão igual ou menor e [Não lançado] vazio. No fim, roda o `conferir_versao.py` e as conferências da página e do sketch, e sai com erro se alguma falhar. Ele **não** gera mais os `.bin` do gravador (a opção `--com-bin` saiu): o gravador publica só os binários da release atestada.
 2. `python3 firmware/tools/conferir_versao.py`: confere VERSION, `version.h`, o manifest do gravador (e que nenhuma parte cai na NVS) e o CHANGELOG.
 3. Rode o workflow *release* pelo botão (*Run workflow*) com `dry_run` ligado (o padrão): ele gera tudo e sobe como artefato, sem publicar.
-4. Crie a tag `vX.Y.Z`: ela publica a release, com o corpo tirado da seção do CHANGELOG, as somas SHA-256, a atestação de proveniência, o `THIRD_PARTY_NOTICES.txt` e os textos de `LICENSES/`.
+4. Faça o commit no `main`, espere o CI verde ("CI ok") e crie a tag `vX.Y.Z`. O `release.yml` recusa a tag se o commit não estiver no branch padrão, se o CI do commit não tiver passado ou se o `conferir_gerados.sh` falhar. Ela publica a release (um rascunho deixado por uma tentativa anterior é apagado e refeito), com o corpo tirado da seção do CHANGELOG, as somas SHA-256, a atestação de proveniência, o `THIRD_PARTY_NOTICES.txt` e os textos de `LICENSES/`.
 5. Confira a release (ver "Conferir um binário" no [SECURITY.md](SECURITY.md#conferir-um-binário)).
+
+### Release candidate (exemplo: 2.2.0-rc.1)
+
+Serve para publicar o firmware do `main` (protocolo 4) como *pre-release* antes da versão final (A-P1.2 em [docs/analise-interna-2026-12.md](docs/analise-interna-2026-12.md)). **A tag e a fonte do Pages são decisões do dono.** Enquanto isso, o configurador abre o firmware de protocolo 3 que o gravador serve hoje só para leitura, com *Atualizar firmware*.
+
+1. CI verde no `main` ("CI ok").
+2. `firmware/tools/subir_versao.sh 2.2.0-rc.1`, revise o diff, faça o commit e o push, e espere o CI verde de novo.
+3. Rode o `release` pelo botão com `dry_run` e confira os artefatos.
+4. Crie a tag `v2.2.0-rc.1`: ela publica uma *pre-release* (não marcada como Latest, não chama o `pages.yml`), com as mesmas somas e atestações.
+5. **O gravador web não muda com a rc.** O `pages.yml` usa só a última release **estável** e pula as pré-releases, e o `subir_versao.sh` não regera os `.bin` de `docs/gravar/firmware/`. O gravador passa a servir o protocolo 4 só com a 2.2.0 final e com o Pages publicado pelo Actions: depois dela, tire os `.bin` de `docs/gravar/firmware/` do git, mude *Settings > Pages > Source* para *GitHub Actions* e ligue a variável `PAGES_POR_ACTIONS=true`. O `pages.yml` reprova o deploy se o configurador do `main` não entender o protocolo do firmware da release.
 
 ## Submissão ao OpenStickCommunity/Hardware
 

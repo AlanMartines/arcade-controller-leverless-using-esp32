@@ -1,16 +1,21 @@
 name: Case (variantes)
 
-# Gerar as variantes é demorado (uma por job, em paralelo): só roda quando o case muda.
+# Gerar as variantes é demorado (uma por job, em paralelo): só roda quando o case
+# ou a placa da carrier (de onde vêm as cotas da carrier v2) mudam.
 on:
   push:
     branches: [main]
     paths:
       - "case/**"
+      # as cotas da carrier v2 vêm da placa (case/conferir_carrier_case.py)
+      - "hardware/leverless_carrier.kicad_pcb"
       - ".github/workflows/case-variantes.yml"
   pull_request:
     branches: [main]
     paths:
       - "case/**"
+      # as cotas da carrier v2 vêm da placa (case/conferir_carrier_case.py)
+      - "hardware/leverless_carrier.kicad_pcb"
       - ".github/workflows/case-variantes.yml"
   workflow_dispatch:
 
@@ -21,14 +26,20 @@ concurrency:
   group: case-variantes-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 # "case/**" cobre o gerador, case/testes/, case/layouts/, case/perfis/,
 # case/fatiar.py e case/fatiamento_base.json.
 jobs:
   listar:
     name: Lista das variantes
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       variantes: ${{ steps.lista.outputs.variantes }}
+      tem_base_fatiamento: ${{ steps.base.outputs.tem }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +58,10 @@ jobs:
           lista = list(val["FLAGS_VARIANTE"]) + [" ".join(c) for c in val["VARIANTES_COMBINADAS"]]
           print("variantes=" + json.dumps(lista))
           PY
+      - name: case/fatiamento_base.json está no git? (decide se o job fatiar bloqueia)
+        id: base
+        run: |
+          if [ -f case/fatiamento_base.json ]; then echo "tem=true"; else echo "tem=false"; fi >> "$GITHUB_OUTPUT"
 
   variantes:
     name: Variante ${{ matrix.flags }}
@@ -68,7 +83,7 @@ jobs:
           cache: pip
           cache-dependency-path: case/requirements.txt
       - name: Bibliotecas do OpenCascade
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa
+        uses: ./.github/actions/libs-opencascade # zizmor: ignore[self-repository] ("./" é o caminho local documentado)
       - name: Dependências (lock com hashes)
         run: pip install --require-hashes -r case/requirements.txt
       - name: Gerar a variante e verificar
@@ -102,7 +117,7 @@ jobs:
             case/requirements.txt
             case/testes/requirements.txt
       - name: Bibliotecas do OpenCascade
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa
+        uses: ./.github/actions/libs-opencascade # zizmor: ignore[self-repository] ("./" é o caminho local documentado)
       - name: Dependências
         # case/requirements.txt tem hashes; case/testes/requirements.txt fixa as
         # versões exatas (hypothesis, pytest), ainda sem hashes.
@@ -124,11 +139,15 @@ jobs:
     # --gravar, sem falhar, e sobe o arquivo como artefato
     # "case-fatiamento-base": o dono confere os números e faz o commit dele em
     # case/. Daí em diante o job compara.
-    # continue-on-error até a primeira execução verde no runner (nunca rodado
-    # localmente: o ambiente do projeto não executa binários baixados).
+    # A-P2.25: continue-on-error só enquanto case/fatiamento_base.json NÃO
+    # estiver no git (condição objetiva, lida pelo job "listar"): sem a base, o
+    # job grava a base e não compara nada. Com a base versionada, uma falha
+    # reprova o workflow. Em qualquer caso, uma falha aparece como aviso no
+    # resumo da execução (passo "Aviso de falha"), não só no log.
+    needs: listar
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    continue-on-error: true
+    continue-on-error: ${{ needs.listar.outputs.tem_base_fatiamento != 'true' }}
     env:
       PRUSA_URL: https://github.com/prusa3d/PrusaSlicer/releases/download/version_2.8.1/PrusaSlicer-2.8.1+linux-x64-newer-distros-GTK3-202409181416.AppImage
       PRUSA_SHA256: 565f2f4bd4dbb05904a459d54db1916b6932124709c1d17b5aacfe9f5f2f1b03
@@ -142,10 +161,9 @@ jobs:
           cache: pip
           cache-dependency-path: case/requirements.txt
       - name: Bibliotecas (OpenCascade e as do PrusaSlicer)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa libegl1 libgtk-3-0t64 \
-            libwebkit2gtk-4.1-0 xvfb
+        uses: ./.github/actions/libs-opencascade # zizmor: ignore[self-repository] ("./" é o caminho local documentado)
+        with:
+          extras: libegl1 libgtk-3-0t64 libwebkit2gtk-4.1-0 xvfb
       - name: Dependências (lock com hashes)
         run: pip install --require-hashes -r case/requirements.txt
       - name: Gerar as peças
@@ -158,7 +176,7 @@ jobs:
           ( cd "$RUNNER_TEMP" && ./prusa.AppImage --appimage-extract >/dev/null )
           "$RUNNER_TEMP/squashfs-root/AppRun" --help | head -n 1
       - name: Fatiar e comparar com a base (ou gravar a base na primeira vez)
-        shell: bash # com pipefail: o tee não esconde a falha do fatiar.py
+        # bash com pipefail (defaults do workflow): o tee não esconde a falha do fatiar.py
         env:
           PRUSA_SLICER: ${{ runner.temp }}/squashfs-root/AppRun
         run: |
@@ -177,6 +195,21 @@ jobs:
           name: case-fatiamento-base
           path: ${{ runner.temp }}/base/fatiamento_base.json
           if-no-files-found: ignore
+      - name: Aviso de falha (visível no resumo, mesmo com continue-on-error)
+        if: failure()
+        env:
+          BLOQUEIA: ${{ needs.listar.outputs.tem_base_fatiamento }}
+        run: |
+          echo "::warning title=Fatiar::o fatiamento falhou (bloqueia o workflow: $BLOQUEIA). Veja o log e o artefato case-fatiamento."
+          {
+            echo "### Fatiar no PrusaSlicer: FALHOU"
+            if [ "$BLOQUEIA" = true ]; then
+              echo "case/fatiamento_base.json está no git: esta falha reprova o workflow."
+            else
+              echo "Sem case/fatiamento_base.json no git, o job ainda não bloqueia (continue-on-error)."
+              echo "Versione a base (artefato case-fatiamento-base) para a falha passar a reprovar."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Estimativas
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

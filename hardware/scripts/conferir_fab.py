@@ -9,7 +9,10 @@ Confere, lendo leverless_carrier.kicad_pcb pela API pcbnew:
     e a quantidade bate com a lista de designadores;
   - a CPL tem exatamente as peças da BOM da JLCPCB, na face certa, e a posição/rotação de cada uma é a da
     placa (origem no canto de baixo à esquerda) com a correção de scripts/cpl_correcoes.csv;
-  - todo footprint da CPL tem linha na tabela de correções (mesmo que seja zero).
+  - todo footprint da CPL tem linha na tabela de correções (mesmo que seja zero);
+  - descrição e LCSC de cada linha das BOMs são os de pecas.py (tabela única, A-P3.62);
+  - a tabela "Códigos LCSC, classe e estoque" do hardware/README.md cobre toda peça das BOMs, com o
+    mesmo LCSC de pecas.py ("—" = sem código).
 Sai com código 1 e a lista de problemas se algo não bater.
 """
 import csv
@@ -23,14 +26,37 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HW = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import gerar_bom_cpl as g  # noqa: E402
+import pecas  # noqa: E402
 
 PCB = os.path.join(HW, "leverless_carrier.kicad_pcb")
+README = os.path.join(HW, "README.md")
 TOL_MM, TOL_DEG = 0.002, 0.5
 
 
 def read_csv(path):
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f))
+
+
+def readme_lcsc(path=README):
+    """{ref: lcsc} da tabela "Códigos LCSC, classe e estoque" do README ('' para "—")."""
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        txt = f.read()
+    sec = txt.split("### Códigos LCSC, classe e estoque", 1)[1].split("\n## ", 1)[0]
+    for line in sec.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 3 or not re.match(r"[A-Z]+\d", cells[0]):
+            continue
+        refs_txt = re.sub(r"\s*\(.*?\)", "", cells[0])
+        for tok in re.split(r",\s*", refs_txt):
+            m = re.fullmatch(r"([A-Z]+)(\d+)(?:[–-]\1?(\d+))?", tok.strip())
+            if not m:
+                continue
+            a, b = int(m.group(2)), int(m.group(3) or m.group(2))
+            for i in range(a, b + 1):
+                out[f"{m.group(1)}{i}"] = cells[2] if re.fullmatch(r"C\d+", cells[2]) else ""
+    return out
 
 
 def main(fabdir):
@@ -78,6 +104,26 @@ def main(fabdir):
                         errs.append(f"bom-jlcpcb: {r} está marcado DNP na placa")
                     if not re.fullmatch(r"C\d+", row["LCSC Part #"]):
                         errs.append(f"bom-jlcpcb: {r} sem código LCSC válido ({row['LCSC Part #']!r})")
+    bom_lcsc = {}
+    for name, rows, col in (("bom-jlcpcb", jlc, "LCSC Part #"), ("bom-manual", manual, "LCSC Part # (sugerido)")):
+        for row in rows:
+            k = next(((v, f) for (v, f), (lc, d) in pecas.PECAS.items()
+                      if f == row["Footprint"] and d == row["Comment"]), None)
+            if k is None:
+                errs.append(f"{name}: {row['Designator']}: descrição {row['Comment']!r} não está em pecas.py")
+                continue
+            if row[col] != pecas.PECAS[k][0]:
+                errs.append(f"{name}: {row['Designator']}: LCSC {row[col]!r}, pecas.py diz {pecas.PECAS[k][0]!r}")
+            for r in row["Designator"].split(","):
+                bom_lcsc[r] = row[col]
+    rd = readme_lcsc()
+    for r in sorted(bom_lcsc, key=g.key):
+        if r not in rd:
+            errs.append(f"README (Códigos LCSC): falta {r}")
+        elif rd[r] != bom_lcsc[r]:
+            errs.append(f"README (Códigos LCSC): {r} com {rd[r] or '—'}, a BOM diz {bom_lcsc[r] or '—'}")
+    for r in sorted(set(rd) - set(bom_lcsc), key=g.key):
+        errs.append(f"README (Códigos LCSC): {r} não está em nenhuma BOM")
     for r in sorted(parts - set(seen)):
         errs.append(f"{r} está na placa e em nenhuma BOM")
     jlc_refs = {r for r, n in seen.items() if n == "bom-jlcpcb"}

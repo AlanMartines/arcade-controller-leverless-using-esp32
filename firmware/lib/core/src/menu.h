@@ -112,6 +112,7 @@ class Menu {
   void handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd);
   void handleRemap(uint32_t ev, Config& cfg);
   void handleProfiles(uint32_t ev, Config& cfg);
+  void afterValueChange();
 
   bool open_ = false;
   bool holding_ = false;

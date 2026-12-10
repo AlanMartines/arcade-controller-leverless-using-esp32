@@ -6,6 +6,8 @@ This is a short English summary. The full documentation is in Brazilian Portugue
 
 > **Status (December 2026): not tested on hardware.**
 > The firmware builds and its logic has host-side tests (with sanitizers and coverage in CI), but **nobody has assembled the board yet**. XInput, Switch, keyboard mode, OLED, Wi-Fi, browser flashing and latency are untested on real hardware, and the case has not been printed. See the [compatibility matrix](docs/compatibilidade.md) (in Portuguese) and its hardware test plan.
+>
+> The docs describe the firmware on `main` (2.1.0 plus unreleased changes). The web flasher may still serve an older build (protocol 3); with it, the configurator opens read-only (status and button test) and asks you to update.
 
 **[Project site](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/)** · **[3D model](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** · **[Flash from the browser](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)** · **[Configure (WebHID)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)**
 
@@ -41,7 +43,7 @@ Everything below builds and has host-side tests, but **none of it has been teste
 
 Same board, same firmware, same wiring: the lever harness goes to the four direction terminals (IO4–IO7).
 
-The optional carrier PCB v2.1 in [hardware/](hardware/) (never fabricated) takes a DevKitC-1 or a YD-ESP32-S3 and has screw terminals, ESD protection, its own USB-C with TVS on VBUS, a JST NH lever connector and optional connectors for a lock switch (IO21), a Brook 20-pin harness and 3.5 mm assistive jacks. Its case is `gerar_case.py --carrier-v2`.
+The optional carrier PCB v2.2 in [hardware/](hardware/) (never fabricated) takes a DevKitC-1 or a YD-ESP32-S3 and has screw terminals, ESD protection, its own USB-C with TVS on VBUS, a JST NH lever connector and optional connectors for a lock switch (IO21), a Brook 20-pin harness, 3.5 mm assistive jacks on the front edge (they line up with an opening in the case) and test pads (IO47, IO40, IO39, EN, IO0). Its case is `gerar_case.py --carrier-v2`.
 
 ## Build it
 
@@ -54,7 +56,7 @@ The optional carrier PCB v2.1 in [hardware/](hardware/) (never fabricated) takes
 
 - **Browser:** open the [web flasher](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/) in Chrome or Edge (also Firefox 151+, and Chrome on Android with an OTG cable), connect the devkit's `UART`/`COM` port and click *Connect*. It writes the parts separately and keeps your settings.
 - **PlatformIO:** `cd firmware && pio run -e esp32s3 -t upload`.
-- **Arduino IDE:** sketches in [firmware/arduino/](firmware/arduino/) (board package esp32 4.0.0, USB Mode "USB-OTG (TinyUSB)").
+- **Arduino IDE:** sketches in [firmware/arduino/](firmware/arduino/) (board package esp32 4.0.0, board "ESP32S3 Dev Module", USB Mode "USB-OTG (TinyUSB)", Flash Size "8MB (64Mb)", Partition Scheme "8M with spiffs (3MB APP/1.5MB SPIFFS)"; the IDE default is a 4 MB layout, which the app nearly fills and which moves the settings backup).
 - Then plug the cable into the devkit's native `USB` port.
 
 ## Configure it

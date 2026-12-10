@@ -30,7 +30,7 @@ import gen_schematic as gs  # noqa: E402  (funções de S-expression e as regras
 PROJ = "botao_hotswap"
 TITLE = "Leverless - botão hot-swap MX v1.0"
 REV = "1.0"
-DATE = gs.DATE
+DATE = "2026-12-09"                  # data própria (a da carrier muda sem mexer nesta placa)
 NS = uuid.UUID("3f0c9b0e-7c1d-4b55-9a3e-5d2f8e61a7b4")
 DIAM, THICK = 22.0, 1.2
 OX, OY = 100.0, 100.0          # centro da placa na folha

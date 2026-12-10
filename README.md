@@ -24,6 +24,8 @@
 > **Status (dezembro de 2026): sem teste em hardware.**
 > O firmware compila, e a lógica tem testes no PC (com sanitizers e cobertura no CI). Mas **ninguém montou a placa ainda**: XInput, Switch, teclado, OLED, Wi-Fi, gravação pelo navegador e latência estão sem teste real. O case também não foi impresso.
 > Veja a [matriz de compatibilidade](docs/compatibilidade.md), com o roteiro de teste. Montou um? [Conte como foi](docs/compatibilidade.md#como-relatar).
+>
+> **Firmware do site × este manual.** O README e os docs descrevem o firmware do branch `main`: a 2.1.0 mais as mudanças ainda não lançadas ([CHANGELOG](CHANGELOG.md)). O gravador web pode estar servindo um build anterior (protocolo 3), sem recursos descritos aqui, como `SEM RADIO` e `TRAVA CH`. Com ele, o configurador abre só para leitura e teste de botões, com o aviso para atualizar o firmware.
 
 **[📖 Site do projeto](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/)** · **[🎮 Ver o modelo 3D interativo](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** · [Modelo aberto, com a eletrônica](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1) · **[⚡ Gravar o firmware pelo navegador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)** · **[⚙️ Configurar o controle](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)**
 
@@ -81,7 +83,7 @@ Tudo é gerado por código: `cd case && ../.venv-cad/bin/python gerar_case.py` r
 | Pasta | Conteúdo |
 |-------|----------|
 | [firmware/](firmware/) | Firmware PlatformIO (Arduino), com testes da lógica no PC; sketches para a Arduino IDE em [firmware/arduino/](firmware/arduino/) (com abas ou num `.ino` único) |
-| [hardware/](hardware/) | PCB *carrier* v2.1 no KiCad 9 (DevKitC-1 ou YD-ESP32-S3, bornes, proteção ESD, USB-C com TVS, conector da JLF e, opcionais, chave de trava, header Brook de 20 vias e jacks assistivos), placa de botão hot-swap e pacotes de fabricação. **Opcional**: o padrão é a placa de expansão de bornes pronta (ver [docs/wiring.md](docs/wiring.md)). A v2 nunca foi fabricada |
+| [hardware/](hardware/) | PCB *carrier* v2.2 no KiCad 9 (DevKitC-1 ou YD-ESP32-S3, bornes, proteção ESD, USB-C com TVS, conector da JLF e, opcionais, chave de trava, header Brook de 20 vias, jacks assistivos na borda da frente e pads de acesso para medição), placa de botão hot-swap e pacotes de fabricação. **Opcional**: o padrão é a placa de expansão de bornes pronta (ver [docs/wiring.md](docs/wiring.md)). A v2 nunca foi fabricada |
 | [case/](case/) | Case impresso em 3D (tampo, base e peça de teste), gerado em CadQuery |
 | [docs/visualizador/](docs/visualizador/) | Visualizador 3D web (publicado pelo GitHub Pages a partir de `docs/`) |
 | [docs/gravar/](docs/gravar/) | Gravador de firmware pelo navegador (ESP Web Tools hospedado no próprio site, sem CDN) |
@@ -215,7 +217,7 @@ O gravador grava as partes do firmware em separado e **não apaga a configuraç�
 ### Pelo PlatformIO
 
 1. Instale o [PlatformIO](https://platformio.org/install) (extensão do VS Code ou `pip install platformio`).
-2. Ligue a DevKitC-1 pela porta USB-C marcada **`UART`** (ou `COM`).
+2. Ligue a DevKit (YD-ESP32-S3, a recomendada na [lista de peças](docs/bom.md#1-eletrônica-as-duas-versões), ou DevKitC-1) pela porta USB-C marcada **`UART`** (ou `COM`).
 3. Na pasta `firmware/`:
 
    ```bash
@@ -236,6 +238,8 @@ Há dois sketches prontos: [firmware/arduino/leverless/](firmware/arduino/leverl
    - USB Mode: **USB-OTG (TinyUSB)**. Sem isso, o controle não aparece no PC.
    - USB CDC On Boot: **Disabled**
    - Upload Mode: **UART0 / Hardware CDC**
+   - Flash Size: **8MB (64Mb)**
+   - Partition Scheme: **8M with spiffs (3MB APP/1.5MB SPIFFS)**. O padrão da IDE é para 4 MB: o aplicativo já ocupa ~86 % dessa partição e logo deixa de caber, e a tabela de partições fica diferente da do gravador web e do PlatformIO (a cópia de segurança da configuração e o relatório de travamento mudam de lugar e se perdem na próxima atualização). É a mesma combinação que o CI compila (`FlashSize=8M,PartitionScheme=default_8MB`).
    - Porta: a da entrada **`UART`**
 4. Clique em *Carregar* e depois passe o cabo para a porta **`USB`**, como no passo 4 acima.
 
@@ -249,7 +253,9 @@ pio test -e native          # lógica
 pio test -e native_asan     # a mesma, com AddressSanitizer e UBSan
 ```
 
-A cada push, o [CI](.github/workflows/ci.yml) roda esses testes (também com cobertura), confere os arquivos gerados, os descritores USB e os pinos (código × docs × netlist), testa o protocolo das páginas (também no navegador, com um WebHID simulado), confere os descritores HID no kernel Linux, compila o firmware e o sketch da Arduino IDE, confere ERC/DRC da PCB com o `kicad-cli`, gera o case, gera o site e roda o `reuse lint`. O fuzz roda toda semana, com corpus guardado. Uma tag `vX.Y.Z` (igual a [firmware/VERSION](firmware/VERSION)) publica uma release com as partes do firmware (com `flash_args`), o `*-merged.bin` (só para a primeira gravação: apaga a configuração), os STL do case padrão e um zip por variante do case (STL, 3MF, gabaritos e relatório), com somas SHA-256, atestação de proveniência e os [avisos de licença de terceiros](THIRD_PARTY_NOTICES.txt). Como conferir um binário: [SECURITY.md](SECURITY.md#conferir-um-binário). A release também pode ser ensaiada pelo botão, sem publicar (`dry_run`). As mudanças de cada versão ficam no [CHANGELOG](CHANGELOG.md), e o [CONTRIBUTING](CONTRIBUTING.md) explica como colaborar.
+Para conferir tudo o que o CI confere nos arquivos gerados (versão, página, sketch, vetores, descritores, pinos, menu do OLED, protocolo do gravador, locks), rode `firmware/tools/conferir_gerados.sh`; `firmware/tools/conferir_tudo.sh` junta isso aos testes ([CONTRIBUTING](CONTRIBUTING.md)).
+
+A cada push, o [CI](.github/workflows/ci.yml) roda esses testes (também com cobertura), confere os arquivos gerados, os descritores USB e os pinos (código × docs × netlist), testa o protocolo das páginas (também no navegador, com um WebHID simulado), confere os descritores HID no kernel Linux, compila o firmware e o sketch da Arduino IDE, confere ERC/DRC da PCB com o `kicad-cli`, gera o case, gera o site e roda o `reuse lint`. O fuzz roda a cada push no `main` que mexe no núcleo e toda semana, com corpus guardado. O job **"CI ok"** junta todos os outros. Uma tag `vX.Y.Z` (igual a [firmware/VERSION](firmware/VERSION)), num commit do `main` com o CI verde, publica uma release com as partes do firmware (com `flash_args`), o `*-merged.bin` (só para a primeira gravação ou para zerar: volta tudo ao padrão de fábrica, inclusive a cópia de segurança da configuração), as peças de impressão do case padrão (STL e 3MF, inclusive a peça de teste de fixação, os pés e a guia de luz) e um zip por variante do case (STL, 3MF, gabaritos e relatório), com somas SHA-256, atestação de proveniência e os [avisos de licença de terceiros](THIRD_PARTY_NOTICES.txt). Como conferir um binário: [SECURITY.md](SECURITY.md#conferir-um-binário). A release também pode ser ensaiada pelo botão, sem publicar (`dry_run`). As mudanças de cada versão ficam no [CHANGELOG](CHANGELOG.md), e o [CONTRIBUTING](CONTRIBUTING.md) explica como colaborar.
 
 ### Medir a latência
 
@@ -260,7 +266,7 @@ O firmware mede sozinho o intervalo do laço e, no modo HID com a medição cont
 - **Sem teste em hardware.** Tudo compila e a lógica tem testes no PC, mas nada rodou numa placa real nem num console ([compatibilidade](docs/compatibilidade.md)).
 - **PS4/PS5 não são suportados diretamente, de propósito.** Sem um chip licenciado, o PS4 desconecta depois de uns 8 minutos. Repassar a autenticação de um controle original exigiria uma segunda porta USB host: daria com um MAX3421E, mas isso pede placa nova, biblioteca fora do núcleo e um controle licenciado dentro do case. Extrair chaves de controle original está descartado. O caminho para jogar num PS4/PS5 é um conversor externo (como os da Brook): o guia, com o que cada torneio aceita, está em [docs/compatibilidade.md](docs/compatibilidade.md). Nenhum conversor foi testado com este controle.
 - **Xbox 360 no console** (autenticação XSM3) também está fora, pela mesma regra de não usar chaves extraídas. O XInput é para PC.
-- **IDs USB:** XInput e Switch usam IDs de outros fabricantes (045E:028E e 0F0D:0092), como o GP2040-CE, porque o Windows e o Switch só aceitam controles que conhecem. Para uso pessoal e de hobby; um produto comercial precisaria de avaliação jurídica. O modo HID ainda usa o ID provisório 303A:1001; um PID próprio está sendo pedido ao pid.codes (VID 1209) e à Espressif ([pedido-pid.md](docs/pedido-pid.md)). Os minis retrô também usam os IDs dos controles originais, só no modo que o usuário escolhe.
+- **IDs USB:** XInput e Switch usam IDs de outros fabricantes (045E:028E e 0F0D:0092), como o GP2040-CE, porque o Windows e o Switch só aceitam controles que conhecem. Para uso pessoal e de hobby; um produto comercial precisaria de avaliação jurídica. O modo HID ainda usa o ID provisório 303A:1001; o pedido de um PID próprio à Espressif e ao pid.codes (VID 1209) está preparado, ainda não enviado ([pedido-pid.md](docs/pedido-pid.md)). Os minis retrô também usam os IDs dos controles originais, só no modo que o usuário escolhe.
 - **Versão com alavanca e display sem montagem real**: os cases foram conferidos só no gerador. As medidas da JLF e a furação do display não foram verificadas: imprima antes o `gabarito_alavanca` e o `gabarito_oled`.
 - Sem Bluetooth: o projeto usa cabo de propósito, por causa da latência e das regras de torneio.
 - Os modos dos minis retrô, o botão PS do PS3, a chave de trava, o buzzer e a saída UART do overlay só foram conferidos no código e nos testes no PC.

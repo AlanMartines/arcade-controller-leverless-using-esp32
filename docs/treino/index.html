@@ -15,48 +15,48 @@
 <body>
   <main class="pagina">
     <header>
-      <h1>Treino de execução</h1>
-      <p class="sub">Leverless ESP32-S3 · tempos marcados pelo próprio controle · <a href="../configurar/">configurar</a> · <a href="../overlay/">overlay</a> · <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">repositório</a></p>
+      <h1 data-t="titulo">Treino de execução</h1>
+      <p class="sub"><span data-t="sub">Leverless ESP32-S3 · tempos marcados pelo próprio controle ·</span> <a class="com-idioma" href="../configurar/" data-t="linkConfigurar">configurar</a> · <a class="com-idioma" href="../overlay/">overlay</a> · <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32" data-t="linkRepo">repositório</a> · <a id="trocar-idioma" href="?lang=en" hreflang="en" lang="en">English</a></p>
     </header>
 
     <section class="cartao" aria-labelledby="t-conectar">
-      <h2 id="t-conectar">1. Conectar</h2>
-      <p>Use o <strong>Chrome</strong> ou o <strong>Edge</strong> do computador, com o controle no <strong>modo HID</strong> e o firmware 2.1 ou mais novo (protocolo 4). O controle anota cada mudança dos botões com o tempo em microssegundos, e esta página lê essas anotações cerca de 16 vezes por segundo.</p>
-      <p class="nota">Só leitura: a página não manda nada que chegue ao jogo e não faz macro. O tempo é o do controle, entre uma mudança e a seguinte. O quadro do jogo ele não conhece: 1 quadro aqui é 16,67 ms (60 Hz).</p>
-      <p class="acoes"><button id="conectar" type="button" class="botao">Conectar ao controle</button></p>
-      <p id="estado" class="estado" role="status">Desconectado.</p>
-      <p id="sem-webhid" class="aviso" hidden>Este navegador não tem WebHID (só o Chrome e o Edge do computador têm).</p>
+      <h2 id="t-conectar" data-t="conectarT">1. Conectar</h2>
+      <p data-t="conectarTexto">Use o **Chrome** ou o **Edge** do computador, com o controle no **modo HID** e o firmware 2.1 ou mais novo (protocolo 4). O controle anota cada mudança dos botões com o tempo em microssegundos, e esta página lê essas anotações cerca de 16 vezes por segundo.</p>
+      <p class="nota" data-t="conectarNota">Só leitura: a página não manda nada que chegue ao jogo e não faz macro. O tempo é o do controle, entre uma mudança e a seguinte. O quadro do jogo ele não conhece: 1 quadro aqui é 16,67 ms (60 Hz).</p>
+      <p class="acoes"><button id="conectar" type="button" class="botao" data-t="conectar">Conectar ao controle</button></p>
+      <p id="estado" class="estado" role="status" data-t="desconectado">Desconectado.</p>
+      <p id="sem-webhid" class="aviso" hidden data-t="semWebhid">Este navegador não tem WebHID (só o Chrome e o Edge do computador têm).</p>
     </section>
 
     <section class="cartao" aria-labelledby="t-exercicio">
-      <h2 id="t-exercicio">2. Exercício</h2>
+      <h2 id="t-exercicio" data-t="exercicioT">2. Exercício</h2>
       <div class="grade">
-        <label>O que treinar
+        <label><span data-t="oQue">O que treinar</span>
           <select id="exercicio"></select>
         </label>
       </div>
       <p id="dica" class="nota"></p>
       <div id="reacao" class="reacao" hidden>
-        <p id="sinal" class="sinal" aria-live="assertive">Espere…</p>
-        <p class="acoes"><button id="reacao-iniciar" type="button" class="botao secundario">Nova tentativa</button></p>
+        <p id="sinal" class="sinal" aria-live="assertive" data-t="espere">Espere…</p>
+        <p class="acoes"><button id="reacao-iniciar" type="button" class="botao secundario" data-t="novaTentativa">Nova tentativa</button></p>
       </div>
-      <p class="entradas">Últimas entradas: <span id="entradas" class="mono">–</span></p>
+      <p class="entradas"><span data-t="ultimas">Últimas entradas:</span> <span id="entradas" class="mono">–</span></p>
       <p id="ultimo" class="ultimo" role="status" aria-live="polite"></p>
     </section>
 
     <section class="cartao" aria-labelledby="t-resultados">
-      <h2 id="t-resultados">3. Resultados</h2>
+      <h2 id="t-resultados" data-t="resultadosT">3. Resultados</h2>
       <dl id="resumo" class="resumo"></dl>
-      <div class="rolar" tabindex="0" role="region" aria-label="Tentativas">
+      <div class="rolar" tabindex="0" role="region" aria-label="Tentativas" data-t-rotulo="tentativasRotulo">
         <table class="tabela">
-          <caption class="visualmente-oculto">Tentativas do exercício escolhido, a mais recente primeiro</caption>
-          <thead><tr><th scope="col">#</th><th scope="col">Total</th><th scope="col">Etapas</th><th scope="col">Botões</th></tr></thead>
+          <caption class="visualmente-oculto" data-t="tentativasLegenda">Tentativas do exercício escolhido, a mais recente primeiro</caption>
+          <thead><tr><th scope="col">#</th><th scope="col" data-t="total">Total</th><th scope="col" data-t="etapas">Etapas</th><th scope="col" data-t="botoes">Botões</th></tr></thead>
           <tbody id="tentativas"></tbody>
         </table>
       </div>
       <p class="acoes">
-        <button id="limpar" type="button" class="botao secundario">Limpar</button>
-        <button id="csv" type="button" class="botao secundario">Baixar CSV das entradas</button>
+        <button id="limpar" type="button" class="botao secundario" data-t="limpar">Limpar</button>
+        <button id="csv" type="button" class="botao secundario" data-t="csv">Baixar CSV das entradas</button>
       </p>
       <p id="perdas" class="nota"></p>
     </section>

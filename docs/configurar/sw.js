@@ -1,11 +1,13 @@
 // Service worker do configurador (PWA): guarda só os arquivos desta página
 // para abrir sem rede. Nunca guarda binários do gravador nem o manifest de
 // versões (o aviso de firmware novo precisa da rede). Rede primeiro: com
-// rede, sempre a versão nova; sem rede, a do cache. Mudou algum arquivo?
-// Suba VERSAO para trocar o cache.
-const VERSAO = "configurar-4.1";
+// rede, sempre a versão nova; sem rede, a do cache. VERSAO é o hash do
+// conteúdo dos ARQUIVOS, escrito por firmware/tools/gerar_pagina.py (não
+// edite à mão); o teste node confere que todo módulo importado está na lista.
+const VERSAO = "configurar-b5bed545d62c";
 const ARQUIVOS = [
   "./", "./index.html", "./app.js", "./protocolo.js", "./textos.js", "./textos-configurador.js", "./controle.js",
+  "./formulario.js", "./hid.js", "./relato.js",
   "./estilo.css", "./manifest.webmanifest", "./icone.svg", "../gravar/estilo.css", "../esquema_ligacao.svg",
 ];
 const URLS = new Set(ARQUIVOS.map((a) => new URL(a, self.location).href));

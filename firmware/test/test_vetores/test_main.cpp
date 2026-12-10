@@ -167,6 +167,31 @@ void test_vectors_config() {
   }
 }
 
+// A-P2.7: carga tolerante campo a campo (loadConfig).
+void test_vectors_tolerant_load() {
+  const Json& list = gDoc["carga_tolerante"];
+  TEST_ASSERT_GREATER_THAN(8, list.size());
+  for (const auto& v : list.a) {
+    const std::string name = v["nome"].s;
+    const auto in = hexBytes(v["hex"].s);
+    Config c;
+    const LoadResult r = loadConfig(in.data(), in.size(), c);
+    TEST_ASSERT_EQUAL_MESSAGE(v["estado"].num(), static_cast<int>(r.status), name.c_str());
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(v["perfis_refeitos"].num(), r.badProfiles, name.c_str());
+    TEST_ASSERT_EQUAL_MESSAGE(v["global_refeito"].num() != 0, r.badGlobal, name.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(isValid(c), name.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(c == configFrom(v["espera"]), name.c_str());
+  }
+  // Os nomes publicados batem com os enums.
+  TEST_ASSERT_EQUAL(static_cast<int>(feature::kLastStatus) + 1, gDoc["situacoes"].o.size());
+  TEST_ASSERT_EQUAL(static_cast<int>(feature::kLastStatus) + 1, gDoc["resposta_comando"].size());
+  TEST_ASSERT_EQUAL(static_cast<int>(LoadStatus::Newer) + 1, gDoc["carga_estado"].o.size());
+  TEST_ASSERT_EQUAL(static_cast<int>(feature::SaveResult::ReadOnly) + 1, gDoc["gravacao_resultado"].o.size());
+  TEST_ASSERT_EQUAL(5, gDoc["diagnostico_estado"].o.size());
+  TEST_ASSERT_EQUAL_STRING("sem_copia_ab", gDoc["diagnostico_estado"]["16"].s.c_str());
+  TEST_ASSERT_EQUAL(16, feature::kDiagNoBackup);
+}
+
 void test_vectors_info() {
   for (const auto& v : gDoc["info"].a) {
     const std::string name = v["nome"].s;
@@ -291,6 +316,11 @@ void test_vectors_history_diag_crash() {
     const auto sha = hexBytes(f["elf_sha256"].s);
     memcpy(d.elfSha, sha.data(), feature::kElfShaSize);
     copyName(d.buildId, sizeof(d.buildId), f["build"].s);
+    d.lastSave = static_cast<feature::SaveResult>(f["gravacao"].num());
+    d.saveCount = static_cast<uint8_t>(f["gravacoes"].num());
+    d.loadStatus = static_cast<uint8_t>(f["carga"]["estado"].num());
+    d.loadBadProfiles = static_cast<uint8_t>(f["carga"]["perfis_refeitos"].num());
+    d.loadBadGlobal = f["carga"]["global_refeito"].num() != 0;
     uint8_t out[feature::kDiagSize];
     TEST_ASSERT_EQUAL(feature::kDiagSize, feature::encodeDiag(d, out));
     expectBytes(hexBytes(v["hex"].s), out, feature::kDiagSize, nullptr, v["nome"].s);
@@ -303,6 +333,9 @@ void test_vectors_history_diag_crash() {
     c.pc = static_cast<uint32_t>(f["pc"].num());
     c.addrCount = static_cast<uint8_t>(f["enderecos"].size());
     for (uint8_t i = 0; i < c.addrCount; ++i) c.addrs[i] = static_cast<uint32_t>(f["enderecos"][i].num());
+    const std::vector<uint8_t> elf = hexBytes(f["elf"].s);  // A-P3.15
+    TEST_ASSERT_EQUAL(feature::kCoreDumpElfSize, elf.size());
+    for (uint8_t i = 0; i < feature::kCoreDumpElfSize; ++i) c.elf[i] = elf[i];
     uint8_t out[feature::kCoreDumpSize];
     TEST_ASSERT_EQUAL(feature::kCoreDumpSize, feature::encodeCoreDump(c, out));
     expectBytes(hexBytes(v["hex"].s), out, feature::kCoreDumpSize, nullptr, v["nome"].s);
@@ -347,6 +380,7 @@ int main() {
   RUN_TEST(test_vectors_header);
   RUN_TEST(test_vectors_rules);
   RUN_TEST(test_vectors_config);
+  RUN_TEST(test_vectors_tolerant_load);
   RUN_TEST(test_vectors_info);
   RUN_TEST(test_vectors_profile_and_conformity);
   RUN_TEST(test_vectors_commands);

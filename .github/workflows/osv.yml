@@ -15,10 +15,16 @@ concurrency:
   group: osv
   cancel-in-progress: true
 
+# bash com pipefail em todo "run" (A-P3.47)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   osv:
     name: osv-scanner
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     env:
       OSV_URL: https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
       OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8

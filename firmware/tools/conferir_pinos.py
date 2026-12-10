@@ -23,7 +23,10 @@ Confere, sem dependências além da biblioteca padrão:
    (R2-P3.17) não pode precisar de troca de pino.
 6. Com --netlist/--kicad: cada rede BTN_<botão> da carrier chega ao pino certo
    da DevKit (J1-n; no J3 de 2x22, os pinos 2n-1 e 2n das duas fileiras) e a
-   nenhum outro pino da DevKit.
+   nenhum outro pino da DevKit. O mesmo para os extras (A-P2.41): LOCK =
+   kLockSwitch, I2C_SDA = kOledSda, I2C_SCL = kOledScl e IO<kLatencyPin>, que
+   também tem de chegar na barra J9; e o EXP (J2) na ordem 1 GND, 2 +3V3,
+   3 I2C_SCL, 4 I2C_SDA.
 
 Sai com código 1 e uma linha "erro:" por problema.
 """
@@ -236,31 +239,70 @@ def pinos_devkit(hdr, n):
     return {("J1", str(n))} if hdr == "J1" else {("J3", str(2 * n - 1)), ("J3", str(2 * n))}
 
 
-def conferir_netlist(mapa, texto, erros):
-    redes = ler_netlist(texto)
-    if not redes:
-        erros.append("netlist: nenhuma rede encontrada (formato kicadsexpr?)")
-        return
+# Extras da carrier (A-P2.41): rede -> constante do pins.h. O gerador do
+# esquemático lê os GPIOs da tabela "Extras opcionais" do docs/pinout.md; aqui
+# a netlist pronta é conferida contra o pins.h. A rede do pino de latência se
+# chama IO<n> (sai no J9, a barra de pads de acesso).
+EXTRAS_REDE = {"LOCK": "kLockSwitch", "I2C_SDA": "kOledSda", "I2C_SCL": "kOledScl"}
+# Ordem do EXP (J2) na v2.2: a mesma do módulo OLED (A-P2.39).
+J2_ORDEM = {"1": "GND", "2": "+3V3", "3": "I2C_SCL", "4": "I2C_SDA"}
+
+
+def _onde_devkit():
     j1, j3 = tabelas_oficiais()
     onde = {}
     for hdr, tabela in (("J1", j1), ("J3", j3)):
         for i, nome in enumerate(tabela, 1):
             if nome.isdigit():
                 onde[int(nome)] = (hdr, i)
+    return onde
+
+
+def _conferir_rede(redes, onde, rede, gpio, quem, erros):
+    """A rede existe e liga no pino da DevKit desse GPIO (e em nenhum outro)."""
+    if rede not in redes:
+        erros.append(f"netlist: falta a rede {rede}")
+        return False
+    if gpio not in onde:
+        erros.append(f"netlist: GPIO{gpio} ({quem}) não sai nos conectores da DevKitC-1")
+        return False
+    esperado = pinos_devkit(*onde[gpio])
+    achado = {(r, p) for r, p in redes[rede] if r in ("J1", "J3")}
+    if achado != esperado:
+        fmt = lambda s: ", ".join(f"{r}-{p}" for r, p in sorted(s)) or "nenhum"  # noqa: E731
+        erros.append(f"netlist: {rede} liga em {fmt(achado)} da DevKit; esperado {fmt(esperado)} "
+                     f"(GPIO{gpio}, {quem})")
+        return False
+    return True
+
+
+def conferir_netlist(mapa, texto, erros, consts=None):
+    redes = ler_netlist(texto)
+    if not redes:
+        erros.append("netlist: nenhuma rede encontrada (formato kicadsexpr?)")
+        return
+    onde = _onde_devkit()
     for botao, gpio in mapa.items():
-        rede = f"BTN_{botao}"
-        if rede not in redes:
-            erros.append(f"netlist: falta a rede {rede}")
-            continue
-        if gpio not in onde:
-            erros.append(f"netlist: GPIO{gpio} ({botao}) não sai nos conectores da DevKitC-1")
-            continue
-        esperado = pinos_devkit(*onde[gpio])
-        achado = {(r, p) for r, p in redes[rede] if r in ("J1", "J3")}
-        if achado != esperado:
-            fmt = lambda s: ", ".join(f"{r}-{p}" for r, p in sorted(s)) or "nenhum"
-            erros.append(f"netlist: {rede} liga em {fmt(achado)} da DevKit; esperado {fmt(esperado)} "
-                         f"(GPIO{gpio})")
+        _conferir_rede(redes, onde, f"BTN_{botao}", gpio, botao, erros)
+    if consts is None:
+        return
+    # Extras (A-P2.41): trava, I2C do OLED e o pino de latência no J9.
+    for rede, nome in EXTRAS_REDE.items():
+        gpio = consts.get(nome)
+        if gpio is None:
+            erros.append(f"pins.h: falta {nome} (rede {rede} da carrier)")
+        elif gpio >= 0:
+            _conferir_rede(redes, onde, rede, gpio, nome, erros)
+    lat = consts.get("kLatencyPin", -1)
+    if lat >= 0:
+        rede = f"IO{lat}"
+        if _conferir_rede(redes, onde, rede, lat, "kLatencyPin", erros) \
+                and not any(r == "J9" for r, _ in redes[rede]):
+            erros.append(f"netlist: {rede} (kLatencyPin) não chega na barra de acesso J9")
+    j2 = {p: n for n, nos in redes.items() for r, p in nos if r == "J2"}
+    if j2 != J2_ORDEM:
+        fmt = lambda d: ", ".join(f"{p}={d[p]}" for p in sorted(d))  # noqa: E731
+        erros.append(f"netlist: EXP (J2) com {fmt(j2) or 'nada'}; esperado {fmt(J2_ORDEM)} (ordem do módulo OLED)")
 
 
 def gerar_netlist():
@@ -290,8 +332,8 @@ def main():
     rede = ""
     if args.netlist or args.kicad:
         caminho = args.netlist or gerar_netlist()
-        conferir_netlist(mapa, caminho.read_text(encoding="utf-8"), erros)
-        rede = ", netlist"
+        conferir_netlist(mapa, caminho.read_text(encoding="utf-8"), erros, consts)
+        rede = ", netlist (botões, LOCK, I2C, latência no J9, ordem do J2)"
 
     for e in erros:
         print(f"erro: {e}", file=sys.stderr)

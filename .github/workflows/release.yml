@@ -15,6 +15,26 @@ name: Release
 # release em RASCUNHO com todos os arquivos, inclusive os bundles .sigstore.json
 # -> conferência dos arquivos do rascunho -> publicação. Com a imutabilidade
 # das releases ligada no repositório, nada muda depois de publicado.
+#
+# Antes de compilar (A-P1.7), o job "conferir" exige:
+#   - o commit da tag no branch padrão (main);
+#   - o workflow CI concluído com sucesso nesse commit (push), e nenhum dos
+#     workflows que conferem o que a release publica (ci, hardware,
+#     case-variantes) com falha; links, osv, fuzz, codeql e os outros só avisam;
+#   - as mesmas conferências de gerados do CI (firmware/tools/conferir_gerados.sh:
+#     web_page.h, sketch, vetores, descritores, pinos, vendor, protocolo...).
+# No ensaio (workflow_dispatch com dry_run) as duas primeiras só avisam.
+# Os arquivos de fábrica da carrier só entram depois de conferir_fab.py e
+# conferir_regeneracao.py passarem no container do KiCad.
+#
+# Re-run (A-P2.23): um rascunho que sobrou de uma execução que falhou é
+# apagado antes de criar o novo; release já publicada faz o job falhar.
+#
+# CI cancelado: o ci.yml cancela a execução anterior do mesmo branch
+# (cancel-in-progress) quando chega outro push, então um commit pode ficar sem
+# CI verde. Para soltar a tag nele: Actions > CI > a execução desse commit >
+# "Re-run all jobs"; quando ficar verde, "Re-run" desta release. (Ou crie a
+# tag no commit mais novo, que tem o CI completo.)
 on:
   push:
     tags: ["v*"]
@@ -32,10 +52,84 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+# bash com "-eo pipefail" em todo "run" (A-P3.47): "sha256sum ... | sed" não
+# esconde mais um arquivo que falta.
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  conferir:
+    name: Commit no main, CI verde e gerados em dia (A-P1.7)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # execuções dos workflows do commit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Gerados em dia (firmware/tools/conferir_gerados.sh, a mesma lista do CI)
+        run: firmware/tools/conferir_gerados.sh
+      - name: Commit no branch padrão e CI verde
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # na tag (push) e no botão com dry_run desmarcado, reprova; no ensaio, avisa
+          ESTRITO: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+        run: |
+          falhas=0
+          problema() {
+            if [ "$ESTRITO" = true ]; then echo "::error::$1"; falhas=1
+            else echo "::warning::$1 (ensaio: só aviso)"; fi
+          }
+          padrao=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+          # compare padrão...commit: "behind" ou "identical" = o commit já está no padrão
+          estado=$(gh api "repos/$GITHUB_REPOSITORY/compare/$padrao...$GITHUB_SHA" --jq .status) || estado="erro"
+          case "$estado" in
+            identical|behind) echo "ok: $GITHUB_SHA está no $padrao" ;;
+            *) problema "o commit $GITHUB_SHA não está no $padrao (compare: $estado): a release sai só de commit do $padrao" ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" \
+            --jq '.workflow_runs[] | [.path, .event, .status, (.conclusion // "-"), .html_url] | @tsv' \
+            > "$RUNNER_TEMP/execucoes.tsv"
+          cat "$RUNNER_TEMP/execucoes.tsv"
+          ci_ok=$(awk -F'\t' '$1 ~ /(^|\/)ci\.yml(@|$)/ && $2 == "push" && $3 == "completed" && $4 == "success"' "$RUNNER_TEMP/execucoes.tsv" | wc -l)
+          ci_rodando=$(awk -F'\t' '$1 ~ /(^|\/)ci\.yml(@|$)/ && $3 != "completed"' "$RUNNER_TEMP/execucoes.tsv" | wc -l)
+          if [ "$ci_ok" -lt 1 ]; then
+            if [ "$ci_rodando" -gt 0 ]; then
+              problema "o CI do commit $GITHUB_SHA ainda está rodando: espere terminar e rode este workflow de novo (Re-run)"
+            else
+              # CI cancelado: o ci.yml tem cancel-in-progress, e um push logo
+              # depois cancela o CI deste commit. Abra a execução do CI deste
+              # commit (Actions > CI, filtro pelo commit), "Re-run all jobs",
+              # espere ficar verde e rode este workflow de novo (Re-run).
+              problema "o commit $GITHUB_SHA não tem o workflow CI verde (push no $padrao); se o CI dele foi cancelado por um push seguinte, rode o CI deste commit de novo (Actions > CI > Re-run all jobs) e depois esta release (Re-run)"
+            fi
+          fi
+          # Só os workflows que conferem o que a release publica bloqueiam
+          # (ci, hardware, case-variantes). links, osv, fuzz, codeql etc.
+          # dependem de sites e bases externas: falha neles vira aviso, para um
+          # site fora do ar não travar a release daquele commit (revisão, achado 5).
+          bloqueia='(^|/)(ci|hardware|case-variantes)[.]yml(@|$)'
+          ruins=$(awk -F'\t' -v re="$bloqueia" '$1 ~ re && $3 == "completed" && ($4 == "failure" || $4 == "timed_out")' "$RUNNER_TEMP/execucoes.tsv")
+          avisos=$(awk -F'\t' -v re="$bloqueia" '$1 !~ re && $1 !~ /(^|\/)release\.yml(@|$)/ && $3 == "completed" && ($4 == "failure" || $4 == "timed_out")' "$RUNNER_TEMP/execucoes.tsv")
+          if [ -n "$ruins" ]; then
+            problema "workflows com falha no commit $GITHUB_SHA: $(echo "$ruins" | cut -f1,5 | tr '\n' ' ')"
+          fi
+          if [ -n "$avisos" ]; then
+            echo "::warning::workflows que não bloqueiam a release falharam no commit $GITHUB_SHA (confira): $(echo "$avisos" | cut -f1,5 | tr '\n' ' ')"
+          fi
+          exit "$falhas"
+
   firmware:
     name: Firmware
+    needs: conferir
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     outputs:
       tag: ${{ steps.versao.outputs.tag }}
       pre: ${{ steps.versao.outputs.pre }}
@@ -104,25 +198,17 @@ jobs:
             echo
             cat "$RUNNER_TEMP/pacotes.txt"
           } > "dist/BUILDINFO-${TAG}.txt"
-      - name: Pacotes da plataforma iguais ao snapshot (R2-P1.21)
-        run: |
-          grep ' @ ' "$RUNNER_TEMP/pacotes.txt" > "$RUNNER_TEMP/pacotes-agora.txt"
-          grep ' @ ' firmware/tools/pacotes.snapshot.txt | diff -u - "$RUNNER_TEMP/pacotes-agora.txt" \
-            || { echo "::error::pacotes diferentes de firmware/tools/pacotes.snapshot.txt"; exit 1; }
-      - name: TinyUSB sem dcd_edpt_abort_xfer de verdade (R2-P3.3)
-        run: |
-          lib=$(find ~/.platformio/packages/framework-arduinoespressif32-esp32s3-libs -name libarduino_tinyusb.a | head -n 1)
-          if nm "$lib" | grep -Eq ' T dcd_edpt_abort_xfer$'; then
-            echo "::error::dcd_edpt_abort_xfer agora tem definição forte: revise docs/latencia.md (R2-P3.3)"
-            exit 1
-          fi
-      - name: SBOM CycloneDX (R2-P2.38)
+      - name: Pacotes da plataforma e TinyUSB (firmware/tools/conferir_plataforma.sh, o mesmo do CI)
+        run: firmware/tools/conferir_plataforma.sh --pkg-list "$RUNNER_TEMP/pacotes.txt"
+      - name: SBOM CycloneDX (R2-P2.38; sem ESP-IDF, TinyUSB ou core, falha, A-P3.48)
         env:
           TAG: ${{ steps.versao.outputs.tag }}
         run: |
           versions=$(find ~/.platformio/packages/framework-arduinoespressif32-esp32s3-libs -maxdepth 2 -name versions.txt | head -n 1)
+          [ -n "$versions" ] || { echo "::error::versions.txt do core não encontrado: o SBOM sairia sem ESP-IDF e TinyUSB"; exit 1; }
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python firmware/tools/gerar_sbom.py \
-            --pkg-list "$RUNNER_TEMP/pacotes.txt" ${versions:+--versions "$versions"} \
+            --pkg-list "$RUNNER_TEMP/pacotes.txt" --versions "$versions" \
+            --exigir esp-idf,arduino,tinyusb,esp-web-tools,three \
             --versao "${TAG#v}" --commit "$GITHUB_SHA" -o "dist/leverless-esp32s3-${TAG}-sbom.cdx.json"
       - name: Avisos de licença junto dos binários (R2-P1.25)
         # LGPL-2.1 §6 e Apache-2.0 §4: o aviso e o texto das licenças vão com os
@@ -152,11 +238,12 @@ jobs:
             cat <<'TXT'
           > [!WARNING]
           > **Atualizando um controle que já tem o firmware? Não grave o `*-merged.bin` em `0x0`.**
-          > Ele cobre a NVS (`0x9000`–`0xDFFF`) com `0xFF` e apaga a configuração (perfis, mapeamento, SOCD) e a senha do Wi-Fi.
+          > Ele cobre com `0xFF` a NVS (`0x9000`–`0xDFFF`) e a cópia A/B da configuração (início da partição `spiffs`,
+          > `0x670000`): apaga perfis, mapeamento, SOCD, trava, modo USB e a senha do Wi-Fi.
           > Para atualizar sem perder nada, use o [gravador web](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)
           > (grava as partes separadas e não toca na NVS) ou grave as partes com o esptool:
           > `esptool --chip esp32s3 write-flash @leverless-esp32s3-VERSAO-flash_args.txt` na pasta dos arquivos.
-          > O `*-merged.bin` serve para a primeira gravação ou para voltar tudo ao padrão.
+          > O `*-merged.bin` serve para a primeira gravação ou para voltar tudo ao padrão de fábrica.
 
           Nada desta versão foi testado em hardware pelo projeto: tudo compila e a lógica tem testes no PC.
 
@@ -167,7 +254,8 @@ jobs:
           ### Arquivos
           - `*-bootloader.bin` (`0x0`), `*-partitions.bin` (`0x8000`), `*-boot_app0.bin` (`0xe000`) e `*-app.bin` (`0x10000`):
             as partes, para atualizar sem apagar a configuração. Os endereços estão em `*-flash_args.txt`.
-          - `*-merged.bin`: binário único gravado em `0x0`. **Apaga a configuração** (veja o aviso acima).
+          - `*-merged.bin`: binário único gravado em `0x0` (até o fim da cópia A/B, `0x672000`). **Apaga a
+            configuração e a cópia A/B** (veja o aviso acima).
           - `*-firmware.elf` e `*-firmware.map`: símbolos do mesmo build, para decodificar um relatório de travamento
             (core dump) ou um backtrace. O SHA-256 do `.elf` (`elf_sha256` no `BUILDINFO`) começa com os 16 dígitos
             que o firmware mostra no configurador, no Wi-Fi e na tela Sobre.
@@ -179,11 +267,14 @@ jobs:
             (MIT, LGPL-2.1, Apache-2.0, CERN-OHL-P-2.0, CC BY 4.0...). O firmware inclui o núcleo Arduino (LGPL-2.1)
             e o ESP-IDF (Apache-2.0); o código-fonte correspondente é a tag `VERSAO` deste repositório, e o firmware
             pode ser recompilado e religado com `pio run -e esp32s3` na pasta `firmware/` (veja o README).
-          - `leverless-case-*.stl`: peças do case padrão (leverless). Imprima primeiro a peça de teste (`teste_encaixe`).
+          - `leverless-case-*.stl` e `leverless-case-*.3mf`: todas as peças de impressão do case padrão (leverless), as
+            mesmas de `case/saida/relatorio.json` ("malhas"): tampo, base, pés de TPU, guia de luz, tampões, a peça de
+            teste de encaixe e a de teste de fixação (com o macho). Imprima primeiro as peças de teste.
           - `leverless-case-variante-*.zip`: uma variante por arquivo (arcade stick, display OLED, acrílico,
             duas metades, USB de painel, espaçamento 31, lados inclinados e combinações). Cada zip traz STL e 3MF
             das peças que a variante troca, os gabaritos, o relatório e as prévias. Detalhes em `docs/case-variantes.md`.
-          - `leverless-carrier-v2-fab-*.zip`: Gerbers, furação, BOM e CPL (JLCPCB), PDFs e STEP da placa carrier v2.
+          - `leverless-carrier-v2-fab-*.zip`: Gerbers, furação, BOM e CPL (JLCPCB), PDFs e STEP da placa carrier v2
+            (conferidos contra a placa e a regeneração pelos scripts antes da release; a placa não foi validada em bancada).
           - `SHA256SUMS-*.txt`: somas SHA-256 (zips reproduzíveis: mesma tag, mesmos bytes).
           - `*.sigstore.json`: bundles das atestações (proveniência e SBOM), para conferir sem a API do GitHub.
 
@@ -199,13 +290,49 @@ jobs:
           cat dist/NOTAS-release.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: firmware
+          name: rel-firmware
           path: dist/
           if-no-files-found: error
 
-  case:
-    name: Case (STL e variantes)
+  case-lista:
+    name: Case - lista das variantes
+    needs: conferir
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      variantes: ${{ steps.lista.outputs.variantes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: FLAGS_VARIANTE + VARIANTES_COMBINADAS do gerar_case.py (a mesma lista do case-variantes.yml)
+        id: lista
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import ast, json, pathlib
+          src = pathlib.Path("case/gerar_case.py").read_text(encoding="utf-8")
+          val = {}
+          for n in ast.parse(src).body:
+              if (isinstance(n, ast.Assign) and len(n.targets) == 1
+                      and getattr(n.targets[0], "id", "") in ("FLAGS_VARIANTE", "VARIANTES_COMBINADAS")):
+                  val[n.targets[0].id] = ast.literal_eval(n.value)
+          lista = list(val["FLAGS_VARIANTE"]) + [" ".join(c) for c in val["VARIANTES_COMBINADAS"]]
+          print("variantes=" + json.dumps(lista))
+          PY
+
+  case-variante:
+    # A-P3.51: uma variante por job, em paralelo (antes, ~38 em série num job
+    # só, 30-35 min). Cada job parte de case/saida/variantes VAZIA: o zip leva
+    # só o que esta geração produziu, nunca arquivo velho do git (A-P2.33).
+    name: Case - variante ${{ matrix.flags }}
+    needs: case-lista
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      max-parallel: 16
+      matrix:
+        flags: ${{ fromJSON(needs.case-lista.outputs.variantes) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,39 +341,30 @@ jobs:
         with:
           python-version: "3.12"
       - name: Bibliotecas do OpenCascade
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa
+        uses: ./.github/actions/libs-opencascade # zizmor: ignore[self-repository] ("./" é o caminho local documentado)
       - run: pip install --require-hashes -r case/requirements.txt
-      - name: Gerar peças e verificar
-        run: python case/gerar_case.py
-      - name: Gerar variantes e verificar
-        # cada variante sai com código 1 se alguma verificação falhar
-        run: python case/gerar_case.py --variantes
-      - name: Separar STL e pacotes das variantes (zips reproduzíveis, R2-P3.25)
+      - name: Gerar a variante e verificar (sai com 1 se alguma verificação falhar)
+        env:
+          FLAGS: ${{ matrix.flags }}
+        run: |
+          rm -rf case/saida/variantes
+          read -r -a args <<< "$FLAGS"
+          python case/gerar_case.py "${args[@]}"
+      - name: Zip reproduzível da variante (R2-P3.25)
+        # STL, 3MF, gabaritos (peças de teste, DXF/SVG do acrílico), relatório e
+        # prévias. Datas fixas (data do commit), ordem fixa, sem atributos extras.
         env:
           V: ${{ github.ref_name }}
         run: |
           mkdir -p dist
           epoch=$(git log -1 --format=%ct)
-          for f in tampo base teste_encaixe pes_tpu; do
-            cp "case/saida/$f.stl" "dist/leverless-case-$f-$V.stl"
-          done
-          # um zip por variante: STL, 3MF, gabaritos (peças de teste, DXF/SVG do acrílico), relatório e prévias.
-          # Datas fixas (SOURCE_DATE_EPOCH = data do commit), ordem fixa e sem atributos extras.
           cd case/saida/variantes
+          mapfile -t pastas < <(find . -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
+          [ "${#pastas[@]}" = 1 ] || { echo "::error::esperada uma pasta em case/saida/variantes, achadas: ${pastas[*]}"; exit 1; }
+          d="${pastas[0]}"
           find . -exec touch -h -d "@$epoch" {} +
-          for d in */; do
-            d="${d%/}"
-            find "$d" -print | LC_ALL=C sort | TZ=UTC zip -X -D -q "../../../dist/leverless-case-variante-$d-$V.zip" -@
-          done
-          cd ../../../dist && sha256sum ./*.stl ./*.zip | sed 's# \./# #' > SHA256SUMS-case.txt
-      - name: Conferir que o zip é reproduzível
-        # Refaz um zip e compara; avisa se algum 3MF guarda a hora da geração
-        # (aí o zip muda a cada build mesmo com o mesmo código).
-        env:
-          V: ${{ github.ref_name }}
-        run: |
-          cd case/saida/variantes
-          d=$(find . -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort | head -n 1); d="${d#./}"
+          find "$d" -print | LC_ALL=C sort | TZ=UTC zip -X -D -q "../../../dist/leverless-case-variante-$d-$V.zip" -@
+          # de novo, para conferir que o zip é reproduzível
           find "$d" -print | LC_ALL=C sort | TZ=UTC zip -X -D -q "$RUNNER_TEMP/de-novo.zip" -@
           cmp "$RUNNER_TEMP/de-novo.zip" "../../../dist/leverless-case-variante-$d-$V.zip"
           python3 - <<'PY'
@@ -259,13 +377,107 @@ jobs:
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: case
+          name: parte-case-variante-${{ strategy.job-index }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  case:
+    name: Case padrão (todas as peças) + somas
+    needs: case-variante
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Bibliotecas do OpenCascade
+        uses: ./.github/actions/libs-opencascade # zizmor: ignore[self-repository] ("./" é o caminho local documentado)
+      - run: pip install --require-hashes -r case/requirements.txt
+      - name: Gerar peças e verificar
+        run: python case/gerar_case.py
+      - name: Todas as peças de impressão do padrão (STL e 3MF, A-P1.6)
+        # A lista vem de case/saida/relatorio.json ("malhas"), que o gerador
+        # escreve com o que exportou nesta execução: tampo, base, teste_encaixe,
+        # teste_fixacao (e o macho), tampões, pes_tpu, guia_luz... Arquivo velho
+        # do git que o gerador não exportou fica de fora.
+        env:
+          V: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          python3 - "$V" <<'PY'
+          import json, pathlib, shutil, sys
+          v = sys.argv[1]
+          saida = pathlib.Path("case/saida")
+          malhas = json.loads((saida / "relatorio.json").read_text(encoding="utf-8"))["malhas"]
+          nomes = sorted(malhas)
+          if not nomes:
+              sys.exit("erro: relatorio.json sem malhas")
+          for n in nomes:
+              arq = saida / n
+              if arq.suffix not in (".stl", ".3mf"):
+                  continue
+              if not arq.is_file():
+                  sys.exit(f"erro: relatorio.json cita {n}, que não existe")
+              shutil.copyfile(arq, pathlib.Path("dist") / f"leverless-case-{arq.stem}-{v}{arq.suffix}")
+              print(f"  {n}")
+          # o mínimo que case/README.md e docs/bom.md mandam imprimir
+          exigidas = {"tampo", "base", "teste_encaixe", "teste_fixacao", "pes_tpu", "guia_luz"}
+          faltam = sorted(exigidas - {pathlib.Path(n).stem for n in nomes})
+          if faltam:
+              sys.exit(f"erro: faltam peças no relatorio.json: {faltam}")
+          PY
+      - name: Zips das variantes (dos jobs da matriz)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: parte-case-variante-*
+          path: dist
+          merge-multiple: true
+      - name: Somas
+        run: |
+          cd dist
+          ls -la
+          sha256sum ./*.stl ./*.3mf ./*.zip | sed 's# \./# #' > SHA256SUMS-case.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rel-case
           path: dist/
           if-no-files-found: error
 
+  hardware-conferir:
+    name: Carrier v2 - fábrica x placa x regeneração (KiCad)
+    # A-P1.7/A-P2.40: hardware/fab vai para a release só se a BOM e a CPL
+    # baterem com a placa (conferir_fab.py) e se os scripts regerarem a placa
+    # versionada (conferir_regeneracao.py), o mesmo do hardware.yml.
+    needs: conferir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container:
+      image: kicad/kicad:9.0.8@sha256:cd1c0b6f3b35a1ad61ccfab1a5243ef0f7db554a7b6908dc942fca779598f865
+      # a imagem roda como usuário "kicad"; o checkout precisa escrever no workspace
+      options: --user root
+    defaults:
+      run:
+        working-directory: hardware
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: BOM e CPL x placa (conferir_fab.py)
+        run: python3 scripts/conferir_fab.py
+      - name: Regenerar e comparar com o versionado (conferir_regeneracao.py)
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: python3 scripts/conferir_regeneracao.py
+
   hardware:
     name: Carrier v2 (arquivos de fábrica)
+    needs: hardware-conferir
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,18 +498,19 @@ jobs:
           ( cd dist && sha256sum ./*.zip | sed 's# \./# #' > SHA256SUMS-hardware.txt )
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hardware
+          name: rel-hardware
           path: dist/
           if-no-files-found: error
 
   release:
     name: GitHub Release
-    needs: [firmware, case, hardware]
+    needs: [conferir, firmware, case, hardware]
     # Publica no push da tag, ou pelo botão numa tag com dry_run desmarcado.
     if: >-
       github.event_name == 'push' ||
       (inputs.dry_run == false && github.ref_type == 'tag')
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write # criar a release e subir os arquivos
       id-token: write # assinatura das atestações (Sigstore)
@@ -309,6 +522,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: rel-*
           path: dist
           merge-multiple: true
       - run: ls -la dist
@@ -321,6 +535,7 @@ jobs:
             dist/*.elf
             dist/*.map
             dist/*.stl
+            dist/*.3mf
             dist/*.zip
             dist/*.txt
             dist/*.cdx.json
@@ -339,29 +554,73 @@ jobs:
         run: |
           cp "$B_PROV" "dist/leverless-${TAG}-proveniencia.sigstore.json"
           cp "$B_SBOM" "dist/leverless-${TAG}-sbom.sigstore.json"
+      - name: Lista dos arquivos da release
+        run: |
+          find dist -maxdepth 1 -type f \( -name '*.bin' -o -name '*.elf' -o -name '*.map' -o -name '*.txt' \
+            -o -name '*.stl' -o -name '*.3mf' -o -name '*.zip' -o -name '*.json' \) -printf '%f\n' \
+            | LC_ALL=C sort > "$RUNNER_TEMP/arquivos.txt"
+          cat "$RUNNER_TEMP/arquivos.txt"
+          for s in SHA256SUMS-firmware.txt SHA256SUMS-case.txt SHA256SUMS-hardware.txt; do
+            grep -qx "$s" "$RUNNER_TEMP/arquivos.txt" || { echo "::error::falta $s"; exit 1; }
+          done
+      - name: Release já existe? (re-run, A-P2.23)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if rascunho=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$rascunho" = true ]; then
+              echo "::warning::apagando o rascunho de $TAG que sobrou de uma execução anterior (a tag fica)"
+              gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+            else
+              echo "::error::a release $TAG já está publicada (imutável); para corrigir, lance uma versão nova"
+              exit 1
+            fi
+          fi
+      - name: É a maior versão estável? (marca "Latest" só nela, A-P3.49)
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$PRE" = "true" ]; then echo "latest=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 200 \
+            --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/tags.txt"
+          python3 - "$TAG" "$RUNNER_TEMP/tags.txt" <<'PY' >> "$GITHUB_OUTPUT"
+          import re, sys
+          def chave(t):
+              m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", t.strip())
+              return tuple(map(int, m.groups())) if m else None
+          minha = chave(sys.argv[1])
+          outras = [c for c in map(chave, open(sys.argv[2]).read().split()) if c]
+          print("latest=" + ("true" if minha and all(minha >= o for o in outras) else "false"))
+          PY
       - name: Criar a release como rascunho
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           opcoes=(--draft --verify-tag --title "$TAG" --notes-file dist/NOTAS-release.md)
           [ "$PRE" = "true" ] && opcoes+=(--prerelease)
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${opcoes[@]}" \
-            dist/*.bin dist/*.elf dist/*.map dist/*.txt dist/*.stl dist/*.zip dist/*.json
-      - name: Conferir o rascunho (todos os arquivos, com o SHA-256 certo)
+          mapfile -t arquivos < <(sed 's#^#dist/#' "$RUNNER_TEMP/arquivos.txt")
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${opcoes[@]}" "${arquivos[@]}"
+      - name: Conferir o rascunho (A-P3.52; todos os arquivos, byte a byte, e as três SHA256SUMS)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          esperado=$(cd dist && ls ./*.bin ./*.elf ./*.map ./*.txt ./*.stl ./*.zip ./*.json | sed 's#^\./##' | LC_ALL=C sort)
-          achado=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | LC_ALL=C sort)
-          diff <(echo "$esperado") <(echo "$achado") || { echo "::error::arquivos do rascunho diferentes de dist/"; exit 1; }
-          mkdir -p "$RUNNER_TEMP/rascunho"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p 'SHA256SUMS-*.txt' -p '*-app.bin' -D "$RUNNER_TEMP/rascunho"
-          cmp "$RUNNER_TEMP/rascunho/SHA256SUMS-firmware.txt" dist/SHA256SUMS-firmware.txt
-          ( cd "$RUNNER_TEMP/rascunho" && grep -- '-app.bin$' SHA256SUMS-firmware.txt | sha256sum -c - )
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
+            | LC_ALL=C sort > "$RUNNER_TEMP/achados.txt"
+          diff "$RUNNER_TEMP/arquivos.txt" "$RUNNER_TEMP/achados.txt" \
+            || { echo "::error::arquivos do rascunho diferentes de dist/"; exit 1; }
+          rm -rf "$RUNNER_TEMP/rascunho"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/rascunho"
+          while read -r f; do
+            cmp "dist/$f" "$RUNNER_TEMP/rascunho/$f" || { echo "::error::$f do rascunho diferente do gerado"; exit 1; }
+          done < "$RUNNER_TEMP/arquivos.txt"
+          cd "$RUNNER_TEMP/rascunho"
+          for s in SHA256SUMS-*.txt; do sha256sum --strict -c "$s"; done
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          LATEST: ${{ steps.latest.outputs.latest }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$LATEST"
       - name: Atualizar o site e o gravador (pages.yml; pré-releases não entram)
         if: needs.firmware.outputs.pre != 'true'
         env:

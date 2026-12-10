@@ -124,3 +124,79 @@ test("só teclado: conecta, troca o exercício e baixa o CSV", async ({ page }) 
   await page.keyboard.press("Enter");
   await baixou;
 });
+
+// A-P2.16: o controle reinicia (revisão volta a 0) e a página reconecta.
+test("reconexão depois de reiniciar o controle não acusa entradas perdidas", async ({ page }) => {
+  const fw = await conectar(page);
+  const cabo = (acao: "desconectar" | "conectar") =>
+    page.evaluate((a) => (window as unknown as { __hid: Record<string, () => void> }).__hid[a](), acao);
+  // Muito treino: revisão alta (~510), ancorada numa conexão.
+  await cabo("desconectar");
+  fw.rev = 509;
+  await fw.mudar([[B.B1, 20000]]);
+  await cabo("conectar");
+  await expect(page.locator("#estado")).toContainText("Conectado");
+  await page.waitForTimeout(200);
+  await fw.mudar([[0, 20000]]);
+  await page.waitForTimeout(200);
+  // O cabo sai, o controle reinicia: histórico e revisão do zero.
+  await cabo("desconectar");
+  await expect(page.locator("#estado")).toContainText("desconectado");
+  fw.log = [];
+  fw.rev = 0;
+  await fw.mudar([[B.DOWN, 1000]]);
+  await cabo("conectar");
+  await expect(page.locator("#estado")).toContainText("Conectado");
+  await page.waitForTimeout(200);
+  await fw.mudar([[0, 20000], [B.B1, 20000]]);
+  await expect(page.locator("#entradas")).toContainText("B1");
+  await page.waitForTimeout(200);
+  await expect(page.locator("#perdas")).toHaveText("");
+});
+
+// A-P3.42: depois de uma reação válida, outro aperto não vira "Cedo demais!".
+test("reação: aperto depois de uma tentativa válida não acusa 'Cedo demais'", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await conectar(page);
+  await page.selectOption("#exercicio", "reacao");
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await page.click("#reacao-iniciar");
+  await page.clock.runFor(1500);
+  await expect(page.locator("#sinal")).toHaveText("JÁ!");
+  await page.clock.runFor(200);
+  const entrada = (m: number) => page.evaluate((b) => (window as unknown as Janela).__hid.entrada(b), relatorioGamepad(m));
+  await entrada(B.B1);
+  await expect(page.locator("#sinal")).toHaveText("Pronto. Nova tentativa?");
+  await entrada(0);
+  await entrada(B.B2);
+  await expect(page.locator("#sinal")).toHaveText("Pronto. Nova tentativa?");
+  await expect(page.locator("#tentativas tr")).toHaveCount(1);
+});
+
+// A-P3.42: fora do modo HID (sem relatório de entrada), a antecipação também conta.
+test("reação fora do HID: aperto antes do sinal é 'Cedo demais'", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => { Math.random = () => 0; });
+  const fw = await conectar(page);
+  await page.selectOption("#exercicio", "reacao");
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await page.click("#reacao-iniciar");
+  await page.clock.runFor(300);
+  await fw.mudar([[B.B1, 5000]]);
+  await page.clock.runFor(300); // algumas leituras do histórico, ainda antes do sinal
+  await expect(page.locator("#sinal")).toHaveText("Cedo demais! Nova tentativa?");
+  await page.clock.runFor(3000);
+  await expect(page.locator("#sinal")).toHaveText("Cedo demais! Nova tentativa?"); // o sinal não sai mais
+});
+
+// A-P3.40: inglês pelo ?lang=en.
+test("em inglês (?lang=en): textos e axe-core", async ({ page }) => {
+  await instalarHid(page, { jaPermitido: true });
+  await page.goto(`${URL_TR}?lang=en`);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("h1")).toHaveText("Execution training");
+  await expect(page.locator("#estado")).toContainText("Connected to Leverless falso");
+  await expect(page.locator("#exercicio option").first()).toContainText("Quarter circle forward");
+  await semViolacoes(page);
+});

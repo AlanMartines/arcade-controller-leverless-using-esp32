@@ -5,6 +5,7 @@
   "description": "Páginas do configurador (Wi-Fi e WebHID). Testes: npm test (de dentro desta pasta); e2e: npm run test:e2e.",
   "scripts": {
     "test": "node --test \"test/*.test.js\" \"test/e2e/*.test.mjs\"",
+    "test:cobertura": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" --test-coverage-exclude=\"**/vendor/**\" --test-coverage-exclude=\"../../docs/configurar/protocolo.js\" --test-coverage-exclude=\"../../docs/configurar/textos.js\" --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=85 \"test/*.test.js\" \"test/e2e/*.test.mjs\"",
     "test:e2e": "playwright test --project=paginas",
     "videos": "playwright test --project=videos"
   },

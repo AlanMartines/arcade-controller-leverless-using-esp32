@@ -6,6 +6,61 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 Nada desta versão foi testado em hardware: tudo compila e a lógica tem testes no PC.
 
+### Análise interna (dezembro de 2026, [relatório](docs/analise-interna-2026-12.md))
+
+Aplicação dos 130 itens da análise interna; o estado de cada um está no fim do relatório. Nada foi testado em hardware.
+
+**Firmware: núcleo e laço**
+- **`InputPipeline`** (`lib/core/input_pipeline.*`): a cadeia de entrada do laço (debounce, orientação, menu, atalhos, trava, alternar, SOCD, 4 direções, remapeamento) saiu do `main.cpp` para uma classe testada no PC, com ganchos para o firmware; o modo Wi-Fi usa a mesma cadeia (`stepWifi`). Novos `lock_switch.*` (chave LOCK) e `clock_ms.h`. Suítes novas por módulo: `test_pipeline`, `test_config` e `test_plataforma`.
+- **Combos de boot pelo mesmo portão**: o `S2` do modo Wi-Fi também precisa ser solto em até 5 s (`planBootCombo`).
+- **Entrada presa fica de fora**: os bits presos não contam para menu, atalhos, confirmação "Segure Start", gravação adiada, reaplicação dos pinos, autoteste nem apagar o relatório de travamento (continuam indo ao jogo).
+- **Gravação adiada** conta a quietude desde a última entrada, não desde o pedido.
+- **Resultado da gravação visível**: o *Aplicar* do configurador fica em "aceito" até a gravação adiada terminar e vira "executado" (8) ou `gravacao_falhou` (9); um *Salvar e reiniciar* que falha não reinicia. Situação nova 10, `desatualizado`: a configuração mudou no controle depois do envio, e nada é gravado. O diagnóstico (relatório 10) ganhou o resultado e o contador de gravações, o estado da carga no boot (`[19]`, `[60]`–`[62]`) e o bit "sem cópia A/B"; o JSON do Wi-Fi, `gravacao`, `carga_boot` e `sem_copia_ab`.
+- **Carga da configuração**: o boot tenta a cópia A/B também com a NVS inválida, migra v1–v3 e regrava a cópia A/B sempre com o blob v4 canônico; um campo global inválido volta ao padrão sem descartar os perfis ("configuração recuperada"); o formato estrito exige o tamanho exato de cada versão; o padrão de fábrica apaga a cópia A/B antes da NVS.
+- **Piscadas de aviso sem OLED**: depois do SOCD e do perfil, 6 piscadas brancas rápidas quando o perfil ativo está fora da regra (SOCD, 4 direções proibido, direção ou ataque duplicado).
+- **Relatório de travamento** (ID 11) passa a 58 bytes, com os 4 primeiros bytes do `elf_sha256` do firmware que travou (`travamento.elf` no JSON); é apagado com quietude, prazo de 10 s e por setor de 4 KB, alimentando o watchdog.
+- `MODO_4_DIRECOES` só aparece quando o jogo-alvo proíbe (`quatro_direcoes` do `docs/regras.json`). O bit `DIRECAO_E_ALAVANCA` fica reservado e nunca é gerado.
+
+**Firmware: plataforma**
+- **Troca de senha do Wi-Fi vale na hora**: depois do `POST /api/senha`, o AP é reconfigurado (~0,5 s) e o aparelho conectado cai; a tela do OLED mostra `(A ESCOLHIDA)`.
+- `POST /api/config` só responde depois da gravação: 204 gravada, 403 travado, 409 somente leitura (nada muda, nem na RAM), 500 falha, 503 sem resposta.
+- Inatividade do Wi-Fi renovada só por pedidos aceitos da página.
+- Tela do Wi-Fi no OLED: endereço, SSID como é e a senha numa linha só dela (`wifi_screen`, testada no PC).
+- **Medição de latência**: a amostra começa na 1ª varredura que viu a mudança, também com o endpoint ocupado (`ChangeClock`); a regra ISR → tarefa USB e o pino "lido pelo host" passam para o `UsbTiming` testado, e o pino ignora as transferências do EP0.
+- LED pelo RMT assíncrono (o laço não espera o LED); prioridade do LED e do buzzer em `status_led`, testada no PC.
+- Decisões "só HID" pelo modo realmente enumerado (`usbActiveMode`/`usbConfigChannel`): no build composto, estatísticas, histórico e diagnóstico funcionam; um *Aplicar* que muda modo, subtipo ou XInput completo vira *Salvar e reiniciar*.
+- Build composto: `-Wl,--wrap=tud_descriptor_string_cb` (só o descritor 0xEE é próprio). Overlay pela UART reenvia o quadro a cada 100 ms sem mudança. `bcdDevice` com `static_assert`. Buffers do JSON do Wi-Fi só no modo Wi-Fi (RAM de 28,5 % para 27,0 %).
+- Sketch da Arduino IDE: ordem dos headers calculada pelos `#include`, cabeçalho com Flash Size 8MB e Partition Scheme "8M with spiffs".
+
+**Páginas**
+- **Configurador abre o firmware de protocolo 3 só para leitura** (estado, teste de botões, faixa "firmware antigo" e *Atualizar firmware*), para quem gravou o build que o gravador serve hoje.
+- Reconexão e mudanças no controle: a página relê o controle a cada segundo; sem edição pendente adota a configuração nova, com edição pendente mostra o conflito. A trava (inclusive a da chave LOCK) aparece ao vivo nas duas páginas.
+- Salvar espera a gravação adiada (até 12 s) e mostra o resultado; "desatualizado" relê a base. Diagnóstico com última gravação, carga no boot e "sem cópia A/B"; aviso quando o relatório de travamento é de outro firmware (elf).
+- **Copiar diagnóstico** e **Relatar no GitHub** (formulário de relato de hardware já preenchido).
+- Formulário comum ao configurador e à página do Wi-Fi (`formulario.js`); conexão WebHID comum (`hid.js`) no configurador, no treino e no overlay.
+- Página do Wi-Fi: tempo limite e nova tentativa nos pedidos, telemetria pausada com a aba escondida, botões desligados durante as ações, mensagens para 409/500/503 e aviso de queda ao trocar a senha.
+- Overlay: hat da Gamepad API e layout HID "Android/Linux" (`?layout_hid=1`). Treino, overlay e visualizador em português e inglês (`?lang=en`); o gravador respeita `?lang=`.
+- Service worker com `VERSAO` pelo hash do conteúdo, gerada e conferida. Limite de cobertura dos testes das páginas (`npm run test:cobertura`).
+
+**CI e release**
+- `release.yml` só publica com o commit no branch padrão, o CI verde no commit e o `conferir_gerados.sh` passando; a fabricação da carrier só entra depois de `conferir_fab.py` e `conferir_regeneracao.py`.
+- A release publica **todas** as peças de impressão do case padrão (STL e 3MF, inclusive `teste_fixacao`, `pes_tpu` e `guia_luz`), confere todos os assets do rascunho byte a byte, apaga um rascunho velho antes de refazer, marca Latest só a maior versão estável, falha sem `versions.txt` e exige ESP-IDF, Arduino, TinyUSB, ESP Web Tools e three.js no SBOM. Variantes do case em matriz.
+- Manifest do gravador com o campo `protocolo`; `conferir_protocolo.py` confere que o configurador entende o firmware servido (no CI e no `pages.yml`, que reprova o deploy se não entender).
+- Comandos únicos: `firmware/tools/conferir_gerados.sh`, `conferir_tudo.sh` e `gerar_tudo.sh`. Job final **"CI ok"**, filtro de caminhos, `timeout-minutes`, `shell: bash` com pipefail e caches separados. Fuzz, links e SVG da PCB também em push no `main`. `hid-kernel`, gravador e fatiar deixam de ficar verdes sem testar.
+- Python 3.12 mínimo nos locks (`case/.python-version`, `firmware/.python-version`) e `conferir_locks.py`; versões fixadas fora do Dependabot listadas e conferidas (`conferir_versoes_fixas.py`). `.gitattributes` para os gerados.
+- `subir_versao.sh` não gera mais os `.bin` do gravador (`--com-bin` saiu) e sai com erro se uma conferência falhar.
+
+**Case**
+- O case `--carrier-v2` modela os conectores opcionais da carrier com o plugue (Brook, J7, J8, jacks J30–J32) e abre na parede da frente a janela dos jacks da v2.2; `case/carrier_v2.py` guarda as cotas e `case/conferir_carrier_case.py` confere 86 cotas contra o `.kicad_pcb`.
+- `gerar_case.py` com `argparse` (flag errada é erro), recusa `--apoio-palma --carrier-v2`, `--variantes -j N` em paralelo (40 variantes; junta todas as falhas), STEP com data fixa, `relatorio.json` com `origem` (argumentos e hashes do gerador) e `pecas_impressao`, prévias de todas as variantes, folga ao tampo medida por peça. Scripts sem CadQuery: `conferir_saida.py` e `tabelas_docs.py` (tabela "Fixação, lastro e massa por versão" do `docs/case-variantes.md`).
+
+**Hardware (carrier v2.2, nunca fabricada)**
+- EXP na ordem do módulo OLED (GND, 3V3, SCL, SDA); blindagem do USB-C com trilhas de 1 mm e o 0 Ω junto do pad; TVS do VBUS ao lado do conector; jacks assistivos na borda da frente, com a boca para fora e um SRV05-4 próprio (U7); conector da trava ao lado do U5; barra de pads de acesso `J9` (GND, IO47, IO40, IO39, EN, IO0).
+- GPIO da trava e do I²C lidos do `docs/pinout.md` e conferidos com o `pins.h`; tabela única de peças (`pecas.py`) conferida contra BOM e README; `conferir_regeneracao.py` compara também trilhas, zonas, Gerbers e a placa do botão; `kicad-cli` 9.0.8 obrigatório; orçamento do 5V no `hardware/README.md`.
+
+**Documentação**
+- Avisos "firmware do site × manual" no README e no `docs/uso.md`; tabela do menu do OLED na ordem do firmware (conferida no CI); instruções da Arduino IDE com Flash Size e Partition Scheme; ponte `RGB` da YD-ESP32-S3; temperatura do inserto; status do PID numa fonte só; seção de release candidate no CONTRIBUTING; `docs/uso.md`, `problemas.md`, `torneio.md`, `latencia.md`, `pinout.md`, `wiring.md`, `acessibilidade.md`, `bom.md`, `compatibilidade.md` e `SECURITY.md` alinhados ao código acima.
+
 ### Adicionado
 #### Rodada 2 (pesquisa de dezembro de 2026, [relatório](docs/pesquisa-melhorias-2026-12-r2.md))
 
@@ -106,7 +161,7 @@ Nada desta versão foi testado em hardware: tudo compila e a lógica tem testes 
 - **Guia de luz** no case (`guia_luz`): leva o LED de status da DevKit até o tampo. A posição do LED na YD-ESP32-S3 é estimativa.
 - **Case com alavanca**: alçapão no fundo para trocar o gate (tampa com 4 insertos e 4 M3 × 6), altura de montagem da bola no relatório (com aviso fora de 22–26 mm) e régua no `gabarito_alavanca`.
 - **Variantes do case**: `--terminal-bandeira` (terminais bandeira de 2,8 mm, case 8 mm mais baixo), `--protecao-aux` (arruela com anel em volta de Select, Start e Home) e `--layout hitbox|espelhado|compacto` (layouts em `case/layouts/*.json`).
-- **Massa e centro de gravidade** no relatório de cada variante (leverless padrão: ~730 g, ~874 g com lastro) e **gabarito de arte** em SVG 1:1, com sangria e zona segura de 3 mm.
+- **Massa e centro de gravidade** no relatório de cada variante (leverless padrão hoje: ~735 g, ~1053 g com as duas chapas de 5 mm; tabela por versão em `docs/case-variantes.md`) e **gabarito de arte** em SVG 1:1, com sangria e zona segura de 3 mm.
 - **PCB carrier v2** (opcional; o padrão continua a placa de bornes pronta): DevKitC-1 e YD-ESP32-S3 na mesma placa, bornes de parafuso, ESD SRV05-4 e resistor série por canal, USB-C com USBLC6-2SC6, conector JST NH para a JLF, BOM da JLCPCB com códigos LCSC e `bom-manual.csv`. ERC e DRC zerados; nunca fabricada. Case: `gerar_case.py --carrier-v2` (248 × 249 mm).
 - **Mais combinações de variantes do case**: `--oled` passa a combinar com `--acrilico` e com `--duas-metades`, e `--alavanca` com `--acrilico` e `--usb-painel`. O `--variantes` gera também essas combinações, as flags novas e `carrier_v2` / `alavanca_carrier_v2`.
   - Com acrílico, o display fica sob o acrílico inteiro. O gabarito marca a área visível na camada `MARCACAO_DISPLAY`, para recortar a arte.
@@ -143,6 +198,32 @@ Nada desta versão foi testado em hardware: tudo compila e a lógica tem testes 
 - `--alavanca` não combina com `--duas-metades`, `--espacamento-31`, `--lados-inclinados`, `--protecao-aux` nem `--terminal-bandeira`; `--carrier-v2` não combina com `--usb-painel`. O gerador para com uma mensagem clara.
 
 ### Corrigido
+- Análise interna (antes de lançar; [relatório](docs/analise-interna-2026-12.md)):
+  - `S2` preso (Start colado ou fio no GND) prendia o controle num laço eterno de modo Wi-Fi, sem aviso de entrada presa (A-P1.1);
+  - o configurador não abria o firmware de protocolo 3 que o gravador web serve, e o site ficava sem saída para quem acabou de gravar (A-P1.2: agora abre só para leitura);
+  - os textos diziam que o `*-merged.bin` apagava a configuração, mas a cópia A/B restaurava tudo no boot, inclusive a trava (A-P1.3: o merged agora cobre a cópia A/B com `0xFF`);
+  - ao reconectar, a configuração nova do controle aparecia como "não salva" no configurador, e *Salvar* a sobrescrevia com a velha (A-P1.4);
+  - links 404 no site publicado: "Manual de uso" e "Problemas" na página inicial e os avisos de licença do gravador (A-P1.5);
+  - a release publicava só 4 das peças de impressão do case padrão, sem a peça de teste de fixação nem a guia de luz (A-P1.6), e não exigia CI verde nem repetia as conferências dos gerados (A-P1.7);
+  - o case `--carrier-v2` não modelava os conectores Brook, os jacks e a trava, e os jacks da carrier v2.1 ficavam com a boca virada para dentro da caixa (A-P1.8);
+  - mudar a `ORIENTACAO` no menu tirava o cursor do item; o protetor de tela em 120 min nunca apagava e a tela reacendia a cada 71,6 min (relógio de 32 bits);
+  - a gravação adiada podia cair no meio da partida (quietude contada desde o pedido); a cópia A/B era regravada com o blob cru da NVS (v1–v3); um enum desconhecido no bloco global descartava os 4 perfis; a NVS inválida não tentava a cópia A/B;
+  - "executado" no configurador e 204 no Wi-Fi saíam sem a gravação confirmada; falha da NVS, modo seguro e somente leitura ficavam invisíveis;
+  - a troca da senha do Wi-Fi só valia no próximo boot (a senha antiga, inclusive a padrão, continuava aceita); a inatividade do Wi-Fi era renovada pelos testes de portal cativo; `Origin` longo demais era tratado como ausente;
+  - a latência "leitura → conclusão USB" saía subestimada com o endpoint ocupado; o pino "lido pelo host" invertia também nas transferências do EP0; o build composto perdia strings USB e cortava em 63 letras; o `bcdDevice` quebraria com MINOR ou PATCH ≥ 10;
+  - a tela do Wi-Fi no OLED cortava senhas de 16 a 23 letras e punha o SSID em maiúsculas; a fábrica apagava a NVS antes da cópia A/B (uma queda de energia desfazia); apagar o core dump não esperava quietude nem alimentava o watchdog;
+  - "Exportar backup" do configurador gravava a edição não salva, mesmo inválida; o treino acusava ~65 mil "entradas perdidas" depois de reiniciar o controle; o overlay pela Gamepad API ignorava o hat no modo HID; o "Cedo demais!" do treino de reação era falso; o estado da trava ficava velho nas páginas;
+  - `gerar_case.py` ignorava flag digitada errada e regenerava o padrão; `--carrier-v2 --apoio-palma` falhava com mensagem enganosa; a variante `carrier_v2` não tinha prévia;
+  - carrier: a ordem do EXP era o inverso da do módulo OLED (um cabo reto invertia a alimentação); blindagem do USB-C ligada por 34 mm de trilha fina; TVS e conectores opcionais longe do conector e do SRV05-4 que os protege;
+  - docs: lastro (espessura, quantidade e massa), parafusos e insertos por versão, temperatura do inserto, status do PID, report IDs do `pedido-pid.md`, menu do OLED fora de ordem, Flash Size e Partition Scheme da Arduino IDE e "4 direções proibido nos jogos SNK".
+- Revisão da análise interna, antes de lançar:
+  - uma gravação que falhava (somente leitura, modo seguro, erro na NVS) deixava a configuração nova valendo na RAM; agora o controle recusa antes de aplicar ou volta à anterior, e reenumera comparando com o modo USB de fato enumerado;
+  - a leitura tolerante desligava a trava quando o byte dela era inválido (agora falha fechada) e um bit de opção desconhecido zerava "Wi-Fi desligado" e "XInput completo";
+  - a resposta do `POST /api/config` podia ir para o pedido errado (agora numerada); uma falha ao aplicar a senha nova no rádio deixava a API presa em "troque a senha padrão"; a página do Wi-Fi mostrava saída durante a confirmação física;
+  - o configurador não reconhecia o protocolo 3 quando o Chrome punha o ID do relatório no 1º byte; mudanças de perfil feitas no menu do OLED não eram vistas e podiam ser desfeitas ao salvar; o modo só leitura herdava a configuração de outro controle;
+  - `conferir_regeneracao.py` reprovava uma árvore limpa (Gerbers comparados linha a linha); agora compara a geometria, sem depender da ordem;
+  - o CI pulava a netlist quando só o `pins.h` mudava e o case quando só a placa mudava; a trava da release reprovava por falha em links/OSV/fuzz (agora só ci, hardware e case-variantes bloqueiam);
+  - `conferir_pinos.py --kicad` confere também LOCK, I²C, o pino de latência e a ordem do EXP (A-P2.41); `docs/index.html` dizia "só em português" para páginas já traduzidas (A-P3.40).
 - **Medição de latência**: a callback de conclusão atrasada de um relatório podia fechar a medida do relatório seguinte, com poucos µs, e puxar o p50 para baixo. Agora o casamento é por número de sequência.
 - **Teste de botões do configurador**: no modo Teclado ouve o teclado; não pega mais sempre o primeiro gamepad (prefere o controle, com seletor quando há mais de um); usa o layout HID gravado, não o da edição.
 - Sketch de arquivo único da Arduino IDE: não compilava no arduino-cli, porque os protótipos gerados pela IDE saíam errados para `T const*` e antes dos tipos do núcleo. As declarações explícitas agora são idênticas às definições.
@@ -158,7 +239,7 @@ Nada desta versão foi testado em hardware: tudo compila e a lógica tem testes 
 - `docs/wiring.md`, `docs/montagem.md`, `docs/bom.md`: bitolas (0,34 mm² = AWG 22, 0,25 mm² = AWG 24).
 - Formulário de issue: o link de Discussions (que dava 404) saiu; os links de ajuda apontam para `docs/problemas.md` e `docs/uso.md`.
 - **O gravador web não apaga mais a configuração.** Ele gravava um binário único a partir de `0x0`, que cobria a NVS (`0x9000`–`0xDFFF`) com `0xFF` e apagava perfis, mapeamento, SOCD e a senha do Wi-Fi a cada atualização. Agora grava as partes separadas (bootloader em `0x0`, partições em `0x8000`, boot_app0 em `0xe000` e aplicação em `0x10000`) e não toca na NVS. O CI falha se alguma parte cair na NVS.
-  - **Atenção:** o `*-merged.bin` da release continua sendo o binário único. Gravado em `0x0`, pelo esptool ou por outra ferramenta, **ele apaga a configuração**. Para atualizar um controle já configurado, use o gravador web ou as partes da release (`esptool --chip esp32s3 write-flash @leverless-esp32s3-vX.Y.Z-flash_args.txt`, rodado na pasta dos arquivos). O `*-merged.bin` serve para a primeira gravação ou para voltar tudo ao padrão.
+  - **Atenção:** o `*-merged.bin` da release continua sendo o binário único. Gravado em `0x0`, pelo esptool ou por outra ferramenta, **ele volta tudo ao padrão de fábrica**: cobre com `0xFF` a NVS e também a cópia A/B da configuração (análise interna, A-P1.3), então nada é restaurado no boot, nem a trava. Para atualizar um controle já configurado, use o gravador web ou as partes da release (`esptool --chip esp32s3 write-flash @leverless-esp32s3-vX.Y.Z-flash_args.txt`, rodado na pasta dos arquivos). O `*-merged.bin` serve para a primeira gravação ou para voltar tudo ao padrão.
 - Com a trava ligada, `S1` + `S2` + `→` ainda trocava o SOCD, segurar `S1` + `S2` zerava a saída e os combos de boot ignoravam a trava.
 - Depois de uma reconexão USB, um botão segurado podia se perder: o próximo relatório sai a cada nova montagem. Com o USB suspenso, uma mudança pede o remote wakeup. O controle desconecta do USB (e espera 100 ms) antes de todo reinício.
 - A página do Wi-Fi podia esperar para sempre um cliente lento: agora há tempo limite de 3 s e, depois de 3 tentativas, 408.

@@ -5,13 +5,18 @@ name: Hardware (regeneração)
 #     temporária, roda build.sh (footprints -> esquemático -> ERC -> placa ->
 #     DRC com as regras .kicad_dru da JLCPCB) e export_fab.sh --so-csv, e
 #     compara com o versionado: esquemático, projeto, regras e footprints byte a
-#     byte; netlist; posição de todas as peças (pcbnew); fab/*.csv. O
-#     .kicad_pcb não é comparado byte a byte (KIIDs mudam a cada geração).
+#     byte; netlist; posição de todas as peças, trilhas, vias e zonas (pcbnew);
+#     fab/*.csv; e o zip de Gerber/furação pela geometria, sem depender da ordem
+#     (contra a placa versionada, com tudo; contra a regenerada, sem o
+#     preenchimento das zonas, que o KiCad não repete igual). Também regenera
+#     o botão hot-swap. O .kicad_pcb não é comparado byte a byte (KIIDs mudam
+#     a cada geração). Demora uns 7-8 min.
 #   - scripts/conferir_fab.py cruza BOM e CPL de hardware/fab com a placa
 #     (LCSC, footprints, face, posição e rotação com a correção por footprint).
 #   - ERC e DRC da placa do botão hot-swap (hardware/botao_hotswap, R2-P3.16).
-#   - Em PR: SVG da carrier antes (base do PR) e depois (head), como artefato,
-#     para o revisor comparar (R2-P2.25, item 4).
+#   - Em PR e em push no main: SVG da carrier antes (base do PR, ou o commit
+#     anterior ao push) e depois, como artefato, para comparar (R2-P2.25,
+#     item 4; A-P2.24: o projeto faz push direto no main).
 # Demora uns 5 min (roteador): só roda quando hardware/ ou o pinout mudam.
 on:
   push:
@@ -19,6 +24,7 @@ on:
     paths:
       - "hardware/**"
       - "docs/pinout.md"
+      - "firmware/include/pins.h"
       - "firmware/tools/conferir_pinos.py"
       - ".github/workflows/hardware.yml"
   pull_request:
@@ -26,6 +32,7 @@ on:
     paths:
       - "hardware/**"
       - "docs/pinout.md"
+      - "firmware/include/pins.h"
       - "firmware/tools/conferir_pinos.py"
       - ".github/workflows/hardware.yml"
   workflow_dispatch:
@@ -36,6 +43,10 @@ permissions:
 concurrency:
   group: hardware-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   regenerar:
@@ -85,24 +96,38 @@ jobs:
           if-no-files-found: ignore
 
   svg:
-    name: SVG da carrier (base x PR)
-    if: github.event_name == 'pull_request'
+    name: SVG da carrier (antes x depois)
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
       image: kicad/kicad:9.0.8@sha256:cd1c0b6f3b35a1ad61ccfab1a5243ef0f7db554a7b6908dc942fca779598f865
       options: --user root
     steps:
-      - name: Checkout do PR
+      - name: Base da comparação (base do PR ou commit anterior ao push)
+        id: base
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          if [ "$EVENTO" = pull_request ]; then b="$BASE_PR"; else b="$ANTES"; fi
+          if [[ "$b" =~ ^[0-9a-f]{40}$ ]] && [ "$b" != 0000000000000000000000000000000000000000 ]; then
+            echo "sha=$b" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::sem commit anterior para comparar ('$b'): só o SVG de depois"
+          fi
+      - name: Checkout de depois
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: depois
-      - name: Checkout da base do PR
+      - name: Checkout de antes
+        if: steps.base.outputs.sha != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ steps.base.outputs.sha }}
           path: antes
       - name: Exportar SVG (frente e verso) das duas versões
         # A base pode não ter a placa (ou ter outra estrutura): aí só avisa.
@@ -122,7 +147,7 @@ jobs:
           ls -la "$RUNNER_TEMP/svg"
           {
             echo "### SVG da carrier"
-            echo "Artefato \`carrier-svg-antes-depois\`: antes-frente/verso (base do PR) e depois-frente/verso (este PR)."
+            echo "Artefato \`carrier-svg-antes-depois\`: antes-frente/verso (base do PR ou commit anterior ao push) e depois-frente/verso."
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

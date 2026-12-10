@@ -24,7 +24,13 @@ Controles adaptados como o Xbox Adaptive Controller e o PlayStation Access usam 
 
 Não precisa de resistor nem de alimentação: chaves assistivas comuns são contato seco. **Não ligue chaves que mandam tensão** (com bateria ou fonte) nesses jacks.
 
-**Case e placa:** o gerador do case pode abrir furos para os jacks, com a tabela jack → botão no relatório (`--jacks N`, ver [case-variantes.md](case-variantes.md)). Na carrier v2, a proposta é um conector opcional ligado depois do resistor série e da proteção ESD de cada botão. As duas partes seguem o que o case e a placa implementarem; confira o `case/README.md` e o `hardware/README.md`.
+**Jacks de painel no case (`--jacks N`):** o gerador do case abre até 8 furos para jacks de painel (rosca M6) e põe a tabela jack → botão no relatório (ver [case-variantes.md](case-variantes.md)). Cada jack é ligado por fio, como no passo a passo acima, ao borne do botão. É o caminho que funciona com qualquer placa e com qualquer quantidade de botões.
+
+**Jacks na carrier v2.2 (opcionais, não montados):** a placa tem lugar para **3** jacks de 3,5 mm de placa, J30, J31 e J32, ligados a `B1`, `B2` e `B3`. Eles ficam no lado externo de cada canal (rede `BTN_B1_EXT` a `BTN_B3_EXT`), em paralelo com o borne do botão, **antes** da proteção ESD e do resistor série de 330 Ω, com um SRV05-4 próprio (U7) ao lado deles. Assim a chave externa passa pela mesma proteção do botão. Cuidados:
+- o footprint é o do Switronic ST-005-G, de **4 terminais**. O PJ-307 de 3 terminais não encaixa: confira com o [hardware/README.md](../hardware/README.md) antes de comprar;
+- na v2.2 os jacks ficam na borda de baixo da placa (a do USB-C, que é a parede da frente do case), com a boca **para fora**. O case `--carrier-v2` abre na parede da frente uma janela única de 27,7 × 9 mm para os três (medidas estimadas; confira com o jack comprado). Na v2.1 a boca ficava virada para dentro da caixa e os jacks não serviam com esse case;
+- se preferir jacks em outro lugar, os de painel (`--jacks N`) ligados aos bornes continuam valendo;
+- a placa nunca foi fabricada nem testada.
 
 **Em torneio:** uma chave externa e o botão do controle mandam o mesmo comando. Isso pode contar como "dois mecanismos para um input", que o 2XKO, o SNK e o CPT proíbem ([torneio.md](torneio.md#outras-regras-que-valem-em-quase-todos-os-eventos)). O validador não enxerga os jacks, porque eles são o mesmo fio. Fale com o organizador antes: muitos eventos aceitam adaptações com aviso prévio. O CPT 2026, por exemplo, permite personalização além da DualSense quando "há um motivo especial" ligado a características físicas.
 

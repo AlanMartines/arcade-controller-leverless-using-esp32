@@ -20,6 +20,11 @@ concurrency:
   group: qemu-${{ github.ref }}
   cancel-in-progress: true
 
+# bash com pipefail em todo "run" (A-P3.47)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   qemu:
     name: Boot no QEMU

@@ -496,7 +496,7 @@ void test_status_json() {
   s.tempDeciC = -55;
   s.presses[0] = 7;
   s.bounces[16] = 3;
-  char out[1024];
+  char out[2048];
   const size_t n = formatStatusJson(out, sizeof(out), s);
   TEST_ASSERT_GREATER_THAN(0, n);
   TEST_ASSERT_EQUAL_UINT32(strlen(out), n);

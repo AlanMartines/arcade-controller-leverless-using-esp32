@@ -160,7 +160,7 @@ b1 02              Feature (Data, Var, Abs)
 b1 02              Feature (Data, Var, Abs)
 85 0b              Report ID (11)
 09 0b              Usage (11)
-95 38              Report Count (56)
+95 3a              Report Count (58)
 b1 02              Feature (Data, Var, Abs)
 c0               End Collection
 -- Feature ID 2: 352 bits = 44 bytes
@@ -172,7 +172,7 @@ c0               End Collection
 -- Feature ID 8: 504 bits = 63 bytes
 -- Feature ID 9: 504 bits = 63 bytes
 -- Feature ID 10: 504 bits = 63 bytes
--- Feature ID 11: 448 bits = 56 bytes
+-- Feature ID 11: 464 bits = 58 bytes
 -- Input ID 1: 88 bits = 11 bytes
 
 == kKeyboardReportDesc (65 bytes)

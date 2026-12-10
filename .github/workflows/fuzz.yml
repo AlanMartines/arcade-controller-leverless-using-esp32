@@ -8,9 +8,18 @@ name: Fuzz
 # o corpus como artefato. Os PRs que mexem na lógica rodam pouco tempo por alvo
 # partindo do mesmo corpus (só leitura: um PR nunca grava no cache usado pelo
 # semanal). As sementes versionadas continuam em firmware/test/fuzz/corpus/.
+# A-P2.24: o projeto faz push direto no main (sem PR); o push no main que mexe
+# na lógica também roda (120 s por alvo, e guarda o corpus como o semanal).
 on:
   schedule:
     - cron: "17 4 * * 1" # segunda-feira, 04:17 UTC
+  push:
+    branches: [main]
+    paths:
+      - "firmware/lib/core/**"
+      - "firmware/test/fuzz/**"
+      - "firmware/tools/fuzz.sh"
+      - ".github/workflows/fuzz.yml"
   pull_request:
     branches: [main]
     paths:
@@ -32,14 +41,18 @@ concurrency:
   group: fuzz-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   fuzz:
     name: libFuzzer (clang)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      # PR: 120 s por alvo; agendado: 600 s; à mão: o valor escolhido
-      FUZZ_SEGUNDOS: ${{ github.event_name == 'pull_request' && 120 || inputs.segundos || 600 }}
+      # PR e push: 120 s por alvo; agendado: 600 s; à mão: o valor escolhido
+      FUZZ_SEGUNDOS: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 120 || inputs.segundos || 600 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

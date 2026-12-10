@@ -13,7 +13,7 @@ struct Rgb {
   // Métodos estáticos (e não funções soltas): o pré-processador da Arduino
   // IDE não cria protótipos para eles antes de Rgb existir.
   static Rgb forMode(InputMode m);
-  static Rgb forStatus(const LedState& s, uint32_t nowUs, BlinkColor& planColor);
+  static Rgb forColor(LedColor c, const LedState& s);
 };
 
 // Brilho baixo: o LED da DevKit fica dentro do case e não precisa ofuscar.
@@ -47,53 +47,59 @@ Rgb Rgb::forMode(InputMode m) {
   return kLedOff;
 }
 
+Rgb Rgb::forColor(LedColor c, const LedState& s) {
+  switch (c) {
+    case LedColor::Off:
+      return kLedOff;
+    case LedColor::Mode:
+      return forMode(s.mode);
+    case LedColor::NewMode:
+      return forMode(s.bootComboMode);
+    case LedColor::White:
+      return kLedWhite;
+    case LedColor::Red:
+      return kLedRed;
+    case LedColor::Blue:
+      return kLedBlue;
+    case LedColor::Magenta:
+      return kLedMagenta;
+  }
+  return kLedOff;
+}
+
 // Sequência de piscadas em andamento (status_blink.h).
 BlinkPlan gLedPlan;
 bool gLedPlanOn = false;
 uint32_t gLedPlanStartUs = 0;
 
-// Fase de uma piscada periódica: true na parte acesa.
-bool ledBlinkOn(uint32_t nowUs, uint32_t periodUs, uint32_t onUs) { return nowUs % periodUs < onUs; }
-
-Rgb Rgb::forStatus(const LedState& s, uint32_t nowUs, BlinkColor& planColor) {
-  planColor = BlinkColor::Off;
-  if (s.safeMode) return ledBlinkOn(nowUs, 1000000, 500000) ? kLedRed : kLedBlue;  // alterna a cada 0,5 s
-  if (s.confirming) return ledBlinkOn(nowUs, 200000, 100000) ? kLedWhite : kLedOff;  // 5 Hz
-  if (s.webMode) return ledBlinkOn(nowUs, 1000000, 500000) ? kLedWhite : kLedOff;     // 1 Hz
-  if (s.layer) return kLedWhite;
-  if (s.bootCombo) {
-    const Rgb c = s.bootComboWhite ? kLedWhite : forMode(s.bootComboMode);
-    return ledBlinkOn(nowUs, 250000, 125000) ? c : kLedOff;  // 4 Hz
-  }
-  const Rgb mode = forMode(s.mode);
-  if (gLedPlanOn) {
-    const uint32_t ms = (nowUs - gLedPlanStartUs) / 1000;
-    if (ms < planDurationMs(gLedPlan)) {
-      planColor = colorAt(gLedPlan, ms);
-      switch (planColor) {
-        case BlinkColor::Off:
-          return kLedOff;
-        case BlinkColor::Mode:
-          return mode;
-        case BlinkColor::White:
-          return kLedWhite;
-        case BlinkColor::Magenta:
-          return kLedMagenta;
-      }
-      return kLedOff;
-    }
-    gLedPlanOn = false;
-  }
-  if (!s.mounted) return ledBlinkOn(nowUs, 1000000, 500000) ? mode : kLedOff;  // 1 Hz
-  if (s.lock) return ledBlinkOn(nowUs, 2000000, 1900000) ? mode : kLedOff;    // 100 ms apagado a cada 2 s
-  return mode;
-}
-
 Rgb gLedLastStatus = {1, 2, 3};
 
+// ------------------------------------------------- LED (RMT, A-P3.27) ----
+// WS2812 a 10 MHz (0,1 µs por tick): bit 1 = 0,8 µs alto + 0,4 µs baixo,
+// bit 0 = 0,4 + 0,8 (os mesmos tempos do rgbLedWrite do núcleo). O buffer
+// fica estático: o RMT lê dele enquanto transmite.
+constexpr uint32_t kLedRmtHz = 10000000;
+bool gLedOk = false;
+rmt_data_t gLedBits[24];
+
+// true se a cor foi entregue ao RMT (a anterior já tinha terminado).
+bool ledWrite(const Rgb& c) {
+  if (!gLedOk || !rmtTransmitCompleted(pins::kStatusLed)) return false;
+  const uint8_t grb[3] = {c.g, c.r, c.b};  // ordem do WS2812
+  uint8_t i = 0;
+  for (uint8_t byte : grb) {
+    for (int bit = 7; bit >= 0; --bit, ++i) {
+      const bool one = (byte >> bit) & 1u;
+      gLedBits[i].level0 = 1;
+      gLedBits[i].duration0 = one ? 8 : 4;
+      gLedBits[i].level1 = 0;
+      gLedBits[i].duration1 = one ? 4 : 8;
+    }
+  }
+  return rmtWriteAsync(pins::kStatusLed, gLedBits, RMT_SYMBOLS_OF(gLedBits));
+}
+
 // ------------------------------------------------------------- buzzer ----
-constexpr uint32_t kBuzzHighHz = 2000;  // cor do modo / magenta
-constexpr uint32_t kBuzzLowHz = 1000;   // branco
 uint32_t gBuzzLastHz = 0;
 bool gBuzzOk = false;
 
@@ -106,31 +112,36 @@ void buzz(uint32_t hz) {
 }  // namespace
 
 void ledsBegin() {
+  // O RMT sobe aqui, no boot, e não na primeira cor (A-P3.27).
+  if (pins::kStatusLed >= 0) {
+    gLedOk = rmtInit(pins::kStatusLed, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, kLedRmtHz);
+    if (!gLedOk) Serial.println("leverless: LED de status (RMT) não iniciou");
+  }
   if (pins::kBuzzer >= 0) gBuzzOk = ledcAttach(static_cast<uint8_t>(pins::kBuzzer), kBuzzHighHz, 8);
 }
 
 void ledsShowPlan(const BlinkPlan& plan, uint32_t nowUs) {
+  if (gLedPlanOn && samePlan(plan, gLedPlan) && (nowUs - gLedPlanStartUs) / 1000 < planDurationMs(gLedPlan))
+    return;  // a mesma, ainda em andamento: segue sem cortar (A-P3.3)
   gLedPlan = plan;
   gLedPlanStartUs = nowUs;
   gLedPlanOn = planDurationMs(plan) > 0;
 }
 
-bool ledsPlanActive(uint32_t nowUs) {
-  return gLedPlanOn && (nowUs - gLedPlanStartUs) / 1000 < planDurationMs(gLedPlan);
-}
-
 void ledsUpdate(const LedState& s, uint32_t nowUs) {
-  BlinkColor planColor = BlinkColor::Off;
-  const Rgb c = Rgb::forStatus(s, nowUs, planColor);
-  if (pins::kStatusLed >= 0 && !(c == gLedLastStatus)) {
-    rgbLedWrite(pins::kStatusLed, c.r, c.g, c.b);  // raro: só quando muda
-    gLedLastStatus = c;
+  bool planActive = false;
+  BlinkColor planNow = BlinkColor::Off;
+  if (gLedPlanOn) {
+    const uint32_t ms = (nowUs - gLedPlanStartUs) / 1000;
+    if (ms < planDurationMs(gLedPlan)) {
+      planActive = true;
+      planNow = colorAt(gLedPlan, ms);
+    } else {
+      gLedPlanOn = false;
+    }
   }
-  if (pins::kBuzzer < 0) return;
-  uint32_t hz = 0;
-  if (!s.lock) {
-    if (planColor == BlinkColor::Mode || planColor == BlinkColor::Magenta) hz = kBuzzHighHz;
-    if (planColor == BlinkColor::White) hz = kBuzzLowHz;
-  }
-  buzz(hz);
+  const LedDecision d = ledDecide(s, nowUs, planActive, planNow);
+  const Rgb c = Rgb::forColor(d.color, s);
+  if (pins::kStatusLed >= 0 && !(c == gLedLastStatus) && ledWrite(c)) gLedLastStatus = c;
+  if (pins::kBuzzer >= 0) buzz(buzzerHz(s.lock, d.plan));
 }

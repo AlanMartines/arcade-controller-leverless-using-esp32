@@ -6,13 +6,21 @@ void UsbTiming::reset() {
   pollInterval_.reset();
   isrToTask_.reset();
   head_ = count_ = 0;
-  armSeq_ = doneSeq_ = isrSeq_ = 0;
+  armSeq_ = doneSeq_ = 0;
   lost_ = 0;
+  // A ISR e a tarefa voltam juntas a zero (tudo na mesma seção crítica).
+  hookXfers_ = hookSetups_ = hookLastXferUs_ = 0;
+  seenXfers_ = seenSetups_ = 0;
   havePrevDone_ = false;
   prevDoneUs_ = windowStartUs_ = windowCount_ = pollsPerSecond_ = 0;
 }
 
 void UsbTiming::onArmed(uint32_t scanUs, bool measured, bool isPress) {
+  // A-P2.13: mais conclusões que envios (uma conclusão extra, de outro
+  // relatório) deixariam toda amostra seguinte "perdida" até o próximo
+  // reset(). Ressincroniza: o próximo envio continua depois da última
+  // conclusão (os pendentes já foram descartados por onComplete).
+  if (static_cast<int32_t>(doneSeq_ - armSeq_) > 0) armSeq_ = doneSeq_;
   ++armSeq_;
   if (!measured) return;
   if (count_ == kPending) {  // fila cheia: descarta a mais velha
@@ -24,12 +32,15 @@ void UsbTiming::onArmed(uint32_t scanUs, bool measured, bool isPress) {
   ++count_;
 }
 
-void UsbTiming::onIsrComplete(uint32_t nowUs) {
-  ++isrSeq_;
-  isrUs_[isrSeq_ & (kIsrRing - 1)] = nowUs;
+bool UsbTiming::onHookXfer(uint32_t nowUs) {
+  hookLastXferUs_ = nowUs;
+  ++hookXfers_;
+  return hookSetups_ == seenSetups_;
 }
 
-void UsbTiming::onComplete(uint32_t nowUs) {
+void UsbTiming::onHookSetup() { ++hookSetups_; }
+
+void UsbTiming::onComplete(uint32_t nowUs, bool sampleIsr) {
   ++doneSeq_;
 
   // Polling: intervalo entre conclusões e conclusões por segundo.
@@ -49,10 +60,11 @@ void UsbTiming::onComplete(uint32_t nowUs) {
     windowCount_ = 1;
   }
 
-  // ISR -> tarefa: a marca da ISR de mesma ordem, se ainda estiver no anel.
-  const uint32_t ahead = isrSeq_ - doneSeq_;  // ISRs já vistas além desta
-  if (static_cast<int32_t>(ahead) >= 0 && ahead < kIsrRing)
-    isrToTask_.add(nowUs - isrUs_[doneSeq_ & (kIsrRing - 1)]);
+  // ISR -> tarefa: só a janela com um fim de transferência e nenhum SETUP.
+  const bool isrValid = hookXfers_ - seenXfers_ == 1 && hookSetups_ == seenSetups_;
+  if (isrValid && sampleIsr) isrToTask_.add(nowUs - hookLastXferUs_);
+  seenXfers_ = hookXfers_;
+  seenSetups_ = hookSetups_;
 
   // Varredura -> conclusão: só o envio de mesmo número.
   while (count_ > 0) {
@@ -68,4 +80,16 @@ void UsbTiming::onComplete(uint32_t nowUs) {
     (p.isPress ? press_ : release_).add(nowUs - p.scanUs);
     break;
   }
+}
+
+uint32_t ChangeClock::see(bool changed, uint32_t scanUs) {
+  if (!changed) {
+    pending_ = false;  // voltou ao que já foi entregue: nada pendente
+    return scanUs;
+  }
+  if (!pending_) {
+    pending_ = true;
+    sinceUs_ = scanUs;
+  }
+  return sinceUs_;
 }

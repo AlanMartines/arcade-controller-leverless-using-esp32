@@ -146,7 +146,8 @@ test("comandos", () => {
 test("respostas do comando", () => {
   const nomes = { ocioso: "ocioso", aceito: "aceito", travado: "travado", aguardando_confirmacao: "aguardando",
     confirmacao_expirou: "expirou", comando_desconhecido: "desconhecido", magico_ou_protocolo_errado: "magico",
-    invalido: "invalido", executado: "executado" };
+    invalido: "invalido", executado: "executado", gravacao_falhou: "gravacaoFalhou", desatualizado: "desatualizado" };
+  assert.equal(Object.keys(P.SIT).length, V.resposta_comando.length);
   for (const v of V.resposta_comando) {
     assert.equal(P.SIT[nomes[v.nome]], v.situacao, v.nome);
     assert.equal(P.decodificarResposta(hex(v.hex)), v.situacao);
@@ -154,6 +155,39 @@ test("respostas do comando", () => {
   assert.throws(() => P.decodificarResposta(hex("4c560303")));
   assert.throws(() => P.decodificarResposta(hex("00560403")));
   assert.throws(() => P.decodificarResposta(hex("4c5604")));
+  // Modo só leitura (protocolo 3): o mágico leva o protocolo do firmware.
+  assert.equal(P.paraHex(P.codificarComando(P.CMD.gravador, 3)), "4c560304");
+  assert.equal(P.decodificarResposta(hex("4c560308"), 3), 8);
+  assert.throws(() => P.decodificarResposta(hex("4c560408"), 3), /LV3/);
+});
+
+test("tabelas de estado do diagnóstico = vetores", () => {
+  for (const [bit, nome] of Object.entries(V.diagnostico_estado)) {
+    const chave = { travamento: "travamento", config_restaurada: "configRestaurada", chave_trava: "travaChave",
+      sem_radio: "semRadio", sem_copia_ab: "semCopiaAB" }[nome];
+    assert.equal(P.DIAG[chave], Number(bit), nome);
+  }
+  const grav = { nenhuma: "nenhuma", pendente: "pendente", ok: "ok", erro_nvs: "erroNvs", modo_seguro: "modoSeguro",
+    somente_leitura: "somenteLeitura" };
+  for (const [n, nome] of Object.entries(V.gravacao_resultado)) assert.equal(P.GRAVACAO[grav[nome]], Number(n), nome);
+  const carga = { ok: "ok", recuperada: "recuperada", vazia: "vazia", invalida: "invalida", mais_nova: "maisNova" };
+  for (const [n, nome] of Object.entries(V.carga_estado)) assert.equal(P.CARGA[carga[nome]], Number(n), nome);
+});
+
+test("protocolo 3: só leitura (info de 24 bytes)", () => {
+  assert.deepEqual(P.PROTOCOLOS_SO_LEITURA, [3]);
+  const b = new Uint8Array(24);
+  b.set([3, 2, 1, 0, 1, 1, 2, 4, 5]);
+  b[17] = 0xff;
+  b[12] = 1;
+  const i = P.decodificarInfoAntiga(b);
+  assert.deepEqual(i, { protocolo: 3, versao: "2.1.0", nPerfis: 4, estado: 0x1f,
+    global: { modo: 1, trava: true, ativo: 2, orientacao: 5, layout_hid: 1 } });
+  assert.throws(() => P.decodificarInfo(b), (e) => e.soLeitura === true && e.protocolo === 3);
+  b[0] = 2;
+  assert.throws(() => P.decodificarInfo(b), (e) => e.soLeitura === false);
+  assert.throws(() => P.decodificarInfoAntiga(b));
+  assert.throws(() => P.decodificarInfoAntiga(new Uint8Array(23).fill(3)));
 });
 
 const sat16 = (x) => Math.min(x, 0xffff);
@@ -203,6 +237,9 @@ for (const v of V.travamento) {
     assert.deepEqual(tr, v.campos);
     const texto = P.textoTravamento(tr, { versao: "2.1.0", build: "v2.1.0", elf: "0123456789abcdef" });
     if (tr.presente) {
+      assert.match(texto, /elf do firmware que travou: 9f3a00c7/);
+      assert.equal(P.mesmoElf(tr.elf, "9f3a00c7aabbccdd"), true);
+      assert.equal(P.mesmoElf(tr.elf, "0123456789abcdef"), false);
       assert.match(texto, /tarefa: loopTask/);
       assert.match(texto, /pc: 0x42001234/);
       assert.match(texto, /addr2line .* 0x42001234 0x42001234 0x42005678 0x40379abc$/m);
@@ -212,7 +249,7 @@ for (const v of V.travamento) {
 
 test("travamento: texto igual com o JSON do Wi-Fi (endereços em texto)", () => {
   const tr = P.decodificarTravamento(hex(V.travamento[1].hex));
-  const wifi = { tarefa: tr.tarefa, pc: "0x42001234", enderecos: ["0x42001234", "0x42005678", "0x40379abc"] };
+  const wifi = { tarefa: tr.tarefa, pc: "0x42001234", enderecos: ["0x42001234", "0x42005678", "0x40379abc"], elf: "9f3a00c7" };
   assert.equal(P.textoTravamento(wifi), P.textoTravamento(tr));
 });
 
@@ -221,6 +258,31 @@ for (const v of V.conformidade) {
     assert.equal(P.conformidade(v.perfil), v.avisos);
   });
 }
+
+test("mesmoElf: desconhecido quando falta um dos lados", () => {
+  assert.equal(P.mesmoElf("00000000", "0123"), null);
+  assert.equal(P.mesmoElf(null, "0123456789abcdef"), null);
+  assert.equal(P.mesmoElf("01234567", "0000000000000000"), null);
+  assert.equal(P.mesmoElf("01234567", "0123456789ABCDEF"), true);
+});
+
+test("conformidade: 4 direções só onde a regra proíbe (regras.json)", () => {
+  for (const r of P.REGRAS) {
+    const p = { ...P.perfilPadrao(), jogo_alvo: r.id, quatro_direcoes: true, socd: r.socd_recomendado };
+    assert.equal(Boolean(P.conformidade(p) & 8), !r.quatro_direcoes, r.nome);
+  }
+});
+
+test("backup: config inválida não é exportada (A-P2.15)", () => {
+  const c = P.configPadrao();
+  c.perfis[0].nome = "Ação!";
+  assert.throws(() => P.gerarBackup(c, "2.1.0"), /inválida/);
+  c.perfis[0].nome = "Acao";
+  c.debounce_us = -1;
+  assert.throws(() => P.gerarBackup(c, "2.1.0"));
+  c.debounce_us = 3000;
+  assert.deepEqual(P.lerBackup(P.gerarBackup(c, "2.1.0")), c);
+});
 
 test("conformidade: nomes dos avisos", () => {
   assert.deepEqual(P.nomesAvisos(59), ["DIRECAO_DUPLICADA", "ATAQUE_DUPLICADO", "MODO_4_DIRECOES", "SOCD_FORA_DA_REGRA",
@@ -327,4 +389,23 @@ test("relatório do WebHID com e sem o byte de ID", () => {
   const comId = new DataView(Uint8Array.from([7, 1, 2, 3, 4]).buffer);
   assert.deepEqual(P.bytesDoRelatorio(comId, 7, 4), dados);
   assert.deepEqual(P.bytesDoRelatorio(new DataView(dados.buffer), 7, 4), dados);
+});
+
+test("info do protocolo 3 com o byte de ID (revisão, achado 2)", () => {
+  const tams = [P.TAM.info, P.TAM_INFO_V3];
+  const v3 = new Uint8Array(P.TAM_INFO_V3);
+  v3.set([3, 2, 1, 0, 0, 0, 1, 4, 0]);
+  const comId = Uint8Array.from([P.ID.info, ...v3]);
+  // 25 bytes com o ID na frente: o ID sai e a info antiga é reconhecida.
+  const b = P.bytesDoRelatorio(new DataView(comId.buffer), P.ID.info, tams);
+  assert.deepEqual(b, v3);
+  assert.throws(() => P.decodificarInfo(b), (e) => e.protocolo === 3 && e.soLeitura === true);
+  assert.equal(P.decodificarInfoAntiga(b).versao, "2.1.0");
+  // sem o ID: igual
+  assert.deepEqual(P.bytesDoRelatorio(new DataView(v3.buffer), P.ID.info, tams), v3);
+  // info do protocolo 4 com e sem o ID
+  const v4 = P.codificarInfo(P.configPadrao(), { versao: [2, 1, 0] });
+  const v4Id = Uint8Array.from([P.ID.info, ...v4]);
+  assert.deepEqual(P.bytesDoRelatorio(new DataView(v4Id.buffer), P.ID.info, tams), v4);
+  assert.deepEqual(P.bytesDoRelatorio(new DataView(v4.buffer), P.ID.info, tams), v4);
 });

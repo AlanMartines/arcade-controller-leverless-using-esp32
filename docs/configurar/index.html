@@ -41,6 +41,11 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
       </p>
       <p id="estado" class="estado" role="status" data-t="desconectado">Desconectado</p>
       <p id="versao-nova" class="faixa" hidden></p>
+      <div id="antigo" class="faixa" hidden>
+        <p><strong id="antigo-texto"></strong></p>
+        <p id="antigo-estado"></p>
+        <p><span data-t="antigoTexto">Esta página abre esse firmware só para leitura: mostra o estado e testa os botões, mas não edita nem salva. Para configurar, atualize o firmware: use **Atualizar firmware** abaixo e depois o</span> <a href="../gravar/" data-t="gravadorLink">gravador</a>.</p>
+      </div>
       <ul id="alertas" class="alertas"></ul>
     </section>
 
@@ -203,6 +208,8 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
         <div><dt data-t="dGpio">GPIOs reconfigurados (divergências)</dt><dd id="d-gpio">–</dd></div>
         <div><dt data-t="dBuild">Build</dt><dd id="d-build">–</dd></div>
         <div><dt data-t="dElf">ELF (sha256, 8 bytes)</dt><dd id="d-elf">–</dd></div>
+        <div><dt data-t="dUltimaGravacao">Última gravação da configuração</dt><dd id="d-ultima-gravacao">–</dd></div>
+        <div><dt data-t="dCarga">Configuração no boot</dt><dd id="d-carga">–</dd></div>
       </dl>
       <h3 data-t="autotesteT">Autoteste de curtos</h3>
       <p class="nota" data-t="autotesteNota">Põe cada pino solto em 0 por 50 µs e vê se outro cai junto (fio encostado ou solda em ponte). Leva ~3 ms; solte todos os botões antes. Recusado com a trava.</p>
@@ -212,12 +219,21 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
         <h3 data-t="travamentoT">Relatório de travamento</h3>
         <p class="aviso" data-t="travamentoTexto">O controle travou e guardou um resumo (core dump). Copie e cole numa issue; só depois apague.</p>
         <pre id="travamento-texto" tabindex="0"></pre>
+        <p id="travamento-elf" class="aviso" hidden></p>
         <p class="acoes">
           <button id="copiar-travamento" type="button" class="botao secundario" data-t="copiar">Copiar</button>
           <button id="apagar-travamento" type="button" class="botao perigo" disabled data-t="apagarRelatorio">Apagar o relatório</button>
         </p>
         <p id="msg-travamento" class="estado" role="status"></p>
       </div>
+      <h3 data-t="relatoT">Relatar o teste em hardware</h3>
+      <p class="nota" data-t="relatoNota">Montou e testou? O relato do primeiro hardware real é o que o projeto mais precisa. **Copiar diagnóstico** junta versão, build, elf, modo, polling e diagnóstico; **Relatar no GitHub** abre o formulário de relato já com esses dados (você revisa antes de enviar).</p>
+      <p class="acoes">
+        <button id="copiar-diagnostico" type="button" class="botao secundario" data-t="copiarDiagnostico">Copiar diagnóstico</button>
+        <button id="relatar" type="button" class="botao secundario" data-t="relatar">Relatar no GitHub</button>
+      </p>
+      <pre id="diagnostico-texto" tabindex="0" hidden></pre>
+      <p id="msg-relato" class="estado" role="status"></p>
     </section>
 
     <section id="painel-manut" class="cartao" aria-labelledby="t-manut" hidden>

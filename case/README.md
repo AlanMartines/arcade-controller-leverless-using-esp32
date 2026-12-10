@@ -41,17 +41,17 @@ No GitHub, clique num `.stl` para girar o modelo no navegador.
 ## Montagem
 
 1. Encaixe os botões no tampo, de cima para baixo, até as travas estalarem.
-2. Coloque 7 insertos M3 nos ressaltos da base. Use o ferro de solda a **+10 °C acima da temperatura de impressão do material** (Prusa) e deixe o inserto descer pelo próprio peso, sem forçar.
+2. Coloque 7 insertos M3 nos ressaltos da base. Use o ferro de solda a **+10 °C acima da temperatura de impressão do material** (Prusa; no PETG, ~245 °C) e deixe o inserto descer pelo próprio peso, sem forçar. Treine antes nos furos da peça de teste de fixação.
 3. Encaixe a DevKit na placa de expansão (par interno de barramentos, USB-C para o lado dos bornes `GND/5V`) e parafuse a placa nos 4 suportes com M2 × 6 auto-atarraxante, com as portas USB-C viradas para a abertura.
 4. Ligue os fios dos botões (terminal fêmea para aba de 2,8 × 0,5 mm do lado do botão, por exemplo o TE 170048-2; fio solto apertado no borne do GPIO; GND em cadeia até um borne `GND`). Ver [../docs/wiring.md](../docs/wiring.md) e o [esquema](../docs/esquema_ligacao.svg).
 5. Encaixe a aba do tampo por dentro das paredes e feche com 7 parafusos M3 × 8 de cabeça abaulada.
 6. Empurre a haste de cada pé de TPU pelo furo de 3,6 mm do fundo até a cabeça em cogumelo passar e travar por dentro (a fenda deixa a cabeça encolher). Não precisa de cola. No lugar dos pés de TPU, servem pés adesivos de poliuretano de 10 a 16 mm (tipo 3M Bumpon) no rebaixo raso da sapata.
-7. Opcional: lastro. O fundo tem duas molduras de 5 mm de altura: uma de até 89 × 69 mm (à direita, na frente) e outra de até 39 × 50 mm (atrás, à esquerda). Cole nelas chapas de aço de 5 mm, ou esferas de aço com epóxi. Com as duas chapas, o case passa de ~735 g para ~1050 g.
+7. Opcional: lastro. O fundo tem duas molduras de 5,5 mm de altura: uma para chapa de até 89 × 69 mm (à direita, na frente) e outra de até 39,2 × 50,2 mm (atrás, à esquerda). No arcade stick (`--alavanca`), a segunda é de até 33,9 × 39 mm. Cole nelas chapas de aço de 5 mm (uma por moldura), ou esferas de aço com epóxi. Com as duas chapas, o case passa de ~735 g para ~1053 g. As medidas de cada versão estão em `lastro` no `relatorio.json` e na tabela de [case-variantes.md](../docs/case-variantes.md#fixação-lastro-e-massa-por-versão).
 8. Encaixe a guia de luz pelo furo de 5,3 mm do tampo, de cima para baixo, até a cabeça assentar no rebaixo. A ponta fica 1 mm acima do LED RGB da DevKit.
 
 **LED de status visível.** O LED RGB da DevKit (GPIO48 no YD-ESP32-S3; GPIO38 na DevKitC-1 v1.1) fica 30 mm abaixo do tampo, dentro do case fechado. Um tubo sai da face de baixo do tampo até 3 mm acima da eletrônica, e o bastão de PETG natural leva a luz até a face de cima. Com o tampo de acrílico, o LED aparece através do acrílico (o gabarito da arte tem o furo dele). **A posição do LED no YD-ESP32-S3 é estimativa** (a 25 mm da borda das USB-C, no meio da largura): não há desenho do fabricante com ela. Meça a sua placa e ajuste `LED_DEVKIT` antes de imprimir o tampo. O bastão de 5 mm tolera uns 2 mm de erro.
 
-**Com a placa do projeto (`--carrier-v2`).** A carrier v2 (120 × 88 mm) não cabe sob os botões: os conectores deles descem 20 mm abaixo do tampo e bateriam nos bornes. Na variante, ela fica na faixa da frente, com o USB-C dela na parede da frente, e o case passa a ter 248 × 249 mm (ainda cabe na mesa de 256). Ver [../docs/case-variantes.md](../docs/case-variantes.md#--carrier-v2-placa-de-expansão-do-projeto).
+**Com a placa do projeto (`--carrier-v2`).** A carrier v2 (120 × 88 mm) não cabe sob os botões: os conectores deles descem 20 mm abaixo do tampo e bateriam nos bornes. Na variante, ela fica na faixa da frente, com o USB-C dela na parede da frente, e o case passa a ter 248 × 249 mm (ainda cabe na mesa de 256). O case modela também os conectores opcionais da v2.1/v2.2 com o plugue encaixado: Brook (J6, o mais alto: 26,1 mm acima do fundo), PH de 4 vias (J8), trava (J7) e os jacks J30–J32, que na v2.2 ficam na borda do USB-C e ganham uma abertura na parede da frente. As cotas da placa ficam em [carrier_v2.py](carrier_v2.py), e o [conferir_carrier_case.py](conferir_carrier_case.py) compara cada uma com o `hardware/leverless_carrier.kicad_pcb`. Ver [../docs/case-variantes.md](../docs/case-variantes.md#--carrier-v2-placa-de-expansão-do-projeto).
 
 **Gabarito da arte.** [gabarito_arte.svg](saida/gabarito_arte.svg) em escala 1:1 e em mm: linha de corte em preto (a face de cima do tampo, sem o chanfro), sangria de 3 mm em vermelho tracejado (a arte vai até ela) e zona segura de 3 mm em azul tracejado (texto e detalhes dentro dela). Os furos são os dos botões (24,3 / 30,3 mm), o da guia de luz e as cabeças dos parafusos (as que ficam junto da parede viram entalhe na borda). As variantes com acrílico e a do arcade stick têm o seu gabarito, com o contorno do acrílico e a janela do display quando houver.
 
@@ -76,30 +76,40 @@ O rádio só é usado no modo web do firmware, que abre um ponto de acesso Wi-Fi
 2. Feche o case, ponha o lastro e meça de novo no mesmo lugar, três vezes, girando o controle 90° a cada vez.
 3. Se cair mais de 6 dB, tire a moldura de lastro mais próxima da antena (ou use o lastro só na outra) e meça de novo.
 
-**Massa estimada:** cerca de **735 g sem lastro e 1050 g com as duas chapas de aço de 5 mm** (o Hit Box Beast Box tem 1,7 kg, pelo fabricante). A conta está em `massa` no [relatorio.json](saida/relatorio.json): PETG a 1,27 g/cm³ com a hipótese de 1,6 mm de casca e 25 % de preenchimento, botões Sanwa pelas massas dos revendedores e o resto estimado. O mesmo bloco dá o centro de gravidade: com o lastro, ele fica em x = 88,8, y = −33,4 mm (o centro do contorno é 86,5; −26), a 20,9 mm do fundo. O bloco `apoio_na_mesa` dá a área de contato dos pés (804 mm²) e a margem entre o centro de gravidade e a borda do apoio (78,6 mm).
+**Massa estimada:** cerca de **735 g sem lastro e 1053 g com as duas chapas de aço de 5 mm** (o Hit Box Beast Box tem 1,7 kg, pelo fabricante). A conta está em `massa` no [relatorio.json](saida/relatorio.json): PETG a 1,27 g/cm³ com a hipótese de 1,6 mm de casca e 25 % de preenchimento, botões Sanwa pelas massas dos revendedores e o resto estimado. O mesmo bloco dá o centro de gravidade: com o lastro, ele fica em x = 88,8, y = −33,4 mm (o centro do contorno é 86,5; −26), a 20,9 mm do fundo. O bloco `apoio_na_mesa` dá a área de contato dos pés (804 mm²) e a margem entre o centro de gravidade e a borda do apoio (78,6 mm).
 
 ## Variantes
 
-Ative por flag; dá para combinar (por exemplo, arcade stick com acrílico e display). Detalhes em [../docs/case-variantes.md](../docs/case-variantes.md).
+Ative por flag; dá para combinar (por exemplo, arcade stick com acrílico e display). A lista completa, com o que cada flag faz, sai de `../.venv-cad/bin/python gerar_case.py --help`. Flag desconhecida ou repetida e combinação sem sentido (por exemplo, `--carrier-v2 --apoio-palma`, em que o apoio taparia o USB-C) param com erro antes de gerar qualquer peça. Detalhes em [../docs/case-variantes.md](../docs/case-variantes.md).
 
 | Flag | O que faz |
 |---|---|
 | `--acrilico` | Tampo de acrílico preso por ímãs (gabarito DXF/SVG) |
-| `--usb-painel` | Conector USB-C de painel com alívio de tensão |
+| `--usb-painel` | Conector USB-C de painel com alívio de tensão (não combina com `--carrier-v2`) |
 | `--duas-metades` | Case em duas metades com cauda de andorinha (mesas a partir de 203 mm) |
-| `--espacamento-31`, `--lados-inclinados` | 31 mm entre centros; grupos das mãos girados em sentidos opostos |
+| `--espacamento-31` | 31 mm entre centros (em vez de 29) |
+| `--lados-inclinados` | Grupos das mãos girados em sentidos opostos |
 | `--alavanca` | Arcade stick com Sanwa JLF, layout Vewlix e alçapão no fundo para trocar o gate |
 | `--oled` | Janela e fixação do display OLED |
 | `--terminal-bandeira` | Terminal bandeira, com o case 8 mm mais baixo |
 | `--protecao-aux` | Anel contra aperto acidental em S1, S2 e A1 |
-| `--carrier-v2` | Placa de expansão do projeto no lugar da pronta |
-| `--parafusos-por-baixo` | Face de cima lisa: 6 M3 × 12 entram pelo fundo em pilares do tampo |
+| `--carrier-v2` | Placa de expansão do projeto no lugar da pronta (não combina com `--usb-painel` nem `--apoio-palma`) |
+| `--parafusos-por-baixo` | Face de cima lisa: M3 × 12 entram pelo fundo em pilares do tampo |
 | `--tapete` | Tapete antiderrapante de TPU 85A com o contorno do fundo |
 | `--chave-trava` | Furo para a chave deslizante SS12D00 na parede de trás, com "LOCK" gravado (GPIO21) |
 | `--jacks N` | De 1 a 8 jacks P2 (3,5 mm) para chaves de acessibilidade, em paralelo com os botões |
 | `--bisel-frente` | Chanfro de 6 × 2,8 mm e quinas de R12 na borda da frente do tampo, onde os pulsos apoiam |
 | `--apoio-palma` | Apoio de palma em duas metades, preso por ímãs na parede da frente |
 | `--layout <nome>` | `hitbox` (padrão), `espelhado` (canhoto), `compacto`, `mixbox` (WASD) e `polegar_duplo` (R3 na frente, para o polegar direito). Formato em [Layouts](#layouts) |
+
+| Modo | O que faz |
+|---|---|
+| (sem flags) | Case padrão em `saida/`, com o `docs/esquema_ligacao.svg` e o GLB do visualizador |
+| `--variantes [-j N]` | Todas as variantes (cada flag sozinha, as combinações e os layouts: 40 gerações), N por vez (padrão: 4 em máquinas com 8 núcleos ou mais). Junta todas as falhas no fim, em vez de parar na primeira, e apaga as pastas de variantes que saíram da lista |
+| `--so-web` | Só o GLB do visualizador (`--so-web --alavanca`: o do arcade stick) |
+| `--so-esquema` | Só o `docs/esquema_ligacao.svg` |
+
+Cada variante apaga a própria pasta antes de gerar e grava em `relatorio.json` a lista das peças (`pecas_impressao`), das prévias (`previas`) e a origem da geração (`origem`: argumentos, sha256 do gerador e dos layouts, versão do CadQuery). Toda variante tem a `previa.png` da montagem e uma prévia a mais por aspecto que muda (tampo, fundo, placa, paredes, USB de painel, tapete).
 
 ## Layouts
 
@@ -152,12 +162,13 @@ O gerador para com erro se alguma falhar. O resultado fica em [saida/relatorio.j
 - nenhuma interferência entre botões, base, tampo, placa de expansão, DevKit e a faixa de 15 mm para os fios dos bornes (0 mm³);
 - tampo sem material no envelope dos botões (travas e corpo) e base sem material no espaço dos fios sob os botões;
 - chapa na trava de 2,5 mm (faixa 2,0–3,0) e nervuras de 2 × 6 mm com passo entre 50 e 60 mm;
-- 20 mm entre a ponta dos terminais do botão mais fundo e o fundo; 3 mm entre a eletrônica e o tubo da guia de luz, a parte mais baixa do tampo (as nervuras ficam a 21,8 mm); portas USB-C a 15,8 mm da face externa da parede;
+- 20 mm entre a ponta dos terminais do botão mais fundo e o fundo; tampo (nervuras, sem o tubo da guia) a 22,1 mm ou mais de cada parte da eletrônica, medido sobre a planta de cada uma (`folga_eletronica_ao_tampo_mm`, mínimo de 1 mm); tubo da guia de luz 3 mm acima da DevKit, contando a altura estimada dos componentes (`folga_eletronica_ao_tubo_da_guia_mm`); portas USB-C a 15,8 mm da face externa da parede;
 - guia de luz sem tocar na eletrônica, no tampo nem nos botões, e o tubo fora do espaço dos botões; furos da arte dentro da linha de corte;
 - lastro a 15 mm ou mais da antena da DevKit, em planta, e insertos, ímãs, jacks e chave a 10 mm ou mais;
 - furos horizontais em gota (sem furo redondo em parede vertical) e aberturas retangulares listadas em `furos_horizontais`;
 - pés: haste do tamanho do furo do fundo, sapata 3 mm abaixo do fundo e pés longe das colunas dos fios dos botões;
-- todos os STL e 3MF são malhas estanques (conferidas com o trimesh a cada geração).
+- todos os STL e 3MF são malhas estanques (conferidas com o trimesh a cada geração);
+- com `--carrier-v2`, as cotas da placa batem com o `.kicad_pcb` (`python3 case/conferir_carrier_case.py`), os conectores opcionais com o plugue ficam fora do tampo, da base e do espaço dos botões (o plugue do J8, que sai para dentro do case, só gera aviso) e a abertura dos jacks J30–J32 fica longe do USB-C, dos ressaltos e das quinas.
 
 **Nada disso substitui o teste físico.** O modelo ainda não foi impresso nem montado.
 
@@ -179,14 +190,27 @@ O gerador para com erro se alguma falhar. O resultado fica em [saida/relatorio.j
 
 ## Como gerar de novo
 
+Precisa de **Python 3.12 ou mais novo**: o [requirements.txt](requirements.txt) é um lock com hashes feito para o 3.12 (o numpy dele não instala no 3.11).
+
 ```bash
-python3 -m venv .venv-cad
-.venv-cad/bin/pip install -r case/requirements.txt
+python3.12 -m venv .venv-cad
+.venv-cad/bin/pip install --require-hashes -r case/requirements.txt
 cd case && ../.venv-cad/bin/python gerar_case.py            # padrão (~2,5 min)
-../.venv-cad/bin/python gerar_case.py --variantes             # todas as variantes (38 gerações; demora)
+../.venv-cad/bin/python gerar_case.py --variantes -j 4        # todas as variantes (40 gerações, ~12 min com 4 por vez)
+../.venv-cad/bin/python gerar_case.py --help                  # todas as flags
 ```
 
-**Testes de propriedade (Hypothesis).** Perturbam o layout e as medidas e conferem as verificações do gerador:
+Depois de gerar, confira e atualize o que depende da saída (nenhum dos três precisa do CadQuery):
+
+```bash
+python3 case/conferir_saida.py           # a saída versionada é a do gerador atual? toda variante tem prévia?
+python3 case/tabelas_docs.py             # reescreve as tabelas de massa e fixação de docs/case-variantes.md
+python3 case/conferir_carrier_case.py    # as cotas de carrier_v2.py batem com hardware/leverless_carrier.kicad_pcb?
+```
+
+Os STEP saem com a data de `SOURCE_DATE_EPOCH` (ou 1980-01-01) no cabeçalho, em vez da hora da exportação: só mudam quando a geometria muda.
+
+**Testes.** Os rápidos ([testes/test_cli_e_saida.py](testes/test_cli_e_saida.py), segundos) conferem a linha de comando, as recusas de combinação, a emenda das metades, a carrier contra o `.kicad_pcb`, a saída versionada e as tabelas dos docs. Os de propriedade (Hypothesis) perturbam o layout e as medidas e conferem as verificações do gerador:
 
 ```bash
 .venv-cad/bin/pip install -r case/testes/requirements.txt

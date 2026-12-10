@@ -16,6 +16,11 @@ Fontes:
               "talvez");
   --vendor    docs/vendor.json (esp-web-tools e three.js copiados nas páginas).
 
+--exigir NOMES (separados por vírgula) falha se algum nome do versions.txt
+(ex.: esp-idf,arduino,tinyusb) ou do vendor.json não virar componente. A
+release usa para o SBOM atestado nunca sair sem o ESP-IDF e a TinyUSB, que o
+corpo da release promete (A-P3.48).
+
 O esp-idf-sbom precisa do project_description.json de um build do IDF, que o
 build do PlatformIO/Arduino não gera; por isso este gerador próprio. A data do
 SBOM vem de SOURCE_DATE_EPOCH (build reproduzível) ou da hora atual.
@@ -149,16 +154,30 @@ def main():
     ap.add_argument("--versao", required=True, help="versão do firmware (sem o v)")
     ap.add_argument("--commit", default="")
     ap.add_argument("-o", "--saida", type=pathlib.Path, required=True)
+    ap.add_argument("--exigir", default="",
+                    help="nomes (vírgula) do versions.txt/vendor.json que têm de estar no SBOM")
     args = ap.parse_args()
+    exigidos = [n.strip() for n in args.exigir.split(",") if n.strip()]
+    if exigidos and not (args.versions and args.versions.is_file()):
+        sys.exit(f"erro: --exigir {','.join(exigidos)} precisa do --versions (versions.txt do core)")
 
     pio = ler_pkg_list(args.pkg_list.read_text(encoding="utf-8"))
     if not pio:
         sys.exit("erro: nenhum pacote no --pkg-list (é a saída do 'pio pkg list'?)")
     componentes = [comp_pio(*p) for p in pio]
+    achados = set()
     if args.versions:
-        componentes += [comp_versions(*v) for v in ler_versions(args.versions.read_text(encoding="utf-8"))]
+        versions = ler_versions(args.versions.read_text(encoding="utf-8"))
+        achados |= {n for n, _, _ in versions}
+        componentes += [comp_versions(*v) for v in versions]
     if args.vendor and args.vendor.is_file():
-        componentes += [comp_vendor(p) for p in json.loads(args.vendor.read_text(encoding="utf-8"))["pacotes"]]
+        vendor = json.loads(args.vendor.read_text(encoding="utf-8"))["pacotes"]
+        achados |= {p["nome"] for p in vendor}
+        componentes += [comp_vendor(p) for p in vendor]
+    faltam = [n for n in exigidos if n not in achados]
+    if faltam:
+        sys.exit(f"erro: o SBOM ficaria sem {', '.join(faltam)} (versions.txt: {args.versions}); "
+                 "a plataforma mudou o formato ou o lugar do versions.txt?")
 
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     quando = (datetime.datetime.fromtimestamp(int(epoch), datetime.timezone.utc) if epoch

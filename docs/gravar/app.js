@@ -79,12 +79,17 @@ const TEXTOS = {
       'Flashing done with <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> ' +
       '(Apache-2.0, <a href="vendor/esp-web-tools/LICENSE-esp-web-tools.txt">license</a>), served by this page itself. ' +
       'The firmware includes the Arduino core (LGPL-2.1) and ESP-IDF (Apache-2.0): ' +
-      '<a href="licencas/THIRD_PARTY_NOTICES.txt">third-party notices</a> and <a href="licencas/">license texts</a>; ' +
+      '<a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/THIRD_PARTY_NOTICES.txt">third-party notices</a> and <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/tree/main/LICENSES">license texts</a>; ' +
       'the source code is the version tag in the repository.',
   },
 };
 
-const IDIOMA = (navigator.languages?.[0] || navigator.language || "pt").toLowerCase().startsWith("pt") ? "pt" : "en";
+// ?lang=pt|en manda (A-P3.40, igual às outras páginas); sem ele, o navegador.
+const IDIOMA = (() => {
+  const pedido = (new URLSearchParams(location.search).get("lang") || "").slice(0, 2).toLowerCase();
+  if (pedido === "pt" || pedido === "en") return pedido;
+  return (navigator.languages?.[0] || navigator.language || "pt").toLowerCase().startsWith("pt") ? "pt" : "en";
+})();
 
 function t(chave, ...args) {
   const texto = TEXTOS[IDIOMA][chave] ?? TEXTOS.pt[chave] ?? chave;
@@ -94,6 +99,10 @@ function t(chave, ...args) {
 function traduzirPagina() {
   if (IDIOMA === "pt") return;
   document.documentElement.lang = "en";
+  // As outras páginas do site abrem no mesmo idioma.
+  for (const a of document.querySelectorAll('a[href^="../"]')) {
+    a.href = `${a.getAttribute("href")}?lang=en`;
+  }
   document.title = t("doc-titulo");
   for (const el of document.querySelectorAll("[data-i18n]")) {
     const texto = TEXTOS.en[el.dataset.i18n];

@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 AlanMartines e colaboradores
+# SPDX-License-Identifier: MIT
+#
+# Arquivos gerados por script (A-P2.42). Nunca edite à mão: regere com o
+# script indicado (firmware/tools/gerar_tudo.sh cobre os do firmware) e
+# confira com firmware/tools/conferir_gerados.sh.
+#
+#   linguist-generated  o GitHub recolhe o arquivo no diff do PR e não o conta
+#                       nas estatísticas de linguagem;
+#   -diff               "git diff" e "git log -p" mostram só "Binary files
+#                       differ" (o web_page.h é gzip em hexadecimal: 2 booleanos
+#                       na página viravam 1.300 linhas de diff);
+#   merge=binary        num conflito, o git não tenta mesclar linha a linha:
+#                       mantém a versão do branch atual e marca o conflito.
+#                       Resolva rodando o gerador de novo, nunca à mão.
+
+# página embutida no firmware (firmware/tools/gerar_pagina.py)
+firmware/src/web_page.h                        linguist-generated -diff merge=binary
+# cópias da lógica da página para o configurador WebHID (gerar_pagina.py)
+docs/configurar/protocolo.js                   linguist-generated merge=binary
+docs/configurar/textos.js                      linguist-generated merge=binary
+docs/configurar/controle.js                    linguist-generated merge=binary
+# sketches da Arduino IDE (firmware/arduino/gerar_sketch.py)
+firmware/arduino/leverless/**                  linguist-generated merge=binary
+firmware/arduino/leverless_unico/**            linguist-generated -diff merge=binary
+# vetores do protocolo (firmware/test/vetores/gerar_vetores*.py)
+firmware/test/vetores/*.json                   linguist-generated merge=binary
+# gravador web: partes do firmware (binário)
+docs/gravar/firmware/*.bin                     binary
+# saídas do case (case/gerar_case.py) e do visualizador
+case/saida/**                                  linguist-generated
+case/saida/**/*.stl                            binary
+case/saida/**/*.3mf                            binary
+case/saida/**/*.glb                            binary
+case/saida/**/*.step                           -diff merge=binary
+docs/visualizador/*.glb.gz                     binary linguist-generated
+# arquivos de fábrica da carrier (hardware/scripts/export_fab.sh)
+hardware/fab/**                                linguist-generated
+hardware/fab/*.zip                             binary
+hardware/fab/*.pdf                             binary
+hardware/fab/*.step                            -diff merge=binary
+# locks Python com hash (uv pip compile; o comando está no cabeçalho)
+firmware/requirements-ci.txt                   linguist-generated
+firmware/ferramentas-ci.txt                    linguist-generated
+case/requirements.txt                          linguist-generated

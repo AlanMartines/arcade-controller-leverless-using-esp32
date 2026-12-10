@@ -43,9 +43,12 @@ def srgb_para_linear(c: float) -> float:
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
-def exportar_glb(partes, destino: pathlib.Path, gz: pathlib.Path | None = None) -> dict:
-    """partes = [(nome, peça, (r, g, b), metálico, rugosidade)]."""
+def exportar_glb(partes, destino: pathlib.Path, gz: pathlib.Path | None = None, extras: dict | None = None) -> dict:
+    """partes = [(nome, peça, (r, g, b), metálico, rugosidade)]. extras vai em
+    scenes[0].extras do glTF (no three.js: gltf.scene.userData)."""
     cena = trimesh.Scene()
+    if extras:
+        cena.metadata.update(extras)
     resumo = {}
     for nome, peca, cor, metal, rug in partes:
         if isinstance(peca, trimesh.Trimesh):  # malha pronta (detalhes_web.py), em mm

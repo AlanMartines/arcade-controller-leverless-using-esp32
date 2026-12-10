@@ -4,6 +4,13 @@
 # desenvolvimento das páginas (Playwright e cia.). Uma PR por grupo, uma vez por
 # semana. As bibliotecas copiadas em docs/ (ESP Web Tools, three.js) não são
 # pacotes npm do repositório: atualize com firmware/tools/atualizar_vendor.sh.
+#
+# Python (A-P2.21): o Dependabot usa o .python-version de cada pasta (3.12,
+# o mesmo do "--python-version" dos locks). Sem ele, resolvia com outro
+# Python e falhava (numpy 2.5 exige 3.12). firmware/tools/conferir_locks.py
+# reprova o PR do Dependabot que subir só o .txt: acerte o .in e regere.
+# Versões fixadas que o Dependabot não vê: .github/versoes-fixadas.json
+# (firmware/tools/conferir_versoes_fixas.py avisa quando ficam velhas).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -35,6 +42,26 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "Case"
+
+  # pytest e hypothesis dos testes do case (sem hash; A-P3.50)
+  - package-ecosystem: pip
+    directory: /case/testes
+    schedule:
+      interval: weekly
+    groups:
+      case-testes:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Case"
+
+  # Só para avisar de imagem nova do KiCad usada no CI (A-P3.50); nenhum
+  # workflow constrói o Dockerfile. Troque a referência nos workflows junto.
+  - package-ecosystem: docker
+    directory: /.github/docker/kicad
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "CI"
 
   - package-ecosystem: npm
     directory: /firmware/web

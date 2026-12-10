@@ -104,6 +104,7 @@ nav:
       - Latência: latencia.md
   - Montar:
       - Lista de peças: bom.md
+      - Compras para o primeiro teste: compras.md
       - Guia de montagem: montagem.md
       - Ligação dos botões: wiring.md
       - Mapa de pinos: pinout.md
@@ -122,3 +123,4 @@ nav:
       - Pesquisa de melhorias (1ª): pesquisa-melhorias.md
       - Pesquisa de melhorias (dez/2026): pesquisa-melhorias-2026-12.md
       - Pesquisa de melhorias (rodada 2): pesquisa-melhorias-2026-12-r2.md
+      - Análise interna (dez/2026): analise-interna-2026-12.md

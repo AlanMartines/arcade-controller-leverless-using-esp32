@@ -15,6 +15,7 @@ Siga a [lista de peças](bom.md). Antes de imprimir o case, confira três medida
 ## 2. Imprimir
 
 1. Imprima primeiro a **peça de teste de encaixe** (`case/saida/teste_encaixe.stl`). Ela tem furos de 24,1, 24,3 e 24,5 mm e de 30,3 mm, e chapas de 2 e 3 mm. Veja em qual furo e em qual chapa o botão trava firme.
+   Junto, imprima a **peça de teste de fixação** (`case/saida/teste_fixacao.stl` e `teste_fixacao_macho.stl`), no mesmo material do case. Nela você treina os insertos térmicos (passo 5) antes de arriscar a base, e confere os furos-guia dos parafusos, os ímãs e o furo do pé ([case/README.md](../case/README.md#antes-de-imprimir-o-tampo)).
 2. Se for preciso, ajuste os parâmetros em `case/gerar_case.py` e gere de novo (`cd case && ../.venv-cad/bin/python gerar_case.py`).
 3. Imprima o tampo e a base em **PETG**:
    - brim de 5 a 8 mm, com o lado maior apoiado na mesa;
@@ -23,11 +24,13 @@ Siga a [lista de peças](bom.md). Antes de imprimir o case, confira três medida
    
    Se a mesa da impressora for menor que a peça, veja as variantes em [case-variantes.md](case-variantes.md).
 4. Imprima a **guia de luz** (`guia_luz`) em PETG natural ou transparente, com 100 % de preenchimento, e encaixe no tubo sob o tampo. Ela leva o LED da DevKit até a face de cima. A posição do LED na YD-ESP32-S3 é estimativa: confira na sua placa.
-5. Coloque os **insertos térmicos M3** com o ferro de solda a ~220 °C. Empurre devagar e no prumo, e deixe esfriar antes de apertar.
+5. Coloque os **insertos térmicos M3** com o ferro de solda na **temperatura de impressão do material + ~10 °C** (PETG: ~245 °C, para uma impressão a ~235 °C). Deixe o inserto descer quase pelo próprio peso, no prumo, sem forçar, e espere esfriar antes de apertar. Treine antes na peça de teste de fixação: inserto torto ou ressalto rachado custa uma base nova.
 
 ## 3. Gravar o firmware (antes de fechar)
 
 Grave pelo [gravador web](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/), pela porta `COM`/`UART` da DevKit (outras formas em [uso.md](uso.md#atualizar-o-firmware)). Depois ligue o cabo na porta `USB`. O LED da placa fica **azul** (modo HID); piscando devagar, ele ainda espera o PC reconhecer o controle. Testar agora, antes da fiação, evita desmontar tudo se a placa tiver defeito.
+
+**LED apagado não quer dizer gravação falha.** Há relatos de unidades da YD-ESP32-S3 vendidas com a ponte de solda marcada **`RGB`**, perto do LED, aberta: assim o LED do GPIO48 não acende. Isso ainda não foi conferido numa placa do projeto. Antes de concluir que a gravação falhou, confira se o PC reconhece o controle (no Windows, o Gerenciador de Dispositivos mostra um controle de jogo; no Linux, `lsusb`) ou abra o [configurador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/). Se o controle aparece e o LED não, feche a ponte `RGB` com uma gota de solda ou siga sem o LED. Na DevKitC-1 v1.1 o LED fica no GPIO38 ([pinout.md](pinout.md#extras-opcionais)).
 
 ## 4. Botões
 
@@ -62,7 +65,7 @@ Se um botão não responde, confira o borne e o GND em cadeia. Se dois botões r
 1. Prenda a placa de expansão nos suportes da base com 4 parafusos M2 × 6.
 2. Passe o cabo USB-C pela abertura da parede.
 3. Feche o tampo com os parafusos M3, apertando em cruz e sem forçar o inserto.
-4. Ponha os pés antiderrapantes e, se quiser, o lastro (chapa de aço de até 89 × 69 × 3 mm). Veja em [case-variantes.md](case-variantes.md).
+4. Ponha os pés antiderrapantes e, se quiser, o lastro: chapas de aço de **5 mm**, uma por moldura do fundo (as molduras têm 5,5 mm de altura). No leverless padrão são duas, de até 89 × 69 mm e 39,2 × 50,2 mm; no arcade stick, 89 × 69 mm e **33,9 × 39 mm**. Outras variantes mudam as medidas: veja a [lista de peças](bom.md#5-opcionais) e o bloco `lastro` do `relatorio.json` da sua variante.
 5. No arcade stick, o gate da alavanca se troca pelo alçapão do fundo (4 parafusos M3 × 6), sem abrir o tampo.
 6. Depois das primeiras horas de uso, abra e **reaperte os parafusos dos bornes**: os fios se acomodam.
 

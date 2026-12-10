@@ -48,7 +48,7 @@ ESPERADO = {
         ("Feature", 8): (63, ["kHidStatsSize", "vetor:estatisticas", "vetor:max_relatorio"]),
         ("Feature", 9): (63, ["kHidHistorySize", "vetor:historico"]),
         ("Feature", 10): (63, ["kHidDiagSize", "vetor:diagnostico"]),
-        ("Feature", 11): (56, ["kHidCoreDumpSize", "vetor:travamento"]),
+        ("Feature", 11): (58, ["kHidCoreDumpSize", "vetor:travamento"]),
     },
     # Minis retrô (descritores copiados do GP2040-CE 8d1d58a). As saídas
     # (LEDs etc.) existem só porque o console espera; o firmware ignora.

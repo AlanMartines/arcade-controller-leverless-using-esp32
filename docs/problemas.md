@@ -11,9 +11,9 @@ Atalhos: [não aparece](#o-controle-não-aparece-no-pc-ou-no-console) · [botão
 1. **Porta certa da DevKit.** O cabo do controle vai na porta `USB` (a nativa). A porta `UART`/`COM` serve só para gravar e ver o log ([wiring.md](wiring.md#portas-usb-da-devkit)). Com a carrier v2, use o USB-C da carrier e deixe a porta `USB` da DevKit livre.
 2. **Cabo com dados.** Muitos cabos USB-C só carregam. Teste o cabo com um celular no PC.
 3. **Sem hub.** Ligue direto no PC. Hubs sem fonte podem recusar o controle, que declara 500 mA.
-4. **Modo certo.** O console pode exigir outro modo: Switch → `B1`; Xbox 360/PC → `B2`; HID → `B3`. Segure o botão ao conectar ([uso.md](uso.md#modos-usb)). Com a trava ligada, segure por 1,5 s.
+4. **Modo certo.** O console pode exigir outro modo: Switch → `B1`; Xbox 360/PC → `B2`; HID → `B3`. Segure o botão ao conectar ([uso.md](uso.md#modos-usb)). Com a trava ligada, segure por 1,5 s. Se o LED continua piscando devagar na cor do modo depois de uns 5 s (com o display, aparece `SEM USB` depois de 3 s), o host não configurou o controle: cabo só de carga ou modo que o host não aceita (por exemplo, um controle em XInput ligado num Switch). Confira o cabo e troque o modo. O controle não distingue os dois casos, nem percebe um host que configurou mas não lê.
 5. **Linux:** `dmesg -w` mostra se o dispositivo enumerou e com qual VID:PID.
-6. **LED apagado:** a placa não está recebendo energia, ou o LED da sua DevKit fica em outro GPIO (38 em vez de 48, [pinout.md](pinout.md#extras-opcionais)).
+6. **LED apagado:** a placa não está recebendo energia, o LED da sua DevKit fica em outro GPIO (38 em vez de 48, [pinout.md](pinout.md#extras-opcionais)) ou, na YD-ESP32-S3, a ponte de solda `RGB` perto do LED está aberta (há relatos; [montagem.md](montagem.md#3-gravar-o-firmware-antes-de-fechar)). Se o PC reconhece o controle, a gravação deu certo: o problema é só o LED.
 
 ## Botão fantasma, preso ou morto
 
@@ -57,9 +57,9 @@ Com o layout HID padrão (PS3/DInput), o Android lê `R3` como START e `L3` como
 ## A configuração sumiu
 
 1. **Modo seguro** (LED alternando vermelho e azul): a configuração salva não é apagada, só não é usada. Desconecte e conecte de novo ([uso.md](uso.md#modo-seguro)).
-2. **Gravou o `*-merged.bin` em 0x0?** Ele apaga a configuração ([uso.md](uso.md#pela-porta-uart-sempre-funciona)). Restaure o backup `leverless-backup.json`.
+2. **Gravou o `*-merged.bin` em 0x0, ou apagou a flash pelo gravador?** Os dois voltam tudo ao padrão de fábrica: configuração, cópia de segurança e senha do Wi-Fi ([uso.md](uso.md#pela-porta-uart-sempre-funciona)). Importe o backup `leverless-backup.json` pelo configurador.
 3. **Mudou e desligou logo?** A gravação é adiada até 1,5 s sem botão apertado ([uso.md](uso.md#onde-a-configuração-fica)). Desligar o cabo antes disso perde a última mudança.
-4. **"Configuração restaurada"** no configurador: a área principal sumiu e o controle usou a cópia de segurança. Confira os ajustes e salve. A senha do Wi-Fi não entra na cópia: ela volta ao padrão.
+4. **"Configuração restaurada"** no configurador: a área principal (NVS) sumiu e o controle usou a cópia de segurança, que pode ser **mais nova** que o seu backup em arquivo. Confira os ajustes (inclusive a trava e o modo USB) e salve. Só importe um `.json` antigo por cima se a cópia restaurada estiver errada. A senha do Wi-Fi não entra na cópia: ela volta ao padrão.
 
 ## O gravador não acha a porta
 
@@ -71,10 +71,10 @@ Com o layout HID padrão (PS3/DInput), o Android lê `R3` como START e `L3` como
 
 ## A rede Wi-Fi não aparece ou a página não abre
 
-1. **Combo certo:** segure só `S2` ao conectar o cabo. O LED fica branco piscando devagar.
+1. **Combo certo:** segure só `S2` ao conectar o cabo e solte em até 5 s. O LED fica branco piscando devagar. Se o `S2` continuar apertado (botão preso), o controle segue no modo normal e mostra o aviso de [entrada presa](uso.md#entrada-presa).
 2. **Trava ligada ou Wi-Fi desativado:** o combo é ignorado. O OLED mostra `SEM RADIO` no segundo caso. Desligue pelo configurador por cabo.
 3. **Modo seguro:** sem Wi-Fi.
-4. **Senha:** com display, a senha aparece na tela; sem display, a padrão é `leverless`. Esqueceu? O padrão de fábrica apaga ([uso.md](uso.md#pelo-wi-fi-celular-ou-computador)).
+4. **Senha:** com display, a senha aparece na tela (`(A ESCOLHIDA)` se você já trocou pela página); sem display, a padrão é `leverless`. Depois de trocar a senha pela página, a rede cai e volta com a senha nova: conecte de novo. Esqueceu? O padrão de fábrica apaga ([uso.md](uso.md#pelo-wi-fi-celular-ou-computador)).
 5. **A página não abre sozinha:** acesse **http://192.168.4.1**. Desligue os dados móveis se o celular insistir em usar a internet.
 6. **A página cai longe do controle:** o rádio usa pouca potência de propósito. Chegue o celular mais perto.
 7. **O controle reinicia no modo Wi-Fi:** porta USB fraca ou cabo longo. Ligue direto no PC ou num carregador bom.
@@ -90,6 +90,7 @@ A tabela completa está em [uso.md](uso.md#led-de-status). Os casos que mais con
 | Branco piscando rápido | Esperando você segurar `S2` por 2 s | Segure `S2`, ou espere 10 s para cancelar |
 | 3 piscadas magenta ao ligar | SOCD Bypass ativo | Troque o SOCD se não for de propósito |
 | Piscadas na cor do modo e depois brancas | SOCD e perfil ([tabela](uso.md#estado-sem-display-piscadas)) | Nada: é informativo |
+| Depois delas, 6 piscadas brancas rápidas | O perfil ativo está fora da regra do jogo-alvo | Confira os avisos no configurador ou no OLED |
 | Cor do modo com uma piscada curta a cada 2 s | Trava ligada | Nada; para destravar, segure `S1` + `S2` + `A1` por 2 s |
 
 ## Funciona no PC, mas não no console
@@ -105,7 +106,7 @@ A tabela completa está em [uso.md](uso.md#led-de-status). Os casos que mais con
 
 1. Abra o configurador (modo HID): se houver um **relatório de travamento**, clique em *Copiar* e cole na issue, com a versão, o build id e o `elf_sha256` ([uso.md](uso.md#estatísticas-diagnóstico-e-testes)). Só depois apague o relatório.
 2. Ligue o cabo também na porta `UART` e abra um monitor serial a 115200: o log mostra o motivo do reset (watchdog, queda de energia, travamento).
-3. **Queda de energia (brownout):** cabo longo, hub sem fonte ou porta fraca, principalmente no modo Wi-Fi. Troque o cabo ou a porta.
+3. **Queda de energia (brownout):** cabo longo, hub sem fonte ou porta fraca, principalmente no modo Wi-Fi. Troque o cabo ou a porta. Com a carrier v2, o 5 V da DevKit passa ainda pelo fusível F1 e pelo diodo SS14, que somam uma queda de tensão: numa porta que já entrega pouco (4,4 V num hub, por exemplo), o Wi-Fi pode derrubar a placa. Três reinícios seguidos levam ao modo seguro, que parece defeito de firmware mas é energia. Ligue direto no PC, com cabo curto. As contas da queda estão no [orçamento do 5V](../hardware/README.md#orçamento-do-5v-a-p363) da carrier.
 4. **Modo seguro que sempre volta:** a configuração gravada pode ser a causa. Use *Padrão de fábrica* no configurador e segure `S2` por 2 s ([uso.md](uso.md#modo-seguro)).
 
 ## Ainda não resolveu

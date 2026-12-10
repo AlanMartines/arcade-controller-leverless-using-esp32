@@ -1,6 +1,11 @@
 #include "stuck_input.h"
 
+#include "buttons.h"
+#include "config.h"
+
 void StuckInputDetector::begin(uint32_t bootHeld, uint32_t comboMask, uint32_t nowMs) {
+  static_assert(kBits == kButtons && ((1u << kBits) - 1) == btn::ALL,
+                "StuckInputDetector::kBits tem de ser kButtons (A-P3.4)");
   const uint32_t valid = (1u << kBits) - 1;
   prev_ = bootHeld & valid;
   sinceBoot_ = bootHeld & ~comboMask & valid;

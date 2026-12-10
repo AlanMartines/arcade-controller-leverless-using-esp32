@@ -117,18 +117,25 @@ constexpr uint16_t kVendorOnlyDescLen = sizeof(desc::kHidReportDesc) - desc::kHi
 InputMode gMode = InputMode::Hid;
 bool gStarted = false;
 bool gXFull = false;  // XInput com as 4 interfaces do controle original
+// Como vieram em usbBegin (needsReenumerate compara com eles).
+XInputSubtype gEnumSubtype = XInputSubtype::Gamepad;
+bool gEnumXFull = false;
 
 // --------------------------------------------------- textos (strings) ----
-// Espelho da tabela de textos do núcleo: só usado pela tud_descriptor_string_cb
-// própria do XInput composto (o núcleo não responde a string 0xEE).
-constexpr uint8_t kUsbStrMax = 12;
-const char* gUsbStr[kUsbStrMax] = {};
+// Na tabela do núcleo (tinyusb_add_string_descriptor). O XInput composto só
+// acrescenta a string 0xEE por cima da callback do núcleo (A-P3.18).
+uint8_t usbAddString(const char* s) { return tinyusb_add_string_descriptor(s); }
 
-uint8_t usbAddString(const char* s) {
-  const uint8_t i = tinyusb_add_string_descriptor(s);
-  if (i < kUsbStrMax) gUsbStr[i] = s;
-  return i;
+// bcdDevice em BCD de verdade (0xJJMN: major, minor, patch). Uma versão
+// fora disso (minor ou patch >= 10) não compila (A-P3.22): antes, 2.16.0
+// virava 0x0300, igual a 3.0.0. Ao chegar lá, mude a codificação (ex.:
+// 0xJJMM sem o patch) de propósito.
+constexpr uint16_t bcdDevice(unsigned major, unsigned minor, unsigned patch) {
+  return static_cast<uint16_t>(((major / 10) << 12) | ((major % 10) << 8) | (minor << 4) | patch);
 }
+static_assert(FW_VERSION_MAJOR < 100 && FW_VERSION_MINOR < 10 && FW_VERSION_PATCH < 10,
+              "bcdDevice (0xJJMN) não representa esta versão: mude a codificação em usb_saida.cpp");
+static_assert(bcdDevice(2, 1, 0) == 0x0210 && bcdDevice(12, 3, 4) == 0x1234, "bcdDevice");
 
 // ---------------------------------------------------------- minis retrô --
 // VID/PID, textos e endpoints dos descritores do GP2040-CE (commit 8d1d58a,
@@ -472,33 +479,29 @@ portMUX_TYPE gCfgMux = portMUX_INITIALIZER_UNLOCKED;
 feature::Endpoint gEp;
 
 // ========================================================== latência ======
-// Varredura -> conclusão da transferência IN, casada por número de sequência
-// (UsbTiming, R2-P1.1): todo relatório aceito ganha um número (onArmed) e
-// toda conclusão também (onComplete, na tarefa usbd).
-// Fim na interrupção (R2-P2.2): tud_event_hook_cb roda dentro da ISR, mas só
-// recebe o tipo do evento, sem o endpoint. No modo HID os únicos eventos de
-// fim de transferência são do EP0 (controle, sempre depois de um SETUP) e
-// do EP IN do gamepad. A amostra "ISR -> usbd" só entra quando, desde a
-// conclusão anterior, houve exatamente um fim de transferência e nenhum
-// SETUP: aí ele é o do gamepad. As outras janelas são descartadas.
+// Toda a regra de medição fica em UsbTiming (lib/core/src/usb_timing.h,
+// testada no PC, A-P3.17): sequência envio x conclusão (R2-P1.1), começo da
+// amostra na 1ª varredura que viu a mudança (ChangeClock, A-P2.9), janela
+// ISR -> usbd sem SETUP (R2-P2.2) e o pino "lido pelo host" (A-P3.16).
+// Aqui só as chamadas, dentro de gLatMux.
 portMUX_TYPE gLatMux = portMUX_INITIALIZER_UNLOCKED;
 UsbTiming gTiming;
-Log2Histogram gIsrToTask;
+ChangeClock gChangeClock;  // só o laço usa
 volatile bool gMeasuring = false;
 volatile bool gPollingTest = false;
 bool gPollPhase = false;
 bool gTimingResetPending = false;
-uint32_t gHookXfers = 0, gHookSetups = 0, gHookLastXferUs = 0;  // ISR
-uint32_t gSeenXfers = 0, gSeenSetups = 0;                       // tarefa usbd
 bool gHostReadLevel = false;
 
 void timingResetLocked() {
   gTiming.reset();
-  gIsrToTask.reset();
-  gSeenXfers = gHookXfers;
-  gSeenSetups = gHookSetups;
   gTimingResetPending = false;
 }
+
+// Comando do configurador pendente (A-P3.21): o laço só toma o spinlock e
+// monta uma Config quando há algo. Posto pela tarefa usbd no SET do
+// comando, apagado pelo laço ao tirar o comando.
+volatile bool gCmdPending = false;
 
 // ====================================================== estado do envio ==
 bool gWasMounted = false;
@@ -553,20 +556,21 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count) {
 void tud_event_hook_cb(uint8_t rhport, uint32_t eventid, bool in_isr) {
   (void)rhport;
   (void)in_isr;
+  if (gMode != InputMode::Hid) return;  // medição e pino só no modo HID
   if (eventid == DCD_EVENT_XFER_COMPLETE) {
     const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
     portENTER_CRITICAL_SAFE(&gLatMux);
-    gHookLastXferUs = now;
-    ++gHookXfers;
+    const bool gamepad = gTiming.onHookXfer(now);
     portEXIT_CRITICAL_SAFE(&gLatMux);
-    if (pins::kHostReadPin >= 0) {
+    // A-P3.16: só o fim de transferência sem SETUP no meio (o do gamepad).
+    if (pins::kHostReadPin >= 0 && gamepad) {
       gHostReadLevel = !gHostReadLevel;
       const uint32_t bit = 1u << ((pins::kHostReadPin - 32) & 31);
       REG_WRITE(gHostReadLevel ? GPIO_OUT1_W1TS_REG : GPIO_OUT1_W1TC_REG, bit);
     }
   } else if (eventid == DCD_EVENT_SETUP_RECEIVED) {
     portENTER_CRITICAL_SAFE(&gLatMux);
-    ++gHookSetups;
+    gTiming.onHookSetup();
     portEXIT_CRITICAL_SAFE(&gLatMux);
   }
 }
@@ -613,6 +617,7 @@ void tud_hid_set_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t 
   portENTER_CRITICAL(&gCfgMux);
   gEp.set(id, buf, len);
   portEXIT_CRITICAL(&gCfgMux);
+  if (id == feature::kIdCommand) gCmdPending = true;  // o laço confere (A-P3.21)
 }
 
 // O núcleo só define esta callback na biblioteca USBHID, que não é usada.
@@ -620,32 +625,20 @@ void tud_hid_report_complete_cb(uint8_t, uint8_t const*, uint16_t) {
   if (gMode != InputMode::Hid) return;
   const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
   portENTER_CRITICAL(&gLatMux);
-  gTiming.onComplete(now);
-  const bool isrValid = gHookXfers - gSeenXfers == 1 && gHookSetups == gSeenSetups;
-  if (isrValid && gMeasuring) gIsrToTask.add(now - gHookLastXferUs);
-  gSeenXfers = gHookXfers;
-  gSeenSetups = gHookSetups;
+  gTiming.onComplete(now, gMeasuring);
   portEXIT_CRITICAL(&gLatMux);
 }
 
 #if defined(LV_XINPUT_COMPOSITO)
-// Texto dos descritores (substitui a do núcleo, que é fraca): a mesma
-// tabela, mais a string 0xEE do MS OS 1.0 no XInput composto.
-uint16_t const* tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
-  (void)langid;
-  static uint16_t out[64];
+// Texto dos descritores (A-P3.18): o build composto liga com
+// -Wl,--wrap=tud_descriptor_string_cb (platformio.ini). A TinyUSB chama
+// esta, que só responde a string 0xEE do MS OS 1.0 e deixa todo o resto
+// para a do núcleo (__real_), com a tabela inteira e o limite de 126 letras
+// dela (antes: cópia própria cortada em 63 e sem os índices além de 11).
+extern "C" uint16_t const* __real_tud_descriptor_string_cb(uint8_t index, uint16_t langid);  // NOLINT
+extern "C" uint16_t const* __wrap_tud_descriptor_string_cb(uint8_t index, uint16_t langid) {  // NOLINT
   if (index == 0xEE && gMode == InputMode::XInputComposite) return kMsOsString;
-  if (index == 0) {
-    out[0] = (TUSB_DESC_STRING << 8) | 4;
-    out[1] = 0x0409;
-    return out;
-  }
-  if (index >= kUsbStrMax || gUsbStr[index] == nullptr) return nullptr;
-  const char* s = gUsbStr[index];
-  uint8_t n = 0;
-  for (; s[n] && n < 63; ++n) out[1 + n] = static_cast<uint8_t>(s[n]);
-  out[0] = static_cast<uint16_t>((TUSB_DESC_STRING << 8) | (2 * n + 2));
-  return out;
+  return __real_tud_descriptor_string_cb(index, langid);
 }
 
 // Pedido de fabricante do MS OS 1.0 (compatible ID). O núcleo declara a
@@ -666,13 +659,15 @@ extern "C" bool tinyusb_vendor_control_request_cb(uint8_t rhport, uint8_t stage,
 void usbBegin(const Config& c) {
   gMode = c.mode;
   gXFull = c.xinputFull && c.mode == InputMode::XInput;
+  gEnumSubtype = c.xinputSubtype;
+  gEnumXFull = c.xinputFull;
   gXSubtype = xinputSubtypeByte(static_cast<uint8_t>(c.xinputSubtype));
   static tinyusb_device_config_t cfg = {};
   cfg.vid = kVidHid;
   cfg.pid = kPidHid;
   cfg.product_name = "Leverless ESP32-S3";
   cfg.manufacturer_name = "DIY";
-  cfg.fw_version = (FW_VERSION_MAJOR << 8) | (FW_VERSION_MINOR << 4) | FW_VERSION_PATCH;
+  cfg.fw_version = bcdDevice(FW_VERSION_MAJOR, FW_VERSION_MINOR, FW_VERSION_PATCH);
   cfg.usb_version = 0x0200;
   cfg.usb_class = 0;  // classe definida na interface
   cfg.usb_subclass = 0;
@@ -762,9 +757,6 @@ void usbBegin(const Config& c) {
     }
   }
   if (customName && !isRetroMode(c.mode)) cfg.product_name = usbName;
-  gUsbStr[1] = cfg.manufacturer_name;
-  gUsbStr[2] = cfg.product_name;
-  gUsbStr[3] = cfg.serial_number;
 
   if (pins::kHostReadPin >= 0) {
     pinMode(pins::kHostReadPin, OUTPUT);
@@ -816,8 +808,12 @@ bool usbSend(uint32_t cleaned, const Config& cfg, uint32_t scanUs) {
       const bool changed = !gHaveLast || base != gLastHid;
       if (suspended) {
         wakeIfSuspended(changed);
+        gChangeClock.sent();  // não mede o tempo suspenso
         return false;
       }
+      // A-P2.9: a amostra começa na 1ª varredura que viu a mudança, também
+      // quando o endpoint ainda estava ocupado com o relatório anterior.
+      const uint32_t changeUs = gChangeClock.see(changed, scanUs);
       const bool polling = gPollingTest;
       if (!changed && !gMeasuring && !polling) return false;
       if (!tud_hid_ready()) return false;  // envio anterior pendente
@@ -841,8 +837,9 @@ bool usbSend(uint32_t cleaned, const Config& cfg, uint32_t scanUs) {
       // Depois de aceito: se a conclusão chegar antes desta marca, a amostra
       // vira "perdida" (UsbTiming::lost), nunca uma amostra errada.
       portENTER_CRITICAL(&gLatMux);
-      gTiming.onArmed(scanUs, measure, isPress);
+      gTiming.onArmed(changeUs, measure, isPress);
       portEXIT_CRITICAL(&gLatMux);
+      gChangeClock.sent();
       gPollPhase = !gPollPhase;
       gLastHid = base;
       gLastCleaned = cleaned;
@@ -972,12 +969,21 @@ void usbSetStatus(feature::Status s) {
   portEXIT_CRITICAL(&gCfgMux);
 }
 
+bool usbCommandPending() { return gCmdPending; }
+
 feature::Command usbTakeCommand(Config& out) {
+  gCmdPending = false;  // antes de tirar: um SET que chegue agora fica marcado
   portENTER_CRITICAL(&gCfgMux);
   const feature::Command c = gEp.take(out);
   portEXIT_CRITICAL(&gCfgMux);
   return c;
 }
+
+InputMode usbActiveMode() { return gMode; }
+XInputSubtype usbActiveSubtype() { return gEnumSubtype; }
+bool usbActiveXInputFull() { return gEnumXFull; }
+
+bool usbConfigChannel() { return gStarted && (gMode == InputMode::Hid || gMode == InputMode::XInputComposite); }
 
 void usbSetMeasuring(bool on) {
   const bool next = on && gMode == InputMode::Hid;
@@ -1000,7 +1006,7 @@ void usbTiming(UsbTimingInfo& out) {
   out.press = gTiming.press().summary();
   out.release = gTiming.release().summary();
   out.pollInterval = gTiming.pollInterval().summary();
-  out.isrToTask = gIsrToTask.summary();
+  out.isrToTask = gTiming.isrToTask().summary();
   out.pollsPerSecond = gTiming.pollsPerSecond();
   out.lost = gTiming.lost();
   portEXIT_CRITICAL(&gLatMux);

@@ -67,7 +67,19 @@
     "tubo_da_guia_x_espaco_dos_botoes": 0.0
   },
   "folga_terminais_ao_fundo_mm": 20.0,
-  "folga_eletronica_ao_tampo_mm": 3.0,
+  "folga_eletronica_ao_tampo_mm": {
+    "menor": 22.1,
+    "parte": "portas_usb",
+    "por_parte": {
+      "placa_expansao": 35.4,
+      "bornes": 24.9,
+      "barramentos": 26.9,
+      "devkit": 25.3,
+      "modulo_wroom": 22.2,
+      "portas_usb": 22.1
+    }
+  },
+  "folga_eletronica_ao_tubo_da_guia_mm": 3.0,
   "placa_de_expansao": {
     "modelo": "placa de bornes pronta (MRD076A)",
     "placa_mm": [
@@ -579,5 +591,28 @@
   "malhas": {
     "base.stl": "estanque",
     "base.3mf": "estanque"
+  },
+  "pecas_impressao": [
+    "base.3mf",
+    "base.stl"
+  ],
+  "previas": [
+    "previa.png",
+    "previa_paredes.png"
+  ],
+  "origem": {
+    "argumentos": [
+      "--chave-trava",
+      "--jacks",
+      "8"
+    ],
+    "sha256": {
+      "gerar_case.py": "d1b73eec22ee65016be99e4507ab7aa820c26a27e676d1597eaf6b54c7f3248d",
+      "detalhes_web.py": "17c218ab01c244f9083a2e323b8ebd742ca1b4d47d02118f2e3cee567558b577",
+      "glb_web.py": "ad5025e9aa92f72fd3012433fdbc8581ace9583a8dac744b0f4de005d93ba1a4",
+      "origem.py": "a1176c0d949db69736d98601480c2991765dd1777e02fe6787711db96404b889",
+      "layouts": "d2ec59a8978a07e883f9ad3fbb7ad3faf10cc3c06e66ddf09dfdefc875c2d33a"
+    },
+    "cadquery": "2.8.0"
   }
 }

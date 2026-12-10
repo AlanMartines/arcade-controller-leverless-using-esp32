@@ -6,6 +6,8 @@ Este es un resumen corto en español (latinoamericano). La documentación comple
 
 > **Estado (diciembre de 2026): sin pruebas en hardware.**
 > El firmware compila y su lógica tiene pruebas en la PC (con sanitizers y cobertura en el CI), pero **nadie armó la placa todavía**. XInput, Switch, teclado, OLED, Wi-Fi, la grabación desde el navegador y la latencia no se probaron en hardware real, y el case no se imprimió. Ver la [matriz de compatibilidad](docs/compatibilidade.md) (en portugués).
+>
+> La documentación describe el firmware de `main` (2.1.0 más cambios todavía no publicados). El grabador web puede servir aún una versión anterior (protocolo 3); con ella, el configurador abre solo en lectura (estado y prueba de botones) y pide actualizar.
 
 **[Sitio del proyecto](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/)** · **[Modelo 3D](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/)** · **[Grabar el firmware desde el navegador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)** · **[Configurar (WebHID)](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)**
 

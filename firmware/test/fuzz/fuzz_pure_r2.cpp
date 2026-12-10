@@ -51,8 +51,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     nowMs += r.u8();
     switch (op % 8) {
       case 0: t.onArmed(now - (r.u8() * 3u), r.u8() & 1, r.u8() & 1); break;
-      case 1: t.onIsrComplete(now); break;
-      case 2: t.onComplete(now); break;
+      case 1:
+        if (r.u8() & 1) t.onHookSetup();
+        else (void)t.onHookXfer(now);
+        break;
+      case 2: t.onComplete(now, r.u8() & 1); break;
       case 3: {
         const BootGateResult g = gate.update(r.u32() & btn::ALL, now);
         if (g == BootGateResult::Apply && gate.combo() == 0) abort();

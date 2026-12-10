@@ -69,7 +69,7 @@ Cada um dos 4 perfis guarda um **jogo-alvo**. O validador compara o SOCD do perf
 | Outros jogos na EVO | todos menos Bypass | sim | evo.gg/rules |
 | Outros jogos SNK | Neutro, Cima prioritário, Bypass | **não** | SNK SWC 2026 ver. 1 |
 
-A mesma tabela está em [regras.json](regras.json), lida pelos presets do configurador, e em `firmware/lib/core/src/ruleset.h`. Um teste confere que as duas batem. Os **presets** do configurador só aplicam um modo permitido para o jogo escolhido. Mesmo onde a tabela diz "sim" para 4 direções, a recomendação é deixá-lo desligado (ver acima).
+A mesma tabela está em [regras.json](regras.json), lida pelos presets do configurador, e em `firmware/lib/core/src/ruleset.h`. Um teste confere que as duas batem. Os **presets** do configurador só aplicam um modo permitido para o jogo escolhido. A coluna "4 direções" vale para o validador: o aviso `MODO_4_DIRECOES` só aparece quando o 4 direções está ligado **e** o jogo-alvo diz "não" (SF6/CPT, Fatal Fury e outros SNK). No Livre e nos jogos que dizem "sim", não há aviso. Mesmo assim, a recomendação é deixá-lo desligado em torneio (ver acima).
 
 ## PS4/PS5 e conversores
 
@@ -152,7 +152,7 @@ Num setup de PS5 não há configurador, e com a trava o Wi-Fi não liga. Sem OLE
 | 4 | Primeira vence |
 | 3 em **magenta** | Bypass (aviso) |
 
-Depois, 1 a 4 piscadas brancas = perfil 1 a 4. Com um buzzer instalado, os bipes seguem o mesmo padrão, mas ficam mudos com a trava. A tabela completa do LED está em [uso.md](uso.md#led-de-status).
+Depois, 1 a 4 piscadas brancas = perfil 1 a 4. Se o perfil ativo tem aviso do [validador](#validador-de-conformidade) (SOCD fora da regra, 4 direções proibido, direção ou ataque duplicado; o `ALTERNAR` não conta), vem outra pausa e **6 piscadas brancas rápidas**: o perfil está fora da regra. Com um buzzer instalado, os bipes seguem o mesmo padrão, mas ficam mudos com a trava. A tabela completa do LED está em [uso.md](uso.md#led-de-status).
 
 ## Validador de conformidade
 
@@ -162,8 +162,8 @@ O firmware confere os perfis e mostra avisos no configurador (os 4 perfis, com a
 |---|---|---|---|
 | `DIRECAO_DUPLICADA` | `DIR DUPLICADA` | Dois botões físicos mandam a mesma direção | Proibido no 2XKO e no SNK World Championship |
 | `ATAQUE_DUPLICADO` | `ATQ DUPLICADO` | Dois botões físicos mandam o mesmo botão de ataque (`B1`–`B4`, `L1`, `R1`, `L2`, `R2`, `L3`, `R3`) | Proibido no 2XKO e no SNK World Championship |
-| `DIRECAO_E_ALAVANCA` | `DIR+ALAVANCA` | Reservado para quando houver entrada direcional dupla (alavanca + botões) | Hoje não aparece |
-| `MODO_4_DIRECOES` | `4 DIRECOES` | O perfil está com o modo 4 direções ligado | Descarta diagonais; proibido no SF6/CPT e nos jogos SNK |
+| `DIRECAO_E_ALAVANCA` | (nenhum) | Nunca: o bit fica reservado de propósito e não será reusado para outro aviso | Só o nome existe, para páginas antigas |
+| `MODO_4_DIRECOES` | `4 DIRECOES` | O perfil está com o modo 4 direções ligado **e** o jogo-alvo proíbe (SF6/CPT, Fatal Fury, outros SNK) | Descarta diagonais. Com o jogo-alvo Livre não avisa: confira você |
 | `SOCD_FORA_DA_REGRA` | `SOCD x REGRA` | O SOCD do perfil não está entre os permitidos do jogo-alvo | Ver a [tabela](#jogo-alvo-do-perfil) |
 | `TOGGLE_ATIVO` | `ALTERNAR` | Há botão em modo "alternar" no perfil | Pode contar como função programável; a trava desliga o efeito |
 

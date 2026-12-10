@@ -4,7 +4,7 @@ Hoje o modo HID usa o ID **303A:1001**. É o mesmo ID do USB-Serial/JTAG da ROM 
 
 A Espressif dá PIDs gratuitos sob o VID dela (0x303A) para projetos com chip Espressif que usam a USB OTG. O pedido é por **formulário de issue** no repositório [espressif/usb-pids](https://github.com/espressif/usb-pids) (não por pull request).
 
-**Quem envia:** o dono do repositório. O texto abaixo está pronto; só falta o campo do nome.
+**Status (dezembro de 2026): preparado, ainda não enviado.** Nenhum dos dois pedidos (Espressif e pid.codes) foi feito. **Quem envia:** o dono do repositório. O texto abaixo está pronto; só falta o campo do nome. Esta página é a única referência do status: quando um pedido for enviado, atualize esta linha com o link da issue ou do PR.
 
 ## Como enviar
 
@@ -43,8 +43,9 @@ https://github.com/AlanMartines/arcade-controller-leverless-using-esp32
 
 **Why do you need a custom PID?**
 ```
-The default HID mode is a composite HID device built with TinyUSB: one gamepad report plus
-vendor feature reports (report IDs 2-8) used by a WebHID configuration page
+The default HID mode is a composite HID device built with TinyUSB: one gamepad input report
+(report ID 1) plus vendor feature reports (report IDs 2-11, and the PS3 feature report 0)
+used by a WebHID configuration page
 (https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/).
 Right now it reports 303A:1001, which is the PID of the ESP32-S3 ROM USB-Serial/JTAG.
 That is wrong and causes problems:

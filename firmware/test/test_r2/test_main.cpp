@@ -5,6 +5,8 @@
 // Rodar: pio test -e native
 #include <unity.h>
 
+#include <initializer_list>
+
 #include <stdio.h>
 #include <string.h>
 
@@ -44,11 +46,11 @@ void test_usb_timing_race_clear_busy_arm_old_callback() {
   t.reset();
   t.onArmed(1000, true, true);   // N: aperto visto na varredura de t=1000
   t.onArmed(1300, true, false);  // N+1 armado antes da callback do N (soltura)
-  t.onComplete(1305);            // callback velha: é a do N
+  t.onComplete(1305, true);            // callback velha: é a do N
   TEST_ASSERT_EQUAL_UINT32(1, t.press().count());
   TEST_ASSERT_EQUAL_UINT32(305, t.press().max());  // 1305 - 1000, não 5 µs
   TEST_ASSERT_EQUAL_UINT32(0, t.release().count());
-  t.onComplete(2300);  // conclusão real do N+1
+  t.onComplete(2300, true);  // conclusão real do N+1
   TEST_ASSERT_EQUAL_UINT32(1, t.release().count());
   TEST_ASSERT_EQUAL_UINT32(1000, t.release().max());
   TEST_ASSERT_EQUAL_UINT32(0, t.lost());
@@ -61,9 +63,9 @@ void test_usb_timing_unmeasured_reports_and_lost() {
   t.reset();
   t.onArmed(0, false, false);  // relatório sem mudança (medição contínua)
   t.onArmed(10, true, true);
-  t.onComplete(500);  // é a do primeiro, não medido
+  t.onComplete(500, true);  // é a do primeiro, não medido
   TEST_ASSERT_EQUAL_UINT32(0, t.press().count());
-  t.onComplete(1010);
+  t.onComplete(1010, true);
   TEST_ASSERT_EQUAL_UINT32(1, t.press().count());
   TEST_ASSERT_EQUAL_UINT32(1000, t.press().max());
   // Fila cheia: o mais velho é descartado e contado como perdido.
@@ -75,7 +77,30 @@ void test_usb_timing_unmeasured_reports_and_lost() {
   u.onArmed(0, true, true);
   u.onArmed(5, true, true);
   u.onArmed(9, true, true);
-  // As duas primeiras conclusões se perderam; reset() zera a cada montagem.
+  // A-P2.13: conclusões a MAIS que envios (relatório de outro caminho).
+  // Antes, com 2 conclusões a mais, toda amostra seguinte virava "perdida"
+  // até o próximo reset (lost=5, press=0 na sonda da análise).
+  u.reset();
+  u.onArmed(0, true, true);  // seq 1
+  u.onComplete(100, true);         // casa
+  u.onComplete(110, true);
+  u.onComplete(120, true);  // doneSeq 3 > armSeq 1
+  for (uint32_t i = 0; i < 5; ++i) {
+    u.onArmed(1000 + 1000 * i, true, true);
+    u.onComplete(1250 + 1000 * i, true);
+  }
+  TEST_ASSERT_EQUAL_UINT32(6, u.press().count());
+  TEST_ASSERT_EQUAL_UINT32(0, u.lost());
+  TEST_ASSERT_EQUAL_UINT32(250, u.press().max());
+  // Conclusão antes de o laço anotar o envio seguinte (a corrida da TinyUSB):
+  // armou 2 (medido) e 3 (não medido); conclusões 2 e 3 em ordem.
+  u.onArmed(7000, true, false);
+  u.onArmed(7001, false, false);
+  u.onComplete(7400, true);
+  u.onComplete(7500, true);
+  TEST_ASSERT_EQUAL_UINT32(1, u.release().count());
+  TEST_ASSERT_EQUAL_UINT32(400, u.release().max());
+  // reset() zera a cada montagem.
   u.reset();
   TEST_ASSERT_EQUAL_UINT32(0, u.armSeq());
   TEST_ASSERT_EQUAL_UINT32(0, u.press().count());
@@ -87,8 +112,8 @@ void test_usb_timing_isr_and_polling() {
   uint32_t now = 100;
   for (int i = 0; i < 2001; ++i) {  // 1 kHz por pouco mais de 2 s
     t.onArmed(now - 200, i == 5, true);
-    t.onIsrComplete(now);
-    t.onComplete(now + 30);  // a tarefa usbd roda 30 µs depois da ISR
+    TEST_ASSERT_TRUE(t.onHookXfer(now));  // sem SETUP: o pino inverte
+    t.onComplete(now + 30, true);  // a tarefa usbd roda 30 µs depois da ISR
     now += 1000;
   }
   TEST_ASSERT_EQUAL_UINT32(2001, t.isrToTask().count());
@@ -102,7 +127,7 @@ void test_usb_timing_isr_and_polling() {
   UsbTiming u;
   u.reset();
   u.onArmed(0, false, false);
-  u.onComplete(10);
+  u.onComplete(10, true);
   TEST_ASSERT_EQUAL_UINT32(0, u.isrToTask().count());
 }
 
@@ -254,6 +279,28 @@ void test_status_blink_sequences() {
   TEST_ASSERT_EQUAL_UINT32(1050, planDurationMs(pl));
   TEST_ASSERT_EQUAL_UINT32(0, planDurationMs(countPlan(0)));
   TEST_ASSERT_EQUAL(BlinkColor::Off, colorAt(countPlan(0), 0));
+  // A-P2.46: aviso de regra = 6 piscadas brancas rápidas no fim; sem aviso
+  // (ou só TOGGLE_ATIVO) o plano não muda.
+  const BlinkPlan ok = statusPlan(SocdMode::Neutral, 1, conformity::kToggleActive);
+  TEST_ASSERT_EQUAL(0, ok.warn);
+  TEST_ASSERT_EQUAL_UINT32(planDurationMs(statusPlan(SocdMode::Neutral, 1)), planDurationMs(ok));
+  const BlinkPlan w = statusPlan(SocdMode::Neutral, 1, conformity::kFourWay);
+  TEST_ASSERT_EQUAL(kWarnBlinks, w.warn);
+  TEST_ASSERT_EQUAL(1, count(w, BlinkColor::Mode));
+  TEST_ASSERT_EQUAL(2 + kWarnBlinks, count(w, BlinkColor::White));
+  const uint32_t base = planDurationMs(statusPlan(SocdMode::Neutral, 1));
+  TEST_ASSERT_EQUAL_UINT32(base + kBlinkPauseMs + kWarnBlinks * 100 - 50, planDurationMs(w));
+  TEST_ASSERT_EQUAL(BlinkColor::Off, colorAt(w, base + kBlinkPauseMs - 1));
+  TEST_ASSERT_EQUAL(BlinkColor::White, colorAt(w, base + kBlinkPauseMs));
+  TEST_ASSERT_EQUAL(BlinkColor::Off, colorAt(w, base + kBlinkPauseMs + 50));
+  TEST_ASSERT_EQUAL(BlinkColor::Off, colorAt(w, planDurationMs(w)));
+  for (uint8_t f : {conformity::kSocdOutOfRule, conformity::kDuplicateDirection, conformity::kDuplicateAttack})
+    TEST_ASSERT_TRUE(blinkWarns(f));
+  TEST_ASSERT_FALSE(blinkWarns(conformity::kToggleActive | conformity::kDirectionAndLever));
+  BlinkPlan only;  // só o grupo de aviso
+  only.warn = 2;
+  TEST_ASSERT_EQUAL(BlinkColor::White, colorAt(only, 0));
+  TEST_ASSERT_EQUAL_UINT32(150, planDurationMs(only));
 }
 
 // ------------------------------------------------------- combos de boot ----
@@ -457,9 +504,22 @@ void test_ruleset_table() {
   p.targetGame = TargetGame::Tekken8;
   TEST_ASSERT_EQUAL_HEX8(conformity::kSocdOutOfRule, conformityFlags(p));
   TEST_ASSERT_EQUAL_STRING("SOCD x REGRA", conformityShortText(conformityFlags(p)));
+  // A-P3.37: 4 direções só avisa quando o jogo-alvo proíbe.
   p = Profile{};
   p.fourWay = true;
+  TEST_ASSERT_EQUAL_HEX8(0, conformityFlags(p));  // Livre aceita
+  for (uint8_t g = 0; g < kTargetGames; ++g) {
+    p.targetGame = static_cast<TargetGame>(g);
+    p.socd = SocdMode::Neutral;
+    if (!socdAllowedBy(p.targetGame, p.socd)) p.socd = SocdMode::UpPriority;
+    const bool warn = (conformityFlags(p) & conformity::kFourWay) != 0;
+    TEST_ASSERT_EQUAL(!fourWayAllowedBy(p.targetGame), warn);
+  }
+  p.targetGame = TargetGame::SF6;
+  p.socd = SocdMode::Neutral;
   TEST_ASSERT_EQUAL_STRING("4 DIRECOES", conformityShortText(conformityFlags(p)));
+  p.fourWay = false;
+  TEST_ASSERT_EQUAL_HEX8(0, conformityFlags(p));
   TEST_ASSERT_EQUAL_STRING("MODO_4_DIRECOES", conformityCode(conformity::kFourWay));
   TEST_ASSERT_EQUAL_STRING("TOGGLE_ATIVO", conformityCode(conformity::kToggleActive));
   TEST_ASSERT_EQUAL_STRING("ALTERNAR", conformityShortText(conformity::kToggleActive));
@@ -501,7 +561,9 @@ void test_ruleset_matches_docs_regras_json() {
       found = true;
       break;
     }
-  if (!found) TEST_IGNORE_MESSAGE("docs/regras.json ainda não existe (DOCA)");
+  // A-P3.38: sem o arquivo o teste FALHA (antes era ignorado em silêncio e
+  // mover o arquivo desligava a conferência com o CI verde).
+  if (!found) TEST_FAIL_MESSAGE("docs/regras.json não encontrado (procure nos caminhos acima)");
   Json doc;
   TEST_ASSERT_TRUE_MESSAGE(JsonParser(text).parse(doc), "docs/regras.json inválido");
   const Json& list = doc.type == Json::Arr ? doc : (doc.has("regras") ? doc["regras"] : doc["jogos"]);
@@ -904,9 +966,14 @@ void test_endpoint_new_reports_and_ps3() {
   cd.present = true;
   cd.addrCount = 20;  // satura em 8
   ep.setCoreDump(cd);
-  TEST_ASSERT_EQUAL(56, ep.get(feature::kIdCoreDump, b, sizeof(b)));
+  cd.elf[0] = 0x9F;  // A-P3.15: firmware que travou
+  cd.elf[3] = 0xC7;
+  ep.setCoreDump(cd);
+  TEST_ASSERT_EQUAL(58, ep.get(feature::kIdCoreDump, b, sizeof(b)));
   TEST_ASSERT_EQUAL_HEX8(1, b[0]);
   TEST_ASSERT_EQUAL_HEX8(8, b[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x9F, b[54]);
+  TEST_ASSERT_EQUAL_HEX8(0xC7, b[57]);
   feature::History h;
   h.count = 50;  // satura em 10
   h.revision = 0xBEEF;
@@ -1022,6 +1089,10 @@ void test_web_api_v4() {
   s.elfSha = "0123456789abcdef";
   s.buildId = "v2.1.0-1-gabc";
   char out[3072];
+  s.coreDumpElf = "9f3a00c7";  // A-P3.15
+  TEST_ASSERT_GREATER_THAN(0, formatStatusJson(out, sizeof(out), s));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"0x40370020\"],\"elf\":\"9f3a00c7\"}"));
+  s.coreDumpElf = nullptr;
   const size_t n = formatStatusJson(out, sizeof(out), s);
   TEST_ASSERT_GREATER_THAN(0, n);
   TEST_ASSERT_NOT_NULL(strstr(out, "\"avisos\":[\"MODO_4_DIRECOES\",\"SOCD_FORA_DA_REGRA\",\"TOGGLE_ATIVO\"]"));
@@ -1030,13 +1101,26 @@ void test_web_api_v4() {
   TEST_ASSERT_NOT_NULL(strstr(out, "\"entrada_presa\":{\"mascara\":2,\"motivo\":2}"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"pares\":1,\"primeiro_par\":[4,5]}"));
   TEST_ASSERT_NOT_NULL(
-      strstr(out, "\"travamento\":{\"tarefa\":\"loopTask\",\"pc\":\"0x42000010\",\"enderecos\":[\"0x42000010\",\"0x40370020\"]}"));
-  TEST_ASSERT_NOT_NULL(strstr(out, "\"elf_sha256\":\"0123456789abcdef\",\"build\":\"v2.1.0-1-gabc\"}"));
+      strstr(out, "\"travamento\":{\"tarefa\":\"loopTask\",\"pc\":\"0x42000010\",\"enderecos\":[\"0x42000010\",\"0x40370020\"],\"elf\":null}"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"elf_sha256\":\"0123456789abcdef\",\"build\":\"v2.1.0-1-gabc\","));
   WebStatus empty;
   formatStatusJson(out, sizeof(out), empty);
   TEST_ASSERT_NOT_NULL(strstr(out, "\"perfil_nome\":null"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"primeiro_par\":null}"));
-  TEST_ASSERT_NOT_NULL(strstr(out, "\"travamento\":null,\"elf_sha256\":null,\"build\":null}"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"travamento\":null,\"elf_sha256\":null,\"build\":null,"));
+  // A-P2.8: resultado da gravação e leitura do boot no fim do JSON.
+  TEST_ASSERT_NOT_NULL(strstr(out, ",\"gravacao\":{\"resultado\":0,\"contador\":0},\"carga_boot\":{\"estado\":0,"
+                                   "\"perfis_refeitos\":0,\"global_refeito\":false},\"sem_copia_ab\":false}"));
+  WebStatus g;
+  g.lastSave = static_cast<uint8_t>(feature::SaveResult::NvsError);
+  g.saveCount = 7;
+  g.loadStatus = static_cast<uint8_t>(LoadStatus::Recovered);
+  g.loadBadProfiles = 0x15;  // só os 4 bits baixos valem
+  g.loadBadGlobal = true;
+  g.noBackup = true;
+  formatStatusJson(out, sizeof(out), g);
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"gravacao\":{\"resultado\":3,\"contador\":7},\"carga_boot\":{\"estado\":1,"
+                                   "\"perfis_refeitos\":5,\"global_refeito\":true},\"sem_copia_ab\":true}"));
 }
 
 int main() {

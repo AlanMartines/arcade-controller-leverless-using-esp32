@@ -4,28 +4,31 @@ void ScreenSaver::update(uint32_t buttons, bool usbSuspended, uint8_t sleepMin, 
   if (!started_) {
     started_ = true;
     prev_ = buttons;
-    lastActivityUs_ = lastShiftUs_ = nowUs;
+    lastUs_ = nowUs;
   }
+  const uint32_t dt = nowUs - lastUs_;  // diferença curta: certa na volta do relógio
+  lastUs_ = nowUs;
   const bool activity = buttons != prev_;
   prev_ = buttons;
-  if (activity) lastActivityUs_ = nowUs;
+  idleUs_ = activity ? 0 : idleUs_ + dt;
+  sinceShiftUs_ = (sinceShiftUs_ > UINT32_MAX - dt) ? UINT32_MAX : sinceShiftUs_ + dt;
 
   const uint64_t idleLimit = static_cast<uint64_t>(sleepMin) * 60000000ull;
-  const bool idle = sleepMin != 0 && static_cast<uint64_t>(nowUs - lastActivityUs_) >= idleLimit;
+  const bool idle = sleepMin != 0 && idleUs_ >= idleLimit;
   const bool sleep = usbSuspended || idle;
 
   if (sleep != asleep_) {
     asleep_ = sleep;
     if (!sleep) {  // acordou: anda a origem
       shift_ = static_cast<uint8_t>((shift_ + 1) % kMaxShift);
-      lastShiftUs_ = nowUs;
+      sinceShiftUs_ = 0;
     }
     ++revision_;
     return;
   }
-  if (!asleep_ && nowUs - lastShiftUs_ >= kShiftEveryUs) {
+  if (!asleep_ && sinceShiftUs_ >= kShiftEveryUs) {
     shift_ = static_cast<uint8_t>((shift_ + 1) % kMaxShift);
-    lastShiftUs_ = nowUs;
+    sinceShiftUs_ = 0;
     ++revision_;
   }
 }

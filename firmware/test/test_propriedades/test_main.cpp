@@ -15,6 +15,7 @@
 #include "fourway.h"
 #include "hotkeys.h"
 #include "keyboard.h"
+#include "menu.h"
 #include "report.h"
 #include "socd.h"
 
@@ -42,6 +43,13 @@ struct Rng {
 
 const SocdMode kCleaning[] = {SocdMode::UpPriority, SocdMode::Neutral, SocdMode::LastWin,
                               SocdMode::FirstWin};
+
+// Nome aleatório válido: 1..size-1 letras imprimíveis (ou vazio, se pode).
+void randomName(Rng& rng, char* out, size_t size, bool allowEmpty) {
+  memset(out, 0, size);
+  const size_t len = allowEmpty ? rng.below(size) : 1 + rng.below(size - 1);
+  for (size_t i = 0; i < len; ++i) out[i] = static_cast<char>(0x20 + rng.below(0x7F - 0x20));
+}
 
 bool opposites(uint32_t m) {
   return ((m & LEFT) && (m & RIGHT)) || ((m & UP) && (m & DOWN));
@@ -265,26 +273,36 @@ void test_encode_decode_roundtrip_random() {
   Rng rng(0x5EED5EEDu);
   for (int i = 0; i < 20000; ++i) {
     Config c;
-    c.mode = static_cast<InputMode>(rng.below(4));
+    // A-P3.33: todos os campos do formato 4, no intervalo inteiro.
+    c.mode = static_cast<InputMode>(rng.below(static_cast<uint32_t>(kLastInputMode) + 1));
     c.lockMenu = rng.below(2);
     c.active = static_cast<uint8_t>(rng.below(kProfiles));
     c.orientation = static_cast<uint8_t>(rng.below(kOrientations));
     c.debounceUs = static_cast<uint16_t>(rng.below(kDebounceMaxUs + 1));
     c.debounceConfirm = rng.below(2);
-    c.hidLayout = static_cast<HidLayout>(rng.below(2));
+    c.hidLayout = static_cast<HidLayout>(rng.below(static_cast<uint32_t>(kLastHidLayout) + 1));
     c.oledContrast = static_cast<uint8_t>(rng.next());
     c.oledSleepMin = static_cast<uint8_t>(rng.below(kOledSleepMaxMin + 1));
-    c.oledLayout = static_cast<OledLayout>(rng.below(3));
-    c.xinputSubtype = static_cast<XInputSubtype>(rng.below(2));
+    c.oledLayout = static_cast<OledLayout>(rng.below(static_cast<uint32_t>(kLastOledLayout) + 1));
+    c.xinputSubtype =
+        static_cast<XInputSubtype>(rng.below(static_cast<uint32_t>(kLastXInputSubtype) + 1));
+    randomName(rng, c.usbName, kUsbNameSize, true);
+    c.wifiDisabled = rng.below(2);
+    c.xinputFull = rng.below(2);
     for (auto& p : c.profiles) {
-      p.socd = static_cast<SocdMode>(rng.below(5));
-      p.dpad = static_cast<DpadMode>(rng.below(3));
+      p.socd = static_cast<SocdMode>(rng.below(static_cast<uint32_t>(kLastSocdMode) + 1));
+      p.dpad = static_cast<DpadMode>(rng.below(static_cast<uint32_t>(kLastDpadMode) + 1));
       p.fourWay = rng.below(2);
       for (auto& r : p.remap) {
         const uint32_t v = rng.below(kButtons + 1);
         r = v == kButtons ? kNoButton : static_cast<uint8_t>(v);
       }
+      p.enabled = rng.below(2);
+      p.targetGame = static_cast<TargetGame>(rng.below(kTargetGames));
+      p.toggleMask = rng.next() & btn::ALL & (rng.below(2) ? 0xFFFFFFFFu : 0u);
+      randomName(rng, p.name, kProfileNameSize, false);
     }
+    c.profiles[c.active].enabled = true;  // o ativo nunca fica desativado
     TEST_ASSERT_TRUE(isValid(c));
     uint8_t b[kConfigSize];
     encodeConfig(c, b);
@@ -301,13 +319,86 @@ void test_encode_decode_roundtrip_random() {
     for (uint8_t k = 0; k < kProfiles; ++k) f.profiles[k] = c.profiles[k];
     TEST_ASSERT_TRUE(c == f);
 
-    // Lixo: o que decodificar tem de ser válido.
-    for (auto& x : b) x = static_cast<uint8_t>(rng.next());
-    b[0] = static_cast<uint8_t>(1 + rng.below(3));
-    if (decodeConfig(b, sizeof(b), d)) TEST_ASSERT_TRUE(isValid(d));
-    const LoadResult lr = loadConfig(b, sizeof(b), d);
+    // Lixo com o tamanho EXATO de cada versão (1..5; a 5 é "mais nova"):
+    // o que decodificar tem de ser válido, e a carga tolerante sempre
+    // entrega uma config válida.
+    static const size_t kSizes[] = {kConfigSizeV1, kConfigSizeV2, kConfigSizeV3, kConfigSize,
+                                    kConfigSize};
+    const uint8_t ver = static_cast<uint8_t>(1 + rng.below(5));
+    const size_t n = kSizes[ver - 1];
+    for (size_t k = 0; k < n; ++k) b[k] = static_cast<uint8_t>(rng.next());
+    b[0] = ver;
+    if (ver == 4 && rng.below(2)) {  // perto do válido: um byte trocado
+      encodeConfig(c, b);
+      b[1 + rng.below(kConfigSize - 1)] ^= static_cast<uint8_t>(1 + rng.below(255));
+    }
+    if (decodeConfig(b, n, d)) TEST_ASSERT_TRUE(isValid(d));
+    const LoadResult lr = loadConfig(b, n, d);
     TEST_ASSERT_TRUE(isValid(d));
-    if (lr.status == LoadStatus::Ok) TEST_ASSERT_EQUAL_HEX8(0, lr.badProfiles);
+    if (lr.status == LoadStatus::Ok) {
+      TEST_ASSERT_EQUAL_HEX8(0, lr.badProfiles);
+      TEST_ASSERT_FALSE(lr.badGlobal);
+    }
+  }
+}
+
+// A-P3.35: passeio aleatório pelo menu (abre com S1+S2 por 2 s, depois
+// teclas ao acaso, às vezes segurando direções). Toda linha desenhada cabe em
+// kMenuCols colunas e só tem ASCII imprimível; a config continua válida; com a
+// trava ligada (de dentro do menu) o modo USB não muda mais; com a trava
+// ligada de fora o menu nem abre e nada muda.
+void test_menu_random_walk() {
+  Rng rng(0x3E7Au);
+  MenuInfo info;
+  for (int round = 0; round < 2; ++round) {
+    const bool lockedOutside = round == 1;
+    Menu m;
+    Config c;
+    c.lockMenu = lockedOutside;
+    const Config start = c;
+    uint32_t t = 1000, held = 0;
+    MenuCommand cmd;
+    MenuView v;
+    uint32_t openSteps = 0, lockedOpenSteps = 0;
+    for (int step = 0; step < 200000; ++step) {
+      if (!m.isOpen() && rng.below(64) == 0) {
+        held = S1 | S2;  // segura até abrir
+        for (int k = 0; k < 25; ++k) m.process(held, t += 100000, c, cmd);
+        held = 0;
+      }
+      if (rng.below(3) == 0) held ^= 1u << rng.below(kButtons);
+      else held = rng.below(4) == 0 ? 0 : held;
+      t += rng.below(8) == 0 ? 400000 : 1000 + rng.below(30000);
+      const bool lockedBefore = c.lockMenu;
+      const InputMode modeBefore = c.mode;
+      const uint32_t out = m.process(held, t, c, cmd);
+      if (!isValid(c)) TEST_FAIL_MESSAGE("menu deixou a config inválida");
+      if (m.isOpen() && out != 0) TEST_FAIL_MESSAGE("menu aberto deixou botão passar");
+      openSteps += m.isOpen();
+      lockedOpenSteps += m.isOpen() && c.lockMenu;
+      if (lockedBefore && c.lockMenu && c.mode != modeBefore)
+        TEST_FAIL_MESSAGE("com a trava ligada o modo USB mudou pelo menu");
+      if (lockedOutside) {
+        if (m.isOpen()) TEST_FAIL_MESSAGE("trava de fora: o menu abriu");
+        if (!(c == start)) TEST_FAIL_MESSAGE("trava de fora: a config mudou");
+      }
+      if ((step & 15) == 0 || m.isOpen()) {
+        m.render(c, info, v);
+        for (uint8_t l = 0; l < kMenuLines; ++l) {
+          const size_t len = strnlen(v.line[l], kMenuCols + 1);
+          if (len > kMenuCols) TEST_FAIL_MESSAGE("linha do menu passa de kMenuCols");
+          for (size_t k = 0; k < len; ++k)
+            if (v.line[l][k] < 0x20 || v.line[l][k] > 0x7E)
+              TEST_FAIL_MESSAGE("letra fora do ASCII imprimível no menu");
+        }
+        if (v.highlight >= static_cast<int8_t>(kMenuLines)) TEST_FAIL_MESSAGE("destaque fora da tela");
+      }
+    }
+    // O passeio tem de ter andado pelo menu de verdade.
+    if (!lockedOutside) {
+      TEST_ASSERT_GREATER_THAN_UINT32(2000, openSteps);
+      TEST_ASSERT_GREATER_THAN_UINT32(0, lockedOpenSteps);  // a trava ligou pelo menu
+    }
   }
 }
 
@@ -320,5 +411,6 @@ int main() {
   RUN_TEST(test_four_way_random_sequences);
   RUN_TEST(test_hotkeys_random_sequences);
   RUN_TEST(test_encode_decode_roundtrip_random);
+  RUN_TEST(test_menu_random_walk);
   return UNITY_END();
 }

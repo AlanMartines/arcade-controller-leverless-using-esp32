@@ -2,17 +2,23 @@
 # Sobe a versão do firmware para X.Y.Z em todos os lugares que o
 # conferir_versao.py confere.
 #
-# Uso: firmware/tools/subir_versao.sh X.Y.Z[-rc.N] [--data AAAA-MM-DD] [--com-bin]
+# Uso: firmware/tools/subir_versao.sh X.Y.Z[-rc.N] [--data AAAA-MM-DD]
 #   - firmware/VERSION e firmware/lib/core/src/version.h (pré-release, como
 #     2.2.0-rc.1, vai inteira no FW_VERSION_STRING; MAJOR/MINOR/PATCH são 2/2/0);
-#   - a "version" de docs/gravar/manifest.json (os .bin vêm da release pelo
-#     pages.yml; com --com-bin, as partes locais também são regeradas);
+#   - a "version" de docs/gravar/manifest.json (os .bin do gravador vêm da
+#     release atestada pelo pages.yml; nada é compilado aqui);
 #   - o sketch da Arduino IDE (roda firmware/arduino/gerar_sketch.py);
 #   - CHANGELOG.md: o conteúdo de [Não lançado] vira "## [X.Y.Z] - data" e
-#     abre uma seção [Não lançado] vazia em cima;
-#   - com --com-bin, roda firmware/tools/gerar_bin_web.sh (build + partes e
-#     manifest do gravador web). Sem ele, rode o script antes do commit.
-# Não faz commit nem tag. No fim roda o conferir_versao.py.
+#     abre uma seção [Não lançado] vazia em cima.
+# Não faz commit nem tag. No fim roda o conferir_versao.py e as conferências
+# dos gerados (gerar_pagina.py --conferir, gerar_sketch.py --conferir) e sai
+# com código 1 se alguma falhar (A-P2.22).
+#
+# Os .bin de docs/gravar/firmware/ NÃO são regerados (antes havia --com-bin):
+# o job "gravador" do CI exige que sejam iguais aos da release atestada.
+# Depois do commit de versão e antes da tag, o job só avisa que a release
+# ainda não existe; depois da release, tire os .bin do git (o pages.yml
+# publica os da release).
 set -euo pipefail
 
 AQUI=$(cd "$(dirname "$0")" && pwd)
@@ -21,12 +27,13 @@ RAIZ=$(cd "$FIRMWARE/.." && pwd)
 
 NOVA=""
 DATA=$(date -u +%Y-%m-%d)
-COM_BIN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --data) DATA="$2"; shift ;;
-    --com-bin) COM_BIN=1 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --com-bin)
+      echo "erro: --com-bin saiu (A-P2.22): o gravador web publica só os binários da release atestada" >&2
+      exit 2 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     -*) echo "opção desconhecida: $1" >&2; exit 2 ;;
     *) NOVA="$1" ;;
   esac
@@ -34,7 +41,7 @@ while [ $# -gt 0 ]; do
 done
 
 [[ "$NOVA" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]] \
-  || { echo "uso: $0 X.Y.Z[-rc.N] [--data AAAA-MM-DD] [--com-bin]" >&2; exit 2; }
+  || { echo "uso: $0 X.Y.Z[-rc.N] [--data AAAA-MM-DD]" >&2; exit 2; }
 MAJ=${BASH_REMATCH[1]} MIN=${BASH_REMATCH[2]} PAT=${BASH_REMATCH[3]}
 [[ "$DATA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "erro: data inválida: $DATA" >&2; exit 2; }
 
@@ -103,12 +110,18 @@ PY
 
 python3 "$FIRMWARE/arduino/gerar_sketch.py"
 
-if [ "$COM_BIN" = 1 ]; then
-  "$AQUI/gerar_bin_web.sh"
+falhou=0
+python3 "$AQUI/conferir_versao.py" || falhou=1
+python3 "$AQUI/gerar_pagina.py" --conferir || falhou=1
+python3 "$FIRMWARE/arduino/gerar_sketch.py" --conferir || falhou=1
+if [ "$falhou" != 0 ]; then
+  echo "erro: alguma conferência falhou (veja acima); corrija antes do commit de versão" >&2
+  exit 1
 fi
-
-if python3 "$AQUI/conferir_versao.py"; then
-  echo "pronto: revise o diff, faça o commit e crie a tag v$NOVA"
-else
-  echo "falta: rode firmware/tools/gerar_bin_web.sh (manifest e partes do gravador web) e confira de novo" >&2
+if ls "$RAIZ"/docs/gravar/firmware/*.bin >/dev/null 2>&1; then
+  echo "aviso: docs/gravar/firmware/ ainda tem .bin no git (build local, não é a v$NOVA)." >&2
+  echo "       Depois de publicar a release v$NOVA, tire-os do git e ligue o Pages por Actions" >&2
+  echo "       (PAGES_POR_ACTIONS = true): o pages.yml publica os binários atestados." >&2
 fi
+echo "pronto: revise o diff, faça o commit e crie a tag v$NOVA"
+echo "        (a release só sai se o CI do commit estiver verde e o commit estiver no main)" 

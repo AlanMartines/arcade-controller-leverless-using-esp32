@@ -10,13 +10,16 @@
 // Nada daqui volta ao controle: a página só lê.
 
 import { direcaoNumerica } from "../overlay/overlay.js";
+import { BOTOES as BOTOES_PROTOCOLO } from "../configurar/protocolo.js";
 
 export { direcaoNumerica };
 export const QUADRO_US = 1e6 / 60; // 1 quadro a 60 Hz (o controle não sabe o quadro do jogo)
 export const DT_SATURADO = 0xffffff;
 // B1..R2, L3, R3 (os que contam como ataque, como em conformity.cpp).
 export const ATAQUES = 0xff0 | (1 << 14) | (1 << 15);
-const BOTOES = ["UP", "DOWN", "LEFT", "RIGHT", "B1", "B2", "B3", "B4", "L1", "R1", "L2", "R2", "S1", "S2", "L3", "R3", "A1", "Capture"];
+// Ordem dos bits de buttons.h, da fonte única (protocolo.js; A-P3.68), mais o
+// Capture (bit 17, só na UART e no Switch).
+export const BOTOES = [...BOTOES_PROTOCOLO, "Capture"];
 
 export const quadros = (us) => us / QUADRO_US;
 export const nomes = (m) => BOTOES.filter((_, i) => m & (1 << i));
@@ -35,10 +38,16 @@ export class LinhaDoTempo {
 
   limpar() {
     this.eventos = [];
-    this.revisao = null;
+    this.reancorar();
     this.perdidas = 0;
     this.t = 0;
     this.mascara = 0;
+  }
+
+  // Esquece a revisão (nova conexão): a próxima leitura só ancora, sem
+  // contar perda. Os eventos já guardados ficam.
+  reancorar() {
+    this.revisao = null;
   }
 
   // Devolve os eventos novos (cronológicos).
@@ -54,6 +63,13 @@ export class LinhaDoTempo {
     const delta = (h.revisao - this.revisao) & 0xffff;
     this.revisao = h.revisao;
     if (!delta) return novos;
+    // Revisão "voltou" (mais de meia volta do contador): o controle
+    // reiniciou e o histórico recomeçou do zero. Não é perda: reancora
+    // como numa primeira leitura (A-P2.16).
+    if (delta > 0x8000) {
+      this.mascara = h.entradas.length ? h.entradas[0].mascara : 0;
+      return novos;
+    }
     const n = Math.min(delta, h.entradas.length);
     if (delta > h.entradas.length) {
       const perda = delta - h.entradas.length;
@@ -82,15 +98,28 @@ export function lerPadrao(texto) {
   return { texto, dirs: [...m[1]].map(Number), botao: Boolean(m[2]) };
 }
 
+// Apertou um ataque (0 → 1) em algum dos eventos novos? `antes` é a máscara
+// antes deles. Devolve { apertou, mascara } (a máscara depois do último).
+export function apertouAtaque(novos, antes) {
+  let m = antes;
+  let apertou = false;
+  for (const e of novos) {
+    if (e.perda) continue;
+    if (e.mascara & ~m & ATAQUES) apertou = true;
+    m = e.mascara;
+  }
+  return { apertou, mascara: m };
+}
+
 export const EXERCICIOS = [
-  { id: "236", nome: "Meia-lua para a frente (236 + ataque)", padrao: "236+P" },
-  { id: "214", nome: "Meia-lua para trás (214 + ataque)", padrao: "214+P" },
-  { id: "623", nome: "Shoryuken / Z (623 + ataque)", padrao: "623+P" },
-  { id: "41236", nome: "Meia-volta (41236 + ataque)", padrao: "41236+P" },
-  { id: "66", nome: "Dash (66)", padrao: "656" },
-  { id: "44", nome: "Backdash (44)", padrao: "454" },
-  { id: "plink", nome: "Plink / piano (dois ataques em seguida)" },
-  { id: "reacao", nome: "Reação (aperte quando a tela mudar)" },
+  { id: "236", nome: "Meia-lua para a frente (236 + ataque)", en: "Quarter circle forward (236 + attack)", padrao: "236+P" },
+  { id: "214", nome: "Meia-lua para trás (214 + ataque)", en: "Quarter circle back (214 + attack)", padrao: "214+P" },
+  { id: "623", nome: "Shoryuken / Z (623 + ataque)", en: "Dragon punch / Z (623 + attack)", padrao: "623+P" },
+  { id: "41236", nome: "Meia-volta (41236 + ataque)", en: "Half circle forward (41236 + attack)", padrao: "41236+P" },
+  { id: "66", nome: "Dash (66)", en: "Dash (66)", padrao: "656" },
+  { id: "44", nome: "Backdash (44)", en: "Backdash (44)", padrao: "454" },
+  { id: "plink", nome: "Plink / piano (dois ataques em seguida)", en: "Plink / piano (two attacks in a row)" },
+  { id: "reacao", nome: "Reação (aperte quando a tela mudar)", en: "Reaction (press when the screen changes)" },
 ];
 
 // Acha o movimento `padrao` nos eventos. Com botão: termina no aperto de um
@@ -196,5 +225,7 @@ export function csv(eventos) {
 export function textoTempo(us, lang = "pt-BR") {
   const ms = (us / 1000).toLocaleString(lang, { maximumFractionDigits: 1 });
   const q = quadros(us).toLocaleString(lang, { maximumFractionDigits: 2 });
-  return `${ms} ms (${q} ${Math.abs(quadros(us) - 1) < 1e-9 ? "quadro" : "quadros"})`;
+  const um = Math.abs(quadros(us) - 1) < 1e-9;
+  const palavra = String(lang).startsWith("en") ? (um ? "frame" : "frames") : (um ? "quadro" : "quadros");
+  return `${ms} ms (${q} ${palavra})`;
 }

@@ -49,3 +49,20 @@ test.describe("em inglês (navegador en-US)", () => {
     await semViolacoes(page);
   });
 });
+
+test("?lang=en manda sobre o navegador e as outras páginas abrem em inglês (A-P3.40)", async ({ page }) => {
+  await page.goto(`${URL_GRAV}?lang=en`);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("h1")).toContainText("Flash the firmware");
+  await expect(page.locator('nav.links a[data-i18n="link-configurar"]')).toHaveAttribute("href", "../configurar/?lang=en");
+});
+
+test("licenças: links que existem nos dois deploys, sem a pasta licencas/ do pages.yml (A-P1.5)", async ({ page }) => {
+  for (const busca of ["", "?lang=en"]) {
+    await page.goto(`${URL_GRAV}${busca}`);
+    const hrefs = await page.locator(".rodape a").evaluateAll((l) => l.map((a) => a.getAttribute("href") || ""));
+    expect(hrefs.some((h) => h.includes("licencas/"))).toBe(false);
+    expect(hrefs).toContain("https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/THIRD_PARTY_NOTICES.txt");
+    expect(hrefs).toContain("https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/tree/main/LICENSES");
+  }
+});

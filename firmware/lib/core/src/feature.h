@@ -33,6 +33,14 @@
 //     11 apagar o relatório de travamento (core dump; o firmware apaga num
 //        momento quieto, sem botão apertado: fica "aceito" até lá).
 //     3 e 4 só executam depois de o jogador segurar S2 por 2 s (hold_confirm.h).
+//     1 (aplicar) fica "aceito" até a gravação adiada rodar (sem botão por
+//     1,5 s, save_scheduler.h) e então vira "executado" ou "gravação falhou"
+//     (situação 9); 2 só reinicia se gravou (senão: situação 9, sem
+//     reiniciar). Se o controle mudou entre os SETs e o comando (atalho,
+//     menu, chave), 1 e 2 são recusados com a situação 10 (desatualizado):
+//     leia de novo e refaça (A-P3.11).
+//     11 fica "aceito" até um momento quieto; sem ele em 10 s: situação 4
+//     (prazo expirou, A-P3.20).
 //     Trava ligada: 2, 3, 4, 8, 10 e 11 são recusados (situação 2 = travado); no
 //     SET da info, trocar o modo USB ou desligar a trava também.
 //     Teste de polling (8/9): só no modo HID e só na RAM; alterna o bit menos
@@ -67,16 +75,27 @@
 //     [7] autoteste de curtos: ShortTestState
 //     [8..11] botões em curto (u32)   [12..15] botões não testados (u32,
 //     estavam apertados)   [16] nº de pares em curto   [17..18] primeiro par
-//     (bits 0..16; 0xFF = nenhum)   [19] reservado
+//     (bits 0..16; 0xFF = nenhum)
+//     [19] resultado da última gravação da configuração (SaveResult: 0 nenhuma
+//          desde o boot, 1 pendente, 2 ok, 3 erro na NVS, 4 recusada: modo
+//          seguro, 5 recusada: config de firmware mais novo) (A-P2.8)
 //     [20..23] maior pausa de gravação na flash, saveStallUs (u32)
 //     [24..27] divergências ao reaplicar os GPIOs dos botões (u32)
 //     [28..35] 8 primeiros bytes do app_elf_sha256 (16 hex)
 //     [36..59] build id (git describe, até 24 letras ASCII, zeros no fim)
-//     [60..62] reservado
-//   ID 11 relatório de travamento (core dump, 56 bytes, só GET)
+//     [60] gravações concluídas desde o boot (u8, dá a volta; muda a cada
+//          gravação tentada: a página sabe que a SUA gravação terminou)
+//     [61] LoadStatus da leitura da NVS no boot (config.h: 0 ok, 1 recuperada,
+//          2 vazia, 3 inválida, 4 mais nova)
+//     [62] bits 0..3 perfis refeitos no boot, bit 4 campo do bloco global
+//          refeito no boot (A-P2.7), bits 5..7 = 0
+//   ID 11 relatório de travamento (core dump, 58 bytes, só GET)
 //     [0] presente 0/1   [1] nº de endereços do backtrace (0..8)
 //     [2..17] tarefa (16 bytes ASCII, zeros no fim)   [18..21] PC (u32)
-//     [22..53] endereços (u32 x8)   [54..55] reservado
+//     [22..53] endereços (u32 x8)
+//     [54..57] 4 primeiros bytes do elf_sha256 do firmware QUE TRAVOU
+//          (A-P3.15; zeros = desconhecido). Diferente de [32..35] do ID 10
+//          (o firmware em uso): o dump é de outra versão
 //     Só é apagado pelo comando 11 (ou POST no Wi-Fi), depois de a página
 //     copiar o relatório.
 #pragma once
@@ -108,7 +127,7 @@ constexpr uint8_t kCommandSize = 4;
 constexpr uint8_t kStatsSize = 63;
 constexpr uint8_t kHistorySize = 63;
 constexpr uint8_t kDiagSize = 63;
-constexpr uint8_t kCoreDumpSize = 56;
+constexpr uint8_t kCoreDumpSize = 58;
 constexpr uint8_t kPs3Size = 8;
 constexpr uint8_t kPs3Magic[kPs3Size] = {0x21, 0x26, 0x01, 0x07, 0, 0, 0, 0};
 constexpr uint8_t kMaxReportSize = 63;  // 64 do buffer da TinyUSB menos o ID
@@ -118,6 +137,9 @@ constexpr uint8_t kBuildIdSize = 24;
 constexpr uint8_t kElfShaSize = 8;
 constexpr uint8_t kCoreDumpTaskSize = 16;
 constexpr uint8_t kCoreDumpAddrs = 8;
+// 4 primeiros bytes do elf_sha256 do firmware que travou (A-P3.15): o
+// resumo do núcleo só guarda 9 letras hex (CONFIG_APP_RETRIEVE_LEN_ELF_SHA).
+constexpr uint8_t kCoreDumpElfSize = 4;
 constexpr uint8_t kMagic0 = 'L', kMagic1 = 'V';
 
 // Tamanho do relatório (sem o byte de ID) para o descritor; 0 = ID desconhecido.
@@ -149,7 +171,10 @@ enum class Status : uint8_t {
   BadMagic = 6,        // sem 'L','V' ou protocolo diferente de 4
   Invalid = 7,         // dados fora da faixa
   Done = 8,            // executado
+  SaveFailed = 9,      // a gravação falhou ou foi recusada (diagnóstico [19])
+  Stale = 10,          // o controle mudou durante a edição: leia de novo
 };
+constexpr Status kLastStatus = Status::Stale;
 
 // [17] da info
 constexpr uint8_t kFlagReadOnly = 1u << 0;   // config gravada é de firmware mais novo
@@ -176,6 +201,17 @@ constexpr uint8_t kDiagCoreDump = 1u << 0;
 constexpr uint8_t kDiagConfigRestored = 1u << 1;
 constexpr uint8_t kDiagLockSwitch = 1u << 2;
 constexpr uint8_t kDiagWifiDisabled = 1u << 3;
+constexpr uint8_t kDiagNoBackup = 1u << 4;  // sem partição spiffs: sem cópia A/B (A-P3.29)
+
+// [19] do diagnóstico (A-P2.8).
+enum class SaveResult : uint8_t {
+  None = 0,      // nenhuma gravação desde o boot
+  Pending = 1,   // pedida, esperando um momento quieto
+  Ok = 2,        // gravada (ou já estava igual na flash)
+  NvsError = 3,  // a NVS recusou (cheia, erro de escrita)
+  SafeMode = 4,  // recusada: modo seguro (só na RAM)
+  ReadOnly = 5,  // recusada: a config gravada é de firmware mais novo
+};
 
 struct Stats {
   uint8_t flags = 0;
@@ -206,6 +242,11 @@ struct Diag {
   uint32_t gpioDivergences = 0;
   uint8_t elfSha[kElfShaSize] = {};
   char buildId[kBuildIdSize + 1] = {};  // texto; só os 24 primeiros vão
+  SaveResult lastSave = SaveResult::None;
+  uint8_t saveCount = 0;
+  uint8_t loadStatus = 0;    // LoadStatus do boot
+  uint8_t loadBadProfiles = 0;  // bits 0..3
+  bool loadBadGlobal = false;
 };
 
 struct CoreDump {
@@ -214,6 +255,10 @@ struct CoreDump {
   char task[kCoreDumpTaskSize + 1] = {};
   uint32_t pc = 0;
   uint32_t addrs[kCoreDumpAddrs] = {};
+  // Firmware que travou (A-P3.15): compare com o elfSha do diagnóstico; se
+  // diferir, o dump é de outra versão (decodifique com o .elf DELA). Zeros
+  // = desconhecido.
+  uint8_t elf[kCoreDumpElfSize] = {};
 };
 
 size_t encodeInfo(const Config& c, uint8_t flags, Status st, uint8_t* out);  // kInfoSize
@@ -237,7 +282,10 @@ size_t encodeCoreDump(const CoreDump& c, uint8_t* out);  // kCoreDumpSize
 // firmware chama tudo dentro da mesma seção crítica.
 class Endpoint {
  public:
-  void publish(const Config& c) { shared_ = c; }  // configuração em uso
+  // Configuração em uso. Se ela MUDOU com uma edição da página em curso (SETs
+  // sem o comando), a edição fica velha: o próximo 1 ou 2 é recusado com
+  // Status::Stale e a edição é descartada (A-P3.11).
+  void publish(const Config& c);
   void setFlags(uint8_t f) { flags_ = f; }
   void setStats(const Stats& s) { stats_ = s; }
   void setHistory(const History& h) { history_ = h; }
@@ -262,6 +310,7 @@ class Endpoint {
  private:
   Config shared_, staged_;
   bool staging_ = false;
+  bool stale_ = false;
   Command pending_ = Command::None;
   Status status_ = Status::Idle;
   uint8_t flags_ = 0;

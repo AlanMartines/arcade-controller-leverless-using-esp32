@@ -11,9 +11,16 @@
 //
 // O firmware chama begin() com o que estava segurado no boot e update() até
 // sair de Waiting; com Apply, aplica applyBootCombo(combo(), cfg) e grava.
+//
+// A-P1.1: o combo do Wi-Fi (S2 sozinho) passa pelo MESMO portão. S2 preso
+// (Start colado, fio no GND) não prende mais o controle num laço eterno de
+// modo Wi-Fi: sem soltar em 5 s o boot segue no modo normal e o S2 vira
+// entrada presa (SinceBoot, stuck_input.h) com o aviso PRESO.
 #pragma once
 
 #include <stdint.h>
+
+#include "config.h"
 
 constexpr uint32_t kLockedComboHoldUs = 1500000;
 constexpr uint32_t kComboReleaseUs = 5000000;
@@ -43,3 +50,21 @@ class BootComboGate {
   uint32_t heldUs_ = 0;  // quanto o combo inteiro ficou segurado
   BootGateResult result_ = BootGateResult::Ignore;
 };
+
+// Que combo de boot os botões segurados pedem (planBootCombo).
+enum class BootComboKind : uint8_t {
+  None = 0,     // nenhum: boot normal
+  WebMode = 1,  // S2 sozinho: modo configuração por Wi-Fi (web_api.h)
+  Factory = 2,  // S1+S2+A1: padrão de fábrica (apaga NVS, cópia A/B e senha)
+  Config = 3,   // modo USB, D-pad ou SOCD (applyBootCombo): `next` é gravado
+};
+
+struct BootComboPlan {
+  BootComboKind kind = BootComboKind::None;
+  Config next;  // a configuração depois do combo (Factory: Config{})
+};
+
+// `held`: botões físicos crus do boot (sem orientação). A orientação gravada
+// em `cfg` vale para os combos com direção. Todo plano diferente de None só
+// vale depois de BootComboGate devolver Apply.
+BootComboPlan planBootCombo(uint32_t held, const Config& cfg);

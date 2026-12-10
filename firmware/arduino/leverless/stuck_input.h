@@ -34,7 +34,7 @@ class StuckInputDetector {
   StuckReason reason() const;
 
  private:
-  static constexpr uint8_t kBits = 17;
+  static constexpr uint8_t kBits = 17;  // == kButtons (static_assert no .cpp)
   uint32_t prev_ = 0;
   uint32_t sinceBoot_ = 0;  // ainda segurados desde o boot
   uint32_t bootStuck_ = 0;

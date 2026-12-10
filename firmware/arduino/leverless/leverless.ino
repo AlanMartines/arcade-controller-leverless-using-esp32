@@ -9,6 +9,12 @@
 //   - Placa: "ESP32S3 Dev Module"
 //   - USB Mode: "USB-OTG (TinyUSB)"        <- obrigatório para virar controle
 //   - USB CDC On Boot: "Disabled"
+//   - Flash Size: "8MB (64Mb)"
+//   - Partition Scheme: "8M with spiffs (3MB APP/1.5MB SPIFFS)"  <- a cópia
+//     A/B da configuração fica na partição spiffs; sem ela (ex.: esquemas
+//     FATFS) o controle avisa no log e no diagnóstico, mas fica SEM a cópia
+//     (A-P3.29). É o esquema do CI (FQBN ...:FlashSize=8M,
+//     PartitionScheme=default_8MB) e do PlatformIO.
 //   - Upload Mode: "UART0 / Hardware CDC"
 //   - Porta: a da entrada USB-C marcada "UART" (ou "COM") da DevKit
 // Depois de gravar, ligue o PC na entrada USB-C marcada "USB": é por ela que
@@ -38,13 +44,15 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count);
 // Leverless arcade controller — ESP32-S3, USB com fio.
 //
 // Fluxo por varredura:
-//   GPIO cru -> debounce -> orientação das direções -> menu do OLED (S1+S2
-//   por 2 s, só com display) -> atalhos (S1+S2) -> remapeamento -> trava
-//   (modo torneio) -> alternar (acessibilidade) -> Capture (Switch) ->
-//   4 direções -> limpeza SOCD -> relatório USB (HID, XInput, Switch,
+//   GPIO cru -> debounce -> entrada presa (stuck_input.h) -> confirmação
+//   física -> InputPipeline (lib/core/src/input_pipeline.h: orientação ->
+//   menu do OLED -> atalhos S1+S2 -> remapeamento -> trava -> alternar ->
+//   Capture -> 4 direções -> SOCD) -> relatório USB (HID, XInput, Switch,
 //   Teclado ou minis retrô) e, opcional, a UART do overlay
-// A lógica fica em lib/core (testada no PC com `pio test -e native`); aqui só
-// fica o que depende do hardware.
+// A lógica fica em lib/core (testada no PC com `pio test -e native`), inclusive
+// a ordem da cadeia e a chave de trava (lock_switch.h); aqui só fica o que
+// depende do hardware e os efeitos (gravar, reiniciar, OLED, LED, USB), nos
+// ganchos da InputPipeline (LoopHooks).
 //
 // Só APIs nativas do ESP-IDF e da TinyUSB que já vêm no núcleo Arduino:
 //   - USB:   TinyUSB direto (usb_saida.cpp; XInput com driver de classe próprio)
@@ -70,6 +78,7 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count);
 #include "boot_gate.h"
 #include "bootloader_random.h"
 #include "buttons.h"
+#include "clock_ms.h"
 #include "config.h"
 #include "config_backup.h"
 #include "conformity.h"
@@ -86,12 +95,13 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count);
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "feature.h"
-#include "fourway.h"
 #include "hold_confirm.h"
 #include "hotkeys.h"
 #include "input_history.h"
 #include "input_log.h"
+#include "input_pipeline.h"
 #include "leds.h"
+#include "lock_switch.h"
 #include "menu.h"
 #include "nvs.h"
 #include "oled.h"
@@ -102,11 +112,9 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count);
 #include "short_test.h"
 #include "soc/gpio_reg.h"
 #include "soc/io_mux_reg.h"
-#include "socd.h"
 #include "status_blink.h"
 #include "stuck_input.h"
 #include "telemetry.h"
-#include "toggle.h"
 #include "usb_saida.h"
 #include "version.h"
 #include "web_mode.h"
@@ -121,21 +129,20 @@ constexpr const char* kNvsNamespace = "leverless";
 constexpr uint32_t kWdtTimeoutMs = 2000;
 constexpr uint32_t kStatsEveryUs = 62500;     // relatórios 8 e 10 a ~16 Hz
 constexpr uint32_t kNoUsbWarnUs = 3000000;    // "SEM USB" no OLED
-constexpr uint32_t kLockSwitchDebounceUs = 20000;
 // A página lê a situação do comando a cada 50 ms: espera ela ver "executado"
 // antes de sumir da USB (senão ela mostra erro num salvar que deu certo).
 constexpr uint32_t kReplyBeforeRestartMs = 300;
 
 Debouncer debouncer(kDebounceDefaultUs);
-SocdCleaner socd;
-Hotkeys hotkeys;
-Menu menu;
+// Menu, atalhos, alternar, 4 direções e SOCD, na ordem certa (A-P2.4).
+InputPipeline gPipe;
 Config config;
 Config gBeforeMenu;  // configuração quando o menu abriu (para saber se salva)
+// Configuração vinda da página (WebHID ou Wi-Fi): global, para não montar
+// 196 bytes na pilha a cada volta (A-P3.21).
+Config gIncoming;
 bool gWebMode = false;  // modo configuração por Wi-Fi (S2 segurado no boot)
 Telemetry telemetry;
-FourWayFilter fourWay;
-ToggleFilter gToggle;
 InputHistory history;
 InputLog gInputLog;
 ScreenSaver saver;
@@ -149,8 +156,19 @@ bool gSafeMode = false;  // 3 travamentos seguidos: Config{} na RAM, nada gravad
 bool gReadOnly = false;  // config gravada por firmware mais novo: não grava
 bool gStable = false;    // já rodou kSafeModeStableUs (contador zerado)
 bool gConfigRestored = false;  // a config veio da cópia A/B (R2-P1.8)
+bool gNoBackup = false;        // sem partição spiffs: sem cópia A/B (A-P3.29)
+LoadResult gLoad;              // leitura da NVS no boot (diagnóstico, A-P2.8)
+// Última gravação (A-P2.8): o configurador só diz "salvo" depois dela.
+feature::SaveResult gLastSave = feature::SaveResult::None;
+uint8_t gSaveCount = 0;
+bool gUsbApplyWaiting = false;  // comando 1 do WebHID esperando a gravação
+// Config de antes da última vinda do PC (revisão, achado 1): se a gravação
+// falhar, ela volta, e as páginas dizem a verdade ("segue com a configuração
+// anterior"). gPcRev: gConfigRev logo depois de aplicar (só volta se nada
+// mais mudou desde então).
+Config gBeforePc;
+uint32_t gPcRev = 0;
 ResetKind gResetKind = ResetKind::Other;
-uint8_t gActiveSeen = 0;  // perfil ativo da última vez (zera o filtro de 4 direções)
 uint32_t gConfigRev = 0;  // muda a cada mudança de configuração (OLED)
 int8_t gGpioByBit[kButtons];
 
@@ -163,9 +181,6 @@ HoldConfirm gConfirm;
 feature::Command gConfirmCmd = feature::Command::None;
 bool gConfirmFromWeb = false;
 uint32_t gConfirmStartUs = 0;
-// Segurados quando a confirmação acabou sem executar (prazo): ficam fora do
-// jogo até soltar, como na camada de atalhos e no menu.
-uint32_t gAfterConfirm = 0;
 
 // Telemetria pesada (pilhas), recalculada num momento ocioso (~1 s).
 uint16_t gStackLoop = 0, gStackUsb = 0, gStackOled = 0;
@@ -173,29 +188,26 @@ uint16_t gStackLoop = 0, gStackUsb = 0, gStackOled = 0;
 // Diagnóstico de campo (relatórios 10 e 11, JSON do Wi-Fi, tela Sobre).
 feature::Diag gDiag;
 feature::CoreDump gCoreDump;
+char gCoreDumpElfHex[2 * feature::kCoreDumpElfSize + 1] = "";  // firmware que travou (A-P3.15)
 char gElfHex[2 * feature::kElfShaSize + 1] = "";
 uint32_t gGpioDivergences = 0;
 ShortTestResult gShortTest;
 bool gMenuShortTest = false;   // autoteste pedido pelo menu: roda sem botão apertado
 // Apagar o core dump (comando 11 / POST no Wi-Fi): espera um momento quieto
-// (sem botão, sem confirmação, menu fechado), porque o apagamento para ~0,5 s.
-bool gClearCrashPending = false;
+// como a gravação adiada (sem botão por 1,5 s, sem confirmação, menu
+// fechado), porque o apagamento para ~0,5 s; desiste em 10 s (A-P3.20).
+SaveScheduler gClearCrash;
 bool gClearCrashFromUsb = false;
 
-// Chave física de trava (R2-P2.11).
-bool gLockSwitch = false;   // chave fechada (debounced)
-bool gSoftLock = false;     // trava por software guardada enquanto a chave força
-bool gLockRawLast = false;
-uint32_t gLockRawSinceUs = 0;
+// Chave física de trava (R2-P2.11; lógica em lib/core/src/lock_switch.h).
+LockSwitch gLock;
 
 // UART do overlay (R2-P2.47).
 bool gOverlayOk = false;
 uint32_t gOverlayLast = 0xFFFFFFFF;
 
-// Relógio em ms a partir do esp_timer de 64 bits. NÃO use now/1000 de um
-// uint32 em µs: ele dá a volta a cada ~71,6 min e o ms derivado pula para
-// trás no meio da faixa de 32 bits (gravação adiada, entrada presa...).
-inline uint32_t clockMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
+// Relógio em ms a partir do esp_timer de 64 bits (clock_ms.h, testado no PC).
+inline uint32_t clockMs() { return msFromUs64(esp_timer_get_time()); }
 
 // ---------------------------------------------------------------- GPIO ----
 
@@ -311,12 +323,17 @@ inline void latencyToggle() {
 }
 
 // ------------------------------------------------- UART do overlay ----
-// Quadro de 6 bytes a cada mudança da saída (depois do SOCD): 0xA5, máscara
-// (uint32 LE, bits de buttons.h) e o XOR dos 4 bytes da máscara. 921600 8N1,
-// só TX (UART1). uart_tx_chars não bloqueia: com a FIFO cheia o quadro sai
-// cortado e o leitor ressincroniza pelo 0xA5 e pelo XOR.
+// Quadro de 6 bytes a cada mudança da saída (depois do SOCD) e, sem mudança,
+// de novo a cada kOverlayResendUs (A-P3.28: um quadro perdido ou cortado não
+// deixa o overlay errado até o próximo aperto): 0xA5, máscara (uint32 LE,
+// bits de buttons.h) e o XOR dos 4 bytes da máscara. 921600 8N1, só TX
+// (UART1; a interrupção de RX fica desligada). uart_tx_chars não bloqueia:
+// com a FIFO cheia o quadro sai cortado e o leitor ressincroniza pelo 0xA5 e
+// pelo XOR.
 constexpr uint8_t kOverlaySync = 0xA5;
 constexpr int kOverlayBaud = 921600;
+constexpr uint32_t kOverlayResendUs = 100000;
+uint32_t gOverlayLastUs = 0;
 
 void overlayBegin() {
   if (pins::kOverlayUartTx < 0) return;
@@ -334,6 +351,8 @@ void overlayBegin() {
     Serial.println("leverless: UART do overlay não iniciou");
     return;
   }
+  // Só TX: a RX não interrompe o núcleo à toa (A-P3.28).
+  if (uart_disable_rx_intr(UART_NUM_1) != ESP_OK) Serial.println("leverless: RX do overlay não desligada");
   gOverlayOk = true;
   Serial.printf("leverless: UART do overlay no GPIO%d, %d baud\n", pins::kOverlayUartTx, kOverlayBaud);
 }
@@ -341,13 +360,17 @@ void overlayBegin() {
 // Só dá a máscara por enviada se os 6 bytes couberam na FIFO; senão manda o
 // quadro inteiro de novo na próxima volta (o pedaço que saiu é descartado
 // pelo leitor, que ressincroniza).
-inline void overlaySend(uint32_t mask) {
-  if (!gOverlayOk || mask == gOverlayLast) return;
+inline void overlaySend(uint32_t mask, uint32_t nowUs) {
+  if (!gOverlayOk) return;
+  if (mask == gOverlayLast && nowUs - gOverlayLastUs < kOverlayResendUs) return;
   char f[6];
   f[0] = static_cast<char>(kOverlaySync);
   for (uint8_t i = 0; i < 4; ++i) f[1 + i] = static_cast<char>((mask >> (8 * i)) & 0xFF);
   f[5] = static_cast<char>(f[1] ^ f[2] ^ f[3] ^ f[4]);
-  if (uart_tx_chars(UART_NUM_1, f, sizeof(f)) == static_cast<int>(sizeof(f))) gOverlayLast = mask;
+  if (uart_tx_chars(UART_NUM_1, f, sizeof(f)) == static_cast<int>(sizeof(f))) {
+    gOverlayLast = mask;
+    gOverlayLastUs = nowUs;
+  }
 }
 
 // ------------------------------------------------------------ modo seguro --
@@ -406,6 +429,24 @@ void readCoreDump() {
   const uint32_t depth = sum.exc_bt_info.depth;
   gCoreDump.addrCount = static_cast<uint8_t>(depth < feature::kCoreDumpAddrs ? depth : feature::kCoreDumpAddrs);
   for (uint8_t i = 0; i < gCoreDump.addrCount; ++i) gCoreDump.addrs[i] = sum.exc_bt_info.bt[i];
+  // A-P3.15: o resumo traz o elf_sha256 de quem travou como texto hex (só as
+  // primeiras letras). Guardamos 4 bytes para a página comparar com o atual.
+  static_assert(sizeof(sum.app_elf_sha256) / 2 > feature::kCoreDumpElfSize, "elf do travamento curto");
+  bool elfOk = true;
+  for (uint8_t i = 0; i < 2 * feature::kCoreDumpElfSize && elfOk; ++i) {
+    const char c = static_cast<char>(sum.app_elf_sha256[i]);
+    const int v = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : -1;
+    if (v < 0) {
+      elfOk = false;
+      break;
+    }
+    gCoreDump.elf[i / 2] = static_cast<uint8_t>(gCoreDump.elf[i / 2] | (v << ((i % 2) ? 0 : 4)));
+    gCoreDumpElfHex[i] = c;
+  }
+  if (!elfOk) {
+    memset(gCoreDump.elf, 0, sizeof(gCoreDump.elf));
+    gCoreDumpElfHex[0] = 0;
+  }
   Serial.printf("leverless: TRAVAMENTO ANTERIOR: tarefa %s PC 0x%08lx backtrace:", gCoreDump.task,
                 static_cast<unsigned long>(gCoreDump.pc));
   for (uint8_t i = 0; i < gCoreDump.addrCount; ++i)
@@ -415,14 +456,25 @@ void readCoreDump() {
 }
 
 // Só por pedido explícito (comando 11 do WebHID ou POST no Wi-Fi), depois de
-// a página copiar o resumo. Apaga a partição coredump (~0,5 s parado).
+// a página copiar o resumo. Apaga a partição coredump setor a setor,
+// alimentando o watchdog entre um e outro (A-P3.20: os 64 KB de uma vez
+// passam perto dos 2 s do WDT numa flash lenta). Sem criptografia de flash
+// (o projeto não usa), apagar é o que esp_core_dump_image_erase faz.
 void clearCoreDump() {
-  const esp_err_t e = esp_core_dump_image_erase();
+  const esp_partition_t* part =
+      esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr);
+  esp_err_t e = part == nullptr ? ESP_ERR_NOT_FOUND : ESP_OK;
+  constexpr uint32_t kSector = 4096;
+  for (uint32_t off = 0; e == ESP_OK && part != nullptr && off < part->size; off += kSector) {
+    e = esp_partition_erase_range(part, off, kSector);
+    esp_task_wdt_reset();
+  }
   if (e != ESP_OK) {
     Serial.printf("leverless: ERRO ao apagar o relatório de travamento: %s\n", esp_err_to_name(e));
     return;
   }
   gCoreDump = feature::CoreDump{};
+  gCoreDumpElfHex[0] = 0;
   usbSetCoreDump(gCoreDump);
   Serial.println("leverless: relatório de travamento apagado");
 }
@@ -439,22 +491,30 @@ const esp_partition_t* backupPartition() {
 
 // Lê só o começo de cada setor (cabeçalho + até 256 bytes de carga).
 constexpr size_t kBackupReadSize = cfgbackup::kHeaderSize + 256;
+static_assert(kConfigSize <= kBackupReadSize - cfgbackup::kHeaderSize,
+              "a leitura da cópia A/B precisa caber a config inteira (A-P3.5)");
 uint8_t gBackupBuf[2][kBackupReadSize];
 
+// false = sem partição ou erro de leitura (aí ninguém grava: um seq lido
+// errado faria a cópia velha "ganhar", A-P3.5).
 bool backupRead(cfgbackup::SlotInfo& a, cfgbackup::SlotInfo& b) {
   const esp_partition_t* part = backupPartition();
   if (part == nullptr) return false;
   for (uint8_t i = 0; i < 2; ++i) {
-    if (esp_partition_read(part, cfgbackup::kSlotOffset[i], gBackupBuf[i], kBackupReadSize) != ESP_OK)
-      memset(gBackupBuf[i], 0xFF, kBackupReadSize);
+    const esp_err_t e = esp_partition_read(part, cfgbackup::kSlotOffset[i], gBackupBuf[i], kBackupReadSize);
+    if (e != ESP_OK) {
+      Serial.printf("leverless: ERRO ao ler a cópia A/B: %s\n", esp_err_to_name(e));
+      return false;
+    }
   }
   a = cfgbackup::decodeSlot(gBackupBuf[0], kBackupReadSize);
   b = cfgbackup::decodeSlot(gBackupBuf[1], kBackupReadSize);
   return true;
 }
 
-// Grava `blob` (bloco da NVS, sem a senha do Wi-Fi) no setor que NÃO tem a
-// cópia mais nova. Só depois de um nvs_commit OK.
+// Grava `blob` (sempre encodeConfig de uma config lida inteira, nunca o
+// bloco cru da NVS: A-P2.6) no setor que NÃO tem a cópia mais nova. Só
+// depois de um nvs_commit OK.
 void backupWrite(const uint8_t* blob, size_t len) {
   cfgbackup::SlotInfo a, b;
   if (!backupRead(a, b) || !cfgbackup::needsWrite(a, b, blob, len)) return;
@@ -482,26 +542,25 @@ void backupErase() {
 
 // Config como vai para a flash: com a chave de trava fechada, a trava
 // gravada continua sendo a de software (a chave só força na RAM).
-Config configForStorage() {
-  Config c = config;
-  if (gLockSwitch) c.lockMenu = gSoftLock;
-  return c;
-}
+Config configForStorage() { return gLock.forStorage(config); }
 
-// false = nada da configuração na NVS (nem o bloco, nem as chaves 1.x).
-bool loadConfigFromNvs() {
+// Leitura da NVS no boot: o LoadResult (Empty se nada) e se só havia as
+// chaves do firmware 1.x (`legacy`). A decisão do que fazer é
+// cfgbackup::planBoot (pura, testada).
+LoadResult loadConfigFromNvs(bool& legacy) {
+  legacy = false;
+  LoadResult r;
   nvs_handle_t h;
   if (nvs_open(kNvsNamespace, NVS_READONLY, &h) != ESP_OK) {
     Serial.println("leverless: NVS vazia (primeiro boot ou NVS apagada)");
-    return false;
+    return r;
   }
-  bool found = false;
   size_t len = 0;
   const esp_err_t e = nvs_get_blob(h, "cfg", nullptr, &len);
   if (e == ESP_OK && len > sizeof(gStored)) {
     // Muito maior que qualquer formato conhecido: é de um firmware mais novo.
     gReadOnly = true;
-    found = true;
+    r.status = LoadStatus::Newer;
     Serial.printf("leverless: config gravada tem %u bytes (formato desconhecido): somente leitura\n",
                   static_cast<unsigned>(len));
   } else if (e == ESP_OK) {
@@ -509,14 +568,14 @@ bool loadConfigFromNvs() {
     if (nvs_get_blob(h, "cfg", gStored, &len) == ESP_OK) gStoredLen = len;
   }
   if (gStoredLen > 0) {
-    found = true;
-    const LoadResult r = loadConfig(gStored, gStoredLen, config);
+    r = loadConfig(gStored, gStoredLen, config);
     gReadOnly = configIsReadOnly(gStored, gStoredLen);
     static const char* const kStatus[] = {"ok", "recuperada", "vazia", "invalida (fabrica)",
                                           "mais nova (somente leitura)"};
     const uint8_t st = static_cast<uint8_t>(r.status);
     Serial.printf("leverless: config v%u %s", r.version, st < 5 ? kStatus[st] : "?");
     if (r.badProfiles) Serial.printf(", perfis refeitos: 0x%X", r.badProfiles);
+    if (r.badGlobal) Serial.print(", campo global refeito");
     Serial.println();
   } else if (!gReadOnly) {
     // Firmware 1.x guardava só SOCD e D-pad: leva para o perfil 1.
@@ -524,29 +583,53 @@ bool loadConfigFromNvs() {
     uint8_t v;
     if (nvs_get_u8(h, "socd", &v) == ESP_OK) {
       migrated.profiles[0].socd = static_cast<SocdMode>(v);
-      found = true;
+      legacy = true;
     }
     if (nvs_get_u8(h, "dpad", &v) == ESP_OK) {
       migrated.profiles[0].dpad = static_cast<DpadMode>(v);
-      found = true;
+      legacy = true;
     }
     if (isValid(migrated)) config = migrated;
+    else legacy = false;
   }
   nvs_close(h);
-  return found;
+  return r;
 }
+
+const char* saveResultName(feature::SaveResult r) {
+  switch (r) {
+    case feature::SaveResult::None: return "nenhuma";
+    case feature::SaveResult::Pending: return "pendente";
+    case feature::SaveResult::Ok: return "ok";
+    case feature::SaveResult::NvsError: return "erro na NVS";
+    case feature::SaveResult::SafeMode: return "modo seguro";
+    case feature::SaveResult::ReadOnly: return "somente leitura";
+  }
+  return "?";
+}
+
+feature::SaveResult saveConfigNow();
+bool restoreBeforePc();
 
 // Grava só se precisa (diferente do que está lá) e se pode (nem modo seguro
 // nem config de firmware mais novo). Confere os retornos da NVS. Depois de
-// um commit OK, atualiza a cópia A/B.
-bool saveConfig() {
+// um commit OK, atualiza a cópia A/B. O resultado vai para o diagnóstico
+// (A-P2.8): as páginas só dizem "salvo" com ele.
+feature::SaveResult saveConfig() {
+  const feature::SaveResult r = saveConfigNow();
+  gLastSave = r;
+  ++gSaveCount;
+  return r;
+}
+
+feature::SaveResult saveConfigNow() {
   if (gSafeMode || gReadOnly) {
     Serial.println(gSafeMode ? "leverless: modo seguro, configuração NÃO gravada"
                              : "leverless: config gravada é mais nova, NÃO gravada");
-    return false;
+    return gSafeMode ? feature::SaveResult::SafeMode : feature::SaveResult::ReadOnly;
   }
   const Config stored = configForStorage();
-  if (!configNeedsWrite(gStored, gStoredLen, stored)) return true;
+  if (!configNeedsWrite(gStored, gStoredLen, stored)) return feature::SaveResult::Ok;
   uint8_t blob[kConfigSize];
   encodeConfig(stored, blob);
   nvs_handle_t h;
@@ -566,31 +649,53 @@ bool saveConfig() {
   }
   if (e != ESP_OK) {
     Serial.printf("leverless: ERRO ao gravar a configuração: %s\n", esp_err_to_name(e));
-    return false;
+    return feature::SaveResult::NvsError;
   }
   memcpy(gStored, blob, sizeof(blob));
   gStoredLen = sizeof(blob);
   backupWrite(blob, sizeof(blob));
-  return true;
+  return feature::SaveResult::Ok;
+}
+
+// Cópia A/B em dia com a config lida (boot, A-P2.6/A-P3.14): encodeConfig,
+// nunca o bloco cru.
+void backupSync() {
+  uint8_t blob[kConfigSize];
+  encodeConfig(configForStorage(), blob);
+  backupWrite(blob, sizeof(blob));
 }
 
 // Gravação adiada (R2-P1.7): marca e deixa o laço gravar num momento quieto.
-void requestSave() { gSave.request(clockMs()); }
-
-// Grava agora o que estiver pendente e mede quanto o laço parou.
-void flushSave(const char* why) {
-  const uint32_t t0 = static_cast<uint32_t>(esp_timer_get_time());
-  saveConfig();
-  gSave.recordStall(static_cast<uint32_t>(esp_timer_get_time()) - t0);
-  gSave.done();
-  if (why) Serial.printf("leverless: %s gravado (%lu us parado)\n", why,
-                         static_cast<unsigned long>(static_cast<uint32_t>(esp_timer_get_time()) - t0));
+void requestSave() {
+  gSave.request(clockMs());
+  gLastSave = feature::SaveResult::Pending;
 }
 
-// Padrão de fábrica: apaga o bloco (vale também com config mais nova e no
-// modo seguro, onde é a saída de um laço de travamentos causado pela config),
-// a cópia A/B e a senha do Wi-Fi.
+// Grava agora o que estiver pendente e mede quanto o laço parou. O comando
+// 1 do WebHID (aplicar) só vira "executado" aqui (A-P2.8).
+feature::SaveResult flushSave(const char* why) {
+  const uint32_t t0 = static_cast<uint32_t>(esp_timer_get_time());
+  const feature::SaveResult r = saveConfig();
+  const uint32_t stall = static_cast<uint32_t>(esp_timer_get_time()) - t0;
+  gSave.recordStall(stall);
+  gSave.done();
+  if (gUsbApplyWaiting) {
+    gUsbApplyWaiting = false;
+    if (r != feature::SaveResult::Ok) restoreBeforePc();
+    usbSetStatus(r == feature::SaveResult::Ok ? feature::Status::Done : feature::Status::SaveFailed);
+  }
+  if (why) Serial.printf("leverless: %s: gravação %s (%lu us parado)\n", why, saveResultName(r),
+                         static_cast<unsigned long>(stall));
+  return r;
+}
+
+// Padrão de fábrica: apaga a cópia A/B, o bloco (vale também com config mais
+// nova e no modo seguro, onde é a saída de um laço de travamentos causado
+// pela config) e a senha do Wi-Fi. A cópia vai primeiro (A-P3.24): uma queda
+// de energia entre os dois passos não pode deixar a NVS vazia com a cópia
+// boa, que o boot restauraria (desfazendo a fábrica em silêncio).
 void eraseStoredConfig() {
+  backupErase();
   nvs_handle_t h;
   if (nvs_open(kNvsNamespace, NVS_READWRITE, &h) == ESP_OK) {
     const esp_err_t ek = nvs_erase_key(h, "cfg");
@@ -603,23 +708,23 @@ void eraseStoredConfig() {
   gStoredLen = 0;
   gReadOnly = false;
   gSave.done();
-  backupErase();
   webErasePassword();
 }
 
-// R2-P1.8: NVS sem configuração e cópia A/B válida -> restaura e volta a
-// gravar na NVS.
-void restoreFromBackup() {
+// R2-P1.8 / A-P2.6: NVS vazia ou inválida e cópia A/B válida -> restaura
+// (quem chama grava de novo na NVS). true se restaurou.
+bool restoreFromBackup() {
   cfgbackup::SlotInfo a, b;
-  if (!backupRead(a, b)) return;
+  if (!backupRead(a, b)) return false;
   Config c;
   const int idx = cfgbackup::restore(a, b, c);
-  if (idx < 0) return;
+  if (idx < 0) return false;
   config = c;
   gConfigRestored = true;
-  Serial.printf("leverless: NVS sem configuração; RESTAURADA da cópia %c (seq %lu) da partição spiffs\n",
+  Serial.printf("leverless: config da NVS ausente ou inválida; RESTAURADA da cópia %c (seq %lu) da"
+                " partição spiffs\n",
                 idx == 0 ? 'A' : 'B', static_cast<unsigned long>(idx == 0 ? a.seq : b.seq));
-  saveConfig();
+  return true;
 }
 
 void logConfig(const char* why) {
@@ -628,7 +733,7 @@ void logConfig(const char* why) {
                 FW_VERSION_STRING, why, static_cast<unsigned>(config.mode), config.active + 1u, p.name,
                 static_cast<unsigned>(p.socd), static_cast<unsigned>(p.dpad), p.fourWay ? 1u : 0u,
                 static_cast<unsigned>(p.targetGame), config.lockMenu ? 1u : 0u,
-                gLockSwitch ? " (chave)" : "", config.orientation);
+                gLock.closed() ? " (chave)" : "", config.orientation);
 }
 
 uint8_t featureFlags() {
@@ -637,7 +742,7 @@ uint8_t featureFlags() {
   if (gSafeMode) f |= feature::kFlagSafeMode;
   if (gOledOk) f |= feature::kFlagOled;
   if (usbMeasuring()) f |= feature::kFlagMeasuring;
-  if (gLockSwitch) f |= feature::kFlagLockSwitch;
+  if (gLock.closed()) f |= feature::kFlagLockSwitch;
   if (usbPollingTest()) f |= feature::kFlagPollingTest;
   if (gConfigRestored) f |= feature::kFlagConfigRestored;
   return f;
@@ -650,14 +755,9 @@ void applyDebounce() {
 
 // Chamado quando a configuração muda com o controle ligado.
 void configChanged() {
-  // setMode zera a ordem das direções (Última/Primeira vence): só se mudou,
-  // para um ajuste qualquer (contraste, perfil com o mesmo SOCD) não soltar
-  // uma direção segurada.
-  if (socd.mode() != effectiveSocd(config)) socd.setMode(effectiveSocd(config));
-  if (config.active != gActiveSeen) {
-    fourWay.reset();
-    gActiveSeen = config.active;
-  }
+  // SOCD só se mudou (para não soltar uma direção segurada) e 4 direções
+  // zerado se o perfil ativo trocou (input_pipeline.h).
+  gPipe.configChanged(config);
   applyDebounce();
   if (gOledOk) oledSetContrast(config.oledContrast);
   usbPublishConfig(config);
@@ -678,7 +778,7 @@ void configChanged() {
 
 void factoryReset(const char* why) {
   config = Config{};
-  gLockSwitch = false;  // a fábrica grava a trava desligada (a chave volta a forçar no boot)
+  gLock.forgetForFactory();  // a fábrica grava a trava desligada (a chave volta a forçar no boot)
   eraseStoredConfig();
   restartNow(why);
 }
@@ -688,7 +788,7 @@ void factoryReset(const char* why) {
 // Piscadas do SOCD e do perfil (e bipes, sem a trava); com OLED, a tela
 // Sobre com versão, build, elf_sha256 e o estado.
 void showStatus(uint32_t now, bool about) {
-  ledsShowPlan(statusPlan(effectiveSocd(config), config.active), now);
+  ledsShowPlan(statusPlan(effectiveSocd(config), config.active, conformityFlags(config.profile())), now);
   if (!about || !gOledOk) return;
   OledAbout a;
   const Profile& p = config.profile();
@@ -697,7 +797,7 @@ void showStatus(uint32_t now, bool about) {
   (void)snprintf(a.line[2], sizeof(a.line[2]), "ELF %s", gElfHex);
   (void)snprintf(a.line[3], sizeof(a.line[3]), "P%u %.11s", config.active + 1u, p.name);
   (void)snprintf(a.line[4], sizeof(a.line[4]), "SOCD %s%s", socdName(effectiveSocd(config)),
-                 config.lockMenu ? (gLockSwitch ? " TRAVA CH" : " TRAVA") : "");
+                 config.lockMenu ? (gLock.closed() ? " TRAVA CH" : " TRAVA") : "");
   const char* warn = conformityShortText(conformityFlags(p));
   (void)snprintf(a.line[5], sizeof(a.line[5]), "%s",
                  gCoreDump.present ? "TRAVAMENTO GRAVADO"
@@ -709,39 +809,18 @@ void showStatus(uint32_t now, bool about) {
 
 // ------------------------------------------- chave de trava (R2-P2.11) ----
 
-void lockSwitchApply(bool closed, uint32_t now) {
-  if (closed == gLockSwitch) return;
-  if (closed) {
-    gSoftLock = config.lockMenu;
-    gLockSwitch = true;
-    config.lockMenu = true;
-    if (gOledOk) oledFlash("TRAVA", "CHAVE");
-    if (!gSoftLock) showStatus(now, false);  // ativou a trava
-  } else {
-    gLockSwitch = false;
-    config.lockMenu = gSoftLock;  // volta a valer a trava por software
-    if (gOledOk) oledFlash("TRAVA", gSoftLock ? "LIGADA" : "DESLIGADA");
-  }
-  configChanged();
-  logConfig(closed ? "chave de trava fechada" : "chave de trava aberta");
-}
-
 // No boot (também no modo seguro, só na RAM): chave fechada força a trava
 // desde já, antes dos combos de boot.
 void lockSwitchBoot() {
-  gLockSwitch = gLockRawLast = lockSwitchClosed();
-  if (!gLockSwitch) return;
-  gSoftLock = config.lockMenu;
-  config.lockMenu = true;
-  Serial.println("leverless: chave de trava fechada: trava forçada");
+  gLock.boot(lockSwitchClosed(), config);
+  if (gLock.closed()) Serial.println("leverless: chave de trava fechada: trava forçada");
 }
 
 // Regras da trava conferidas a cada volta, venha a mudança de onde vier
 // (atalho, menu, chave, configurador por cabo ou Wi-Fi): com a chave fechada
 // a trava fica ligada; com a trava, o teste de polling desliga (R2-P2.5).
 void enforceLock() {
-  if (gLockSwitch && !config.lockMenu) {
-    config.lockMenu = true;
+  if (gLock.enforce(config)) {
     configChanged();
     Serial.println("leverless: chave de trava fechada: trava forçada de novo");
   }
@@ -755,13 +834,16 @@ void enforceLock() {
 // Debounce próprio de 20 ms (o da matriz é configurável e pode ser 0).
 void lockSwitchPoll(uint32_t now) {
   if (kLockMask == 0) return;
-  const bool raw = lockSwitchClosed();
-  if (raw != gLockRawLast) {
-    gLockRawLast = raw;
-    gLockRawSinceUs = now;
-    return;
+  const LockSwitch::Event ev = gLock.poll(lockSwitchClosed(), now, config);
+  if (ev == LockSwitch::Event::None) return;
+  if (ev == LockSwitch::Event::Closed) {
+    if (gOledOk) oledFlash("TRAVA", "CHAVE");
+    if (!gLock.softLock()) showStatus(now, false);  // ativou a trava
+  } else if (gOledOk) {
+    oledFlash("TRAVA", gLock.softLock() ? "LIGADA" : "DESLIGADA");
   }
-  if (raw != gLockSwitch && now - gLockRawSinceUs >= kLockSwitchDebounceUs) lockSwitchApply(raw, now);
+  configChanged();
+  logConfig(ev == LockSwitch::Event::Closed ? "chave de trava fechada" : "chave de trava aberta");
 }
 
 // ------------------------------------------------------- menu do OLED ----
@@ -791,6 +873,7 @@ bool takeWebNext() {
 // Desenha o menu quando algo muda (e a telemetria/histórico 4 vezes por segundo).
 void menuDraw(uint32_t now) {
   static uint32_t lastRev = 0xFFFFFFFF, lastDrawUs = 0;
+  const Menu& menu = gPipe.menu();
   if (menu.revision() == lastRev && !(menu.showsTelemetry() && now - lastDrawUs >= 250000)) return;
   lastRev = menu.revision();
   lastDrawUs = now;
@@ -940,13 +1023,19 @@ void fillDiag() {
   gDiag.flags = 0;
   if (gCoreDump.present) gDiag.flags |= feature::kDiagCoreDump;
   if (gConfigRestored) gDiag.flags |= feature::kDiagConfigRestored;
-  if (gLockSwitch) gDiag.flags |= feature::kDiagLockSwitch;
+  if (gLock.closed()) gDiag.flags |= feature::kDiagLockSwitch;
   if (config.wifiDisabled) gDiag.flags |= feature::kDiagWifiDisabled;
+  if (gNoBackup) gDiag.flags |= feature::kDiagNoBackup;
   gDiag.stuckMask = gStuck.mask();
   gDiag.stuckReason = gStuck.reason();
   gDiag.shortTest = gShortTest;
   gDiag.saveStallUs = gSave.maxStallUs();
   gDiag.gpioDivergences = gGpioDivergences;
+  gDiag.lastSave = gLastSave;
+  gDiag.saveCount = gSaveCount;
+  gDiag.loadStatus = static_cast<uint8_t>(gLoad.status);
+  gDiag.loadBadProfiles = gLoad.badProfiles;
+  gDiag.loadBadGlobal = gLoad.badGlobal;
 }
 
 void doShortTest(const char* from) {
@@ -962,50 +1051,132 @@ void doShortTest(const char* from) {
 }
 
 // Apagar o core dump pedido (comando 11 ou POST no Wi-Fi): recusado com a
-// trava; executado só num momento quieto.
-void clearCrashLoop(uint32_t physical) {
-  if (!gClearCrashPending) return;
+// trava; executado só num momento quieto (a mesma regra da gravação adiada:
+// 1,5 s sem botão, fora os presos); sem ele em kClearCrashDeadlineMs desiste
+// (situação 4, prazo expirou), para não parar o laço horas depois (A-P3.20).
+void clearCrashLoop(uint32_t quiet, uint32_t nowMs) {
+  gClearCrash.noteInput(nowMs, quiet);
+  if (!gClearCrash.pending()) return;
   if (config.lockMenu) {
-    gClearCrashPending = false;
+    gClearCrash.done();
     if (gClearCrashFromUsb) usbSetStatus(feature::Status::Locked);
     Serial.println("leverless: apagar o relatório de travamento recusado (trava ligada)");
     return;
   }
-  if (physical != 0 || gConfirm.active() || menu.isOpen()) return;
-  gClearCrashPending = false;
-  clearCoreDump();
-  if (gClearCrashFromUsb) usbSetStatus(feature::Status::Done);
+  if (gClearCrash.due(nowMs, quiet, gConfirm.active() || gPipe.menu().isOpen(), false)) {
+    gClearCrash.done();
+    clearCoreDump();
+    if (gClearCrashFromUsb) usbSetStatus(feature::Status::Done);
+    return;
+  }
+  if (gClearCrash.sinceRequestMs(nowMs) >= kClearCrashDeadlineMs) {
+    gClearCrash.done();
+    if (gClearCrashFromUsb) usbSetStatus(feature::Status::ConfirmExpired);
+    Serial.println("leverless: apagar o relatório de travamento: sem momento quieto em 10 s, desisti");
+  }
 }
 
 // --------------------------------------------------------- WebHID ----
 
-void applyFromPc(const Config& next, const char* why) {
+// Config vinda do PC (WebHID ou Wi-Fi) passa a valer; a anterior fica
+// guardada para restoreBeforePc. Com a chave fechada, a página sempre manda
+// a trava ligada (o campo fica bloqueado): esse 1 forçado NÃO muda a trava de
+// software, que é a gravada (forStorage) e a que volta ao abrir a chave
+// (achado 3, regra combinada: "abra a chave para destravar" continua valendo).
+void takeFromPc(const Config& next) {
+  gBeforePc = config;
   config = next;
-  enforceLock();     // chave fechada: a trava continua ligada
-  requestSave();     // grava num momento quieto (R2-P1.7)
+  enforceLock();  // chave fechada: a trava continua ligada
+}
+
+void applyFromPc(const Config& next, const char* why) {
+  takeFromPc(next);
+  requestSave();  // grava num momento quieto (R2-P1.7)
   configChanged();
+  gPcRev = gConfigRev;
   logConfig(why);
 }
 
-void webHidCommands(uint32_t physical, uint32_t now) {
-  Config fromWeb;
-  const feature::Command cmd = usbTakeCommand(fromWeb);
+// A gravação da config vinda do PC falhou: volta a anterior, se nada mais
+// mudou desde então (atalho, menu, chave). true se voltou.
+bool restoreBeforePc() {
+  if (gConfigRev != gPcRev) {
+    Serial.println("leverless: gravação falhou e a config mudou depois: fica a atual");
+    return false;
+  }
+  config = gBeforePc;
+  enforceLock();
+  configChanged();
+  gPcRev = gConfigRev;
+  logConfig("gravação falhou: configuração anterior de volta");
+  return true;
+}
+
+// Somente leitura (config de firmware mais novo) ou modo seguro: a config do
+// PC é recusada antes de valer, nem na RAM (como o Wi-Fi). O diagnóstico
+// mostra o motivo (saveConfig recusa sem tocar na NVS).
+bool refusedFromPc() {
+  if (!gReadOnly && !gSafeMode) return false;
+  saveConfig();
+  return true;
+}
+
+// A configuração nova só vale depois de enumerar de novo (modo USB,
+// subtipo ou XInput completo diferentes do que está no barramento, A-P3.19).
+// Compara com o que foi enumerado, não com `config` (achado 1).
+bool needsReenumerate(const Config& next) {
+  return next.mode != usbActiveMode() || next.xinputSubtype != usbActiveSubtype() ||
+         next.xinputFull != usbActiveXInputFull();
+}
+
+// `quiet`: botões físicos sem os presos (a confirmação física os ignora).
+void webHidCommands(uint32_t quiet, uint32_t now) {
+  // A-P3.21: sem comando pendente, nada de spinlock nem de Config na pilha.
+  if (!usbCommandPending()) return;
+  Config& fromWeb = gIncoming;
+  feature::Command cmd = usbTakeCommand(fromWeb);
+  if ((cmd == feature::Command::Apply || cmd == feature::Command::SaveReboot) && refusedFromPc()) {
+    usbSetStatus(feature::Status::SaveFailed);
+    Serial.println("leverless: configuração web recusada: somente leitura ou modo seguro");
+    return;
+  }
+  // A-P3.19: "aplicar" que troca o que foi enumerado vira "salvar e
+  // reiniciar" (o mesmo que o menu faz); senão o controle seguiria no modo
+  // velho com config.mode dizendo outro.
+  if (cmd == feature::Command::Apply && needsReenumerate(fromWeb)) {
+    cmd = feature::Command::SaveReboot;
+    Serial.println("leverless: aplicar com modo USB novo: vira salvar e reiniciar");
+  }
   switch (cmd) {
     case feature::Command::None:
       return;
     case feature::Command::Apply:
+      // Fica "aceito" até a gravação adiada rodar: aí "executado" ou
+      // "gravação falhou" (flushSave, A-P2.8).
       applyFromPc(fromWeb, "configuração web aplicada");
-      usbSetStatus(feature::Status::Done);
+      usbSetStatus(feature::Status::Accepted);
+      gUsbApplyWaiting = true;
       return;
-    case feature::Command::SaveReboot:
+    case feature::Command::SaveReboot: {
       applyFromPc(fromWeb, "configuração web salva");
-      flushSave("configuração web");
+      gUsbApplyWaiting = false;
+      const feature::SaveResult r = flushSave("configuração web");
+      if (r != feature::SaveResult::Ok) {
+        // Sem gravar não reinicia (A-P2.8): no modo seguro o reinício por
+        // software zeraria o contador e voltaria a config que travava. A
+        // anterior volta (o USB continua enumerado com ela).
+        restoreBeforePc();
+        usbSetStatus(feature::Status::SaveFailed);
+        Serial.println("leverless: salvar e reiniciar: gravação falhou, NÃO reiniciei");
+        return;
+      }
       usbSetStatus(feature::Status::Done);
       delay(kReplyBeforeRestartMs);  // a tarefa usbd segue respondendo a página
       restartNow("pedido do navegador");  // modo USB novo só vale depois de enumerar de novo
+    }
     case feature::Command::Factory:
     case feature::Command::Bootloader:
-      startConfirm(cmd, false, physical, now);
+      startConfirm(cmd, false, quiet, now);
       return;
     case feature::Command::MeasureOn:
     case feature::Command::MeasureOff:
@@ -1032,8 +1203,8 @@ void webHidCommands(uint32_t physical, uint32_t now) {
                                                                : feature::Status::Done);
       return;
     case feature::Command::ClearCrash:
-      // Fica "aceito" até apagar (clearCrashLoop): sem botão apertado.
-      gClearCrashPending = true;
+      // Fica "aceito" até apagar (clearCrashLoop): num momento quieto.
+      gClearCrash.request(clockMs());
       gClearCrashFromUsb = true;
       return;
   }
@@ -1142,15 +1313,16 @@ void oledGame(uint32_t physical, uint32_t oriented, bool noUsb, uint8_t xinputPl
 // Sem USB de controle: lê os botões, aplica remapeamento, trava e SOCD só
 // para mostrar na página, e atende o que a página pedir.
 
-void webModeLoop(uint32_t now, uint32_t nowMsec, uint32_t raw, uint32_t physical, uint32_t oriented) {
+void webModeLoop(uint32_t now, uint32_t nowMsec, uint32_t raw, uint32_t physical) {
   telemetry.update(raw, physical, now);
   gStuck.update(physical, nowMsec);
-  confirmLoop(physical, now);
+  const uint32_t quiet = physical & ~gStuck.mask();  // A-P2.1
+  confirmLoop(quiet, now);
   const Profile& p = config.profile();
-  uint32_t logical = applyLock(applyRemap(oriented, p), config);
-  logical = gToggle.apply(logical, gConfirm.active() ? 0 : effectiveToggleMask(config));
-  if (p.fourWay) logical = fourWay.apply(logical);
-  const uint32_t output = socd.apply(logical);
+  // Mesma cadeia do jogo (A-P2.4), só para a página mostrar.
+  const InputPipeline::Frame f = gPipe.stepWifi(physical, gConfirm.active(), config);
+  const uint32_t logical = f.logical;
+  const uint32_t output = f.output;
 
   if (now - gLastPublishUs >= 20000) {  // 50 vezes por segundo basta
     gLastPublishUs = now;
@@ -1183,7 +1355,7 @@ void webModeLoop(uint32_t now, uint32_t nowMsec, uint32_t raw, uint32_t physical
     // formata numa cópia, mas o texto apontado continua aqui)
     s.profileName = p.name;
     s.targetGame = static_cast<uint8_t>(p.targetGame);
-    s.lockSwitch = gLockSwitch;
+    s.lockSwitch = gLock.closed();
     s.pollingTest = false;
     s.configRestored = gConfigRestored;
     s.saveStallUs = gSave.maxStallUs();
@@ -1196,32 +1368,58 @@ void webModeLoop(uint32_t now, uint32_t nowMsec, uint32_t raw, uint32_t physical
     s.coreDumpPc = gCoreDump.pc;
     s.coreDumpAddrCount = gCoreDump.addrCount;
     s.coreDumpAddrs = gCoreDump.addrs;
+    s.coreDumpElf = gCoreDump.present && gCoreDumpElfHex[0] ? gCoreDumpElfHex : nullptr;
     s.elfSha = gElfHex;
     s.buildId = FW_BUILD;
+    s.lastSave = static_cast<uint8_t>(gLastSave);
+    s.saveCount = gSaveCount;
+    s.loadStatus = static_cast<uint8_t>(gLoad.status);
+    s.loadBadProfiles = gLoad.badProfiles;
+    s.loadBadGlobal = gLoad.badGlobal;
+    s.noBackup = gNoBackup;
     webPublish(config, s);
   }
 
-  Config fromWeb;
-  if (webTakeConfig(fromWeb) && configChangeAllowed(config, fromWeb)) {
-    config = fromWeb;
-    enforceLock();  // chave fechada: a trava continua ligada
-    flushSave("configuração (Wi-Fi)");  // ninguém joga no modo Wi-Fi
-    configChanged();
-    logConfig("configuração (Wi-Fi) salva");
+  // POST /api/config: o pedido HTTP espera a resposta (A-P2.8). Recusada
+  // com a trava (mudança proibida) e com a config de firmware mais novo
+  // (somente leitura: nada muda, nem na RAM).
+  Config& fromWeb = gIncoming;
+  if (webTakeConfig(fromWeb)) {
+    if (!configChangeAllowed(config, fromWeb)) {
+      webConfigReply(WebConfigReply::Locked);
+      Serial.println("leverless: configuração (Wi-Fi) recusada: trava ligada");
+    } else if (gReadOnly || gSafeMode) {
+      webConfigReply(WebConfigReply::ReadOnly);
+      Serial.println("leverless: configuração (Wi-Fi) recusada: somente leitura");
+    } else {
+      takeFromPc(fromWeb);
+      const feature::SaveResult r = flushSave("configuração (Wi-Fi)");  // ninguém joga no modo Wi-Fi
+      if (r != feature::SaveResult::Ok) {
+        // A anterior volta: a página diz "segue com a configuração anterior".
+        config = gBeforePc;
+        enforceLock();
+      }
+      configChanged();
+      logConfig(r == feature::SaveResult::Ok ? "configuração (Wi-Fi) aplicada"
+                                             : "configuração (Wi-Fi) NÃO gravada, a anterior segue");
+      webConfigReply(r == feature::SaveResult::Ok ? WebConfigReply::Saved : WebConfigReply::SaveFailed);
+    }
   }
+  // Senha nova da rede (A-P2.10): o OLED deixa de mostrar a antiga.
+  if (webPoll(now) && gOledOk) oledSetWebInfo(webSsid(), "");
   switch (webTakeCommand()) {
     case WebCommand::ResetCounters:
       telemetry.reset();
       break;
     case WebCommand::Factory:
       if (!config.lockMenu && !gConfirm.active())
-        startConfirm(feature::Command::Factory, true, physical, now);
+        startConfirm(feature::Command::Factory, true, quiet, now);
       break;
     case WebCommand::ShortTest:
       doShortTest("Wi-Fi");
       break;
     case WebCommand::ClearCrash:
-      gClearCrashPending = true;  // clearCrashLoop: recusa com a trava
+      gClearCrash.request(nowMsec);  // clearCrashLoop: recusa com a trava
       gClearCrashFromUsb = false;
       break;
     case WebCommand::Restart:
@@ -1229,10 +1427,10 @@ void webModeLoop(uint32_t now, uint32_t nowMsec, uint32_t raw, uint32_t physical
     case WebCommand::None:
       break;
   }
-  clearCrashLoop(physical);
+  clearCrashLoop(quiet, nowMsec);
   if (webIdleExpired(now) && !gConfirm.active()) restartNow("modo configuração sem uso");
 
-  if (gIdleTicker.due(nowMsec, physical == 0 && !gConfirm.active())) {
+  if (gIdleTicker.due(nowMsec, quiet == 0 && !gConfirm.active())) {
     gGpioDivergences += reapplyGpio();
     updateStacks();
   }
@@ -1284,52 +1482,114 @@ void startWebMode() {
   memset(password, 0, sizeof(password));
 }
 
-// Combos de boot que gravam ou apagam (R2-P2.16 e R2-P2.20): só valem se os
-// botões forem soltos em até 5 s; com a trava, só os de modo USB, e só se
-// segurados 1,5 s (o LED pisca a cor do modo novo enquanto conta). Devolve
-// os botões que fazem parte de um combo aceito (não contam como presos).
-uint32_t bootCombos(uint32_t held) {
-  const uint32_t oriented = applyOrientation(held, config.orientation);
+// Combos de boot (R2-P2.16, R2-P2.20 e A-P1.1): TODOS, inclusive o do Wi-Fi
+// (S2 sozinho), só valem se os botões forem soltos em até 5 s; com a trava,
+// só os de modo USB, e só se segurados 1,5 s (o LED pisca a cor do modo novo
+// enquanto conta). S2 preso não entra no Wi-Fi: o boot segue no modo normal
+// e o S2 vira entrada presa (SinceBoot).
+struct BootComboOutcome {
+  uint32_t mask = 0;   // botões de um combo aceito (não contam como presos)
+  bool web = false;    // entrar no modo configuração por Wi-Fi
+  bool saved = false;  // o combo já gravou a configuração
+};
+
+BootComboOutcome bootCombos(uint32_t held) {
+  BootComboOutcome out;
+  const BootComboPlan plan = planBootCombo(held, config);
+  if (plan.kind == BootComboKind::None) return out;
   const bool locked = config.lockMenu;
-  const bool factory = held == (btn::S1 | btn::S2 | btn::A1) && !locked;
-  Config next = config;
-  if (!applyBootCombo(oriented, next) && !factory) {
-    logConfig("boot");
-    return 0;
-  }
-  Serial.printf("leverless: combo de boot: solte os botões em até 5 s%s\n",
+  const bool web = plan.kind == BootComboKind::WebMode;
+  const bool factory = plan.kind == BootComboKind::Factory;
+  Serial.printf("leverless: combo de boot%s: solte os botões em até 5 s%s\n", web ? " (modo Wi-Fi)" : "",
                 locked ? " (trava ligada: segure 1,5 s antes de soltar)" : "");
   BootComboGate gate;
   uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
-  gate.begin(oriented, locked, now);
+  gate.begin(applyOrientation(held, config.orientation), locked, now);
   LedState led;
   led.mode = config.mode;
-  led.bootComboWhite = factory || next.mode == config.mode;
-  led.bootComboMode = next.mode;
+  led.bootComboWhite = web || factory || plan.next.mode == config.mode;
+  led.bootComboMode = plan.next.mode;
   while (gate.update(applyOrientation(readRaw(), config.orientation), now) == BootGateResult::Waiting) {
     // Pisca enquanto conta; com a trava, fixo quando já pode soltar.
     led.bootCombo = !(locked && gate.holdReached(now));
     led.layer = !led.bootCombo;  // "fixo" (branco ou a cor do modo novo, abaixo)
     if (led.layer && !led.bootComboWhite) {
       led.layer = false;
-      led.mode = next.mode;
+      led.mode = plan.next.mode;
     }
     ledsUpdate(led, now);
     vTaskDelay(pdMS_TO_TICKS(5));
     now = static_cast<uint32_t>(esp_timer_get_time());
   }
   if (gate.result() != BootGateResult::Apply) {
-    Serial.println("leverless: combo de boot IGNORADO (não soltou em 5 s, soltou cedo com a trava ou"
-                   " apertou outro botão)");
-    logConfig("boot");
-    return 0;
+    Serial.println(web ? "leverless: modo Wi-Fi IGNORADO (Start não foi solto em 5 s: preso?); seguindo no"
+                         " modo normal"
+                       : "leverless: combo de boot IGNORADO (não soltou em 5 s, soltou cedo com a trava ou"
+                         " apertou outro botão)");
+    return out;
+  }
+  out.mask = held;
+  if (web) {
+    out.web = true;
+    return out;
   }
   if (factory) eraseStoredConfig();  // apaga também a senha e a cópia A/B
-  config = next;
+  config = plan.next;
   saveConfig();  // no boot ninguém está jogando: grava já
+  out.saved = true;
   logConfig(factory ? "padrão de fábrica (combo de boot)" : "combo de boot salvo");
-  return held;
+  return out;
 }
+
+// --------------------------------------------- laço: ganchos da cadeia ----
+// Os efeitos que a InputPipeline pede no ponto certo da cadeia (A-P2.4).
+struct LoopHooks : InputPipeline::Hooks {
+  uint32_t quiet = 0;  // físicos sem os presos (A-P2.1)
+  uint32_t nowMs = 0;
+
+  void afterMenu(MenuCommand cmd, bool opened, uint32_t nowUs) override {
+    const Menu& menu = gPipe.menu();
+    if (opened) gBeforeMenu = config;
+    if (menu.isOpen()) oledSetContrast(config.oledContrast);  // contraste ao vivo
+    menuCommand(cmd, nowUs);
+    enforceLock();
+    if (gMenuShortTest && (quiet == 0 || !menu.isOpen())) {
+      gMenuShortTest = false;
+      if (menu.isOpen()) doShortTest("menu");
+    }
+  }
+
+  void onAction(Action action, uint32_t nowUs) override {
+    if (action == Action::ShowStatus) {
+      showStatus(nowUs, true);  // consulta: vale com a trava
+    } else if (action == Action::Unlock && gLock.closed()) {
+      oledFlash("TRAVA", "CHAVE");  // a chave fechada não deixa destravar
+      Serial.println("leverless: destravar ignorado: chave de trava fechada");
+    } else if (applyAction(action, config)) {
+      gPipe.hotkeys().markChanged();
+      configChanged();
+      flashAction(action);
+      // A-P3.3: o estado novo pisca UMA vez, quando a camada fecha
+      // (takeSaveRequest, abaixo), também ao ligar a trava pela camada.
+      enforceLock();
+    }
+  }
+
+  void beforeGame(uint32_t nowUs) override {
+    // A camada de atalhos fechou depois de mudar algo: pisca o estado novo e
+    // grava num momento quieto (R2-P1.7).
+    if (gPipe.hotkeys().takeSaveRequest()) {
+      requestSave();
+      showStatus(nowUs, false);
+      logConfig("atalho");
+    }
+    // Configuração e comandos vindos da página web (WebHID).
+    webHidCommands(quiet, nowUs);
+    enforceLock();
+    clearCrashLoop(quiet, nowMs);
+  }
+};
+LoopHooks gHooks;
 
 }  // namespace
 
@@ -1347,6 +1607,10 @@ void setup() {
   ledsBegin();
   esp_rom_delay_us(5000);  // pull-ups estabilizarem antes de ler os combos de boot
   readCoreDump();
+  gNoBackup = backupPartition() == nullptr;
+  if (gNoBackup)
+    Serial.println("leverless: AVISO: sem partição spiffs no esquema de partições: SEM cópia A/B da"
+                   " configuração (use o esquema padrão de 8 MB)");
 
   uint32_t comboMask = 0;
   const uint32_t held = readRaw();
@@ -1358,27 +1622,30 @@ void setup() {
                    " desconecte e reconecte o cabo para sair");
     lockSwitchBoot();  // a chave vale também aqui (só na RAM)
   } else {
-    if (!loadConfigFromNvs() && !gReadOnly) restoreFromBackup();
+    // Decisão pura e testada (config_backup.h, A-P2.6/A-P3.14).
+    bool legacy = false;
+    gLoad = loadConfigFromNvs(legacy);
+    const cfgbackup::BootPlan plan = cfgbackup::planBoot(gLoad.status, gLoad.version, legacy, false);
+    const bool restored = plan.tryRestore && restoreFromBackup();
     lockSwitchBoot();  // chave fechada no boot: força a trava desde já
     const bool webNext = takeWebNext();  // consome o pedido do menu sempre
-    gWebMode = isWebConfigCombo(held, config) ||
-               (webNext && !config.lockMenu && !config.wifiDisabled);
-    if (gWebMode) {
-      comboMask = held;
+    const BootComboOutcome combo = bootCombos(held);
+    comboMask = combo.mask;
+    gWebMode = combo.web || (webNext && !config.lockMenu && !config.wifiDisabled);
+    if (!combo.saved) {
+      // Restaurada (NVS vazia ou inválida) ou de um formato antigo: grava já
+      // no formato atual (NVS e cópia). Lida inteira: só a cópia em dia.
+      if (restored || plan.migrate) saveConfig();
+      else if (plan.syncBackup) backupSync();
       logConfig("boot");
-    } else {
-      comboMask = bootCombos(held);
     }
     if (config.wifiDisabled && (held == btn::S2 || webNext))
       Serial.println("leverless: Wi-Fi desativado (sem rádio): modo configuração ignorado");
-    // Cópia A/B em dia (ex.: primeira vez com este firmware).
-    if (!gReadOnly && gStoredLen > 0) backupWrite(gStored, gStoredLen);
   }
   if (gReadOnly) Serial.println("leverless: config de firmware mais novo: nada será gravado");
   gStuck.begin(held, comboMask, clockMs());
-  gActiveSeen = config.active;
+  gPipe.begin(config);
   applyDebounce();
-  socd.setMode(effectiveSocd(config));
   usbPublishConfig(config);
   usbSetCoreDump(gCoreDump);
   fillDiag();
@@ -1414,12 +1681,9 @@ void setup() {
 void loop() {
   const int64_t now64 = esp_timer_get_time();
   const uint32_t now = static_cast<uint32_t>(now64);  // µs: só diferenças (dá a volta)
-  const uint32_t nowMs = static_cast<uint32_t>(now64 / 1000);  // do relógio de 64 bits
+  const uint32_t nowMs = msFromUs64(now64);  // do relógio de 64 bits
   const uint32_t raw = readRaw();
   const uint32_t physical = debouncer.update(raw, now);
-  // Direções na orientação certa (alavanca montada de lado ou espelhada).
-  // LEDs, a tela Leverless e a telemetria continuam com os botões físicos.
-  const uint32_t oriented = applyOrientation(physical, config.orientation);
 
   if (!gSafeMode && !gStable && now64 >= static_cast<int64_t>(kSafeModeStableUs)) {
     safeModeMarkStable(gSafeCounter);  // pânicos espaçados não se somam
@@ -1428,7 +1692,7 @@ void loop() {
   lockSwitchPoll(now);  // também no modo seguro (só RAM)
 
   if (gWebMode) {
-    webModeLoop(now, nowMs, raw, physical, oriented);
+    webModeLoop(now, nowMs, raw, physical);
     return;
   }
 
@@ -1436,79 +1700,39 @@ void loop() {
   // intervalo do laço): só contadores, poucas instruções por volta.
   telemetry.update(raw, physical, now);
   gStuck.update(physical, nowMs);
+  // A-P2.1: botões presos ficam fora de tudo que espera "nenhum botão"
+  // (gravação, reaplicar GPIO, autoteste, apagar o relatório) e das
+  // comparações exatas (menu, atalhos, confirmação). O jogo os recebe.
+  const uint32_t quiet = physical & ~gStuck.mask();
 
   // Confirmação física pedida pelo navegador: enquanto espera, nada vai
   // para o jogo, para o menu ou para os atalhos.
   const bool wasConfirming = gConfirm.active();
-  confirmLoop(physical, now);
-  if (wasConfirming && !gConfirm.active()) gAfterConfirm = oriented;
-  gAfterConfirm &= oriented;  // botão solto volta a valer
-  const uint32_t input = gConfirm.active() ? 0 : oriented & ~gAfterConfirm;
+  confirmLoop(quiet, now);
 
-  // Menu do OLED (só com display): aberto, nada segue para o jogo.
-  uint32_t afterMenu = input;
-  if (gOledOk) {
-    const bool menuWasOpen = menu.isOpen();
-    MenuCommand menuCmd;
-    if (gLockSwitch && menu.isOpen()) {
-      menu.forceClose(input, menuCmd);  // a chave de trava fechou: sai do menu
-      afterMenu = 0;
-    } else {
-      afterMenu = menu.process(input, now, config, menuCmd);
-    }
-    if (!menuWasOpen && menu.isOpen()) gBeforeMenu = config;
-    if (menu.isOpen()) oledSetContrast(config.oledContrast);  // contraste ao vivo
-    menuCommand(menuCmd, now);
-    enforceLock();
-    if (gMenuShortTest && (physical == 0 || !menu.isOpen())) {
-      gMenuShortTest = false;
-      if (menu.isOpen()) doShortTest("menu");
-    }
-  }
+  InputPipeline::Input in;
+  in.physical = physical;
+  in.stuck = gStuck.mask();
+  in.nowUs = now;
+  in.confirmActive = gConfirm.active();
+  in.confirmEnded = wasConfirming && !gConfirm.active();
+  in.menuEnabled = gOledOk;
+  in.lockSwitch = gLock.closed();
+  gHooks.quiet = quiet;
+  gHooks.nowMs = nowMs;
+  const InputPipeline::Frame frame = gPipe.step(in, config, gHooks);
+  const uint32_t output = frame.output;
+  const Menu& menu = gPipe.menu();
 
-  Action action;
-  const uint32_t passed = hotkeys.process(afterMenu, now, config, action);
-  if (action == Action::ShowStatus) {
-    showStatus(now, true);  // consulta: vale com a trava
-  } else if (action == Action::Unlock && gLockSwitch) {
-    oledFlash("TRAVA", "CHAVE");  // a chave fechada não deixa destravar
-    Serial.println("leverless: destravar ignorado: chave de trava fechada");
-  } else if (action != Action::None && applyAction(action, config)) {
-    hotkeys.markChanged();
-    configChanged();
-    flashAction(action);
-    if (action == Action::ToggleLock) showStatus(now, false);  // ativou a trava
-    enforceLock();
-  }
-  // A camada de atalhos fechou depois de mudar algo: pisca o estado novo e
-  // grava num momento quieto (R2-P1.7).
-  if (hotkeys.takeSaveRequest()) {
-    requestSave();
-    showStatus(now, false);
-    logConfig("atalho");
-  }
-
-  // Configuração e comandos vindos da página web (WebHID).
-  webHidCommands(physical, now);
-  enforceLock();
-  clearCrashLoop(physical);
-
-  const Profile& p = config.profile();
-  uint32_t logical = applyLock(applyRemap(passed, p), config);
-  // Acessibilidade (R2-P3.30). Com o menu aberto ou a confirmação física em
-  // andamento nada do "alternar" vai para o jogo: máscara 0 solta o que
-  // estava preso.
-  const bool gameBlocked = menu.isOpen() || gConfirm.active();
-  logical = gToggle.apply(logical, gameBlocked ? 0 : effectiveToggleMask(config));
-  if (hotkeys.captureHeld()) logical |= btn::CAPTURE;  // só no modo Switch
-  if (p.fourWay) logical = fourWay.apply(logical);
-  const uint32_t output = socd.apply(logical);
   const bool sent = usbSend(output, config, now);
   if (sent) latencyToggle();
-  overlaySend(output);
+  overlaySend(output, now);
 
-  // Relatório 9 (treino): só muda quando a saída muda.
-  if (config.mode == InputMode::Hid) {
+  // Relatório 9 (treino): só muda quando a saída muda. Com o canal de
+  // configuração (HID ou XInput composto, A-P3.6), pelo modo enumerado e não
+  // pelo config.mode (A-P3.19).
+  const bool cfgChannel = usbConfigChannel();
+  if (cfgChannel) {
     static uint16_t lastLogRev = 0;
     gInputLog.update(output, now);
     if (gInputLog.revision() != lastLogRev) {
@@ -1520,18 +1744,22 @@ void loop() {
   }
 
   static uint32_t lastStatsUs = 0;
-  if (config.mode == InputMode::Hid && now - lastStatsUs >= kStatsEveryUs) {
+  if (cfgChannel && now - lastStatsUs >= kStatsEveryUs) {
     lastStatsUs = now;
     publishStats();
   }
 
-  // Gravação adiada (R2-P1.7): sem botão apertado, 1,5 s quieto, sem
-  // confirmação; na hora com a USB suspensa.
-  if (gSave.due(nowMs, physical, gConfirm.active(), usbSuspended())) flushSave("configuração");
+  // Gravação adiada (R2-P1.7, A-P2.5): 1,5 s sem botão (fora os presos) desde
+  // a mudança E desde o último aperto, sem confirmação; na hora com a USB
+  // suspensa.
+  gSave.noteInput(nowMs, quiet);
+  if (gSave.due(nowMs, quiet, gConfirm.active(), usbSuspended())) flushSave("configuração");
 
-  // Uma vez por segundo, sem botão apertado: reaplica os GPIOs (R2-P2.20) e
-  // lê as marcas d'água das pilhas (fora do caminho quente, R2-P3.2).
-  if (gIdleTicker.due(nowMs, physical == 0 && !menu.isOpen() && !gConfirm.active())) {
+  // Uma vez por segundo, sem botão apertado (fora os presos: é justamente
+  // quando a reaplicação pode consertar um pino mexido por ESD, A-P2.1):
+  // reaplica os GPIOs (R2-P2.20) e lê as marcas d'água das pilhas (fora do
+  // caminho quente, R2-P3.2).
+  if (gIdleTicker.due(nowMs, quiet == 0 && !menu.isOpen() && !gConfirm.active())) {
     const uint32_t d = reapplyGpio();
     if (d) {
       gGpioDivergences += d;
@@ -1557,7 +1785,7 @@ void loop() {
   LedState led;
   led.mode = config.mode;
   led.lock = config.lockMenu;
-  led.layer = hotkeys.layerActive() || menu.isOpen();
+  led.layer = gPipe.hotkeys().layerActive() || menu.isOpen();
   led.safeMode = gSafeMode;
   led.mounted = mounted;
   led.confirming = gConfirm.active();
@@ -1570,7 +1798,7 @@ void loop() {
     if (menu.isOpen()) {
       menuDraw(now);
     } else {
-      oledGame(physical, oriented, !mounted && now - unmountedSinceUs >= kNoUsbWarnUs, player);
+      oledGame(physical, frame.oriented, !mounted && now - unmountedSinceUs >= kNoUsbWarnUs, player);
     }
   }
 }

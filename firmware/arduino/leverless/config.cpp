@@ -20,11 +20,19 @@ uint32_t get32(const uint8_t* p) {
          static_cast<uint32_t>(p[2]) << 16 | static_cast<uint32_t>(p[3]) << 24;
 }
 
-// Lê o bloco global (sem os perfis) de qualquer versão conhecida. false se
-// algum valor for inválido. `global` recebe o tamanho do bloco global e
-// `profileSize` o de cada perfil. Os perfis de `out` ficam no padrão.
-bool decodeGlobal(const uint8_t* in, size_t len, Config& out, size_t& global,
-                  size_t& profileSize) {
+// Lê o bloco global (sem os perfis) de qualquer versão conhecida. `global`
+// recebe o tamanho do bloco global e `profileSize` o de cada perfil. Os
+// perfis de `out` ficam no padrão.
+//   estrito (decodeConfig): false se algum campo for inválido ou se o bloco
+//     não tiver EXATAMENTE o tamanho da versão (A-P3.9, igual ao JS);
+//   tolerante (loadConfig, A-P2.7): só versão e tamanho mínimo são exigidos;
+//     cada campo inválido volta ao padrão e `badFields` fica true. Um enum
+//     novo de um firmware mais novo (sem subir o formato) não derruba mais os
+//     4 perfis.
+// `extra` = bytes além do tamanho da versão (só o tolerante aceita).
+bool decodeGlobal(const uint8_t* in, size_t len, bool strict, Config& out, size_t& global,
+                  size_t& profileSize, bool& badFields, bool& extra) {
+  badFields = extra = false;
   if (in == nullptr || len < 1) return false;
   size_t need;
   switch (in[0]) {
@@ -52,31 +60,51 @@ bool decodeGlobal(const uint8_t* in, size_t len, Config& out, size_t& global,
       return false;
   }
   if (len < need) return false;
-  if (in[2] > 1) return false;
+  extra = len > need;
+  if (strict && extra) return false;
+  // Cada campo é conferido sozinho (o resto do Config fica no padrão, que é
+  // válido): `bad` marca o que voltou ao padrão.
   Config tmp;
-  tmp.mode = static_cast<InputMode>(in[1]);
-  tmp.lockMenu = in[2] == 1;
-  tmp.active = in[3];
-  if (in[0] >= kFormatVersionV2) tmp.orientation = in[4];  // v2: giro 0..3
+  bool bad = false;
+  auto field = [&](auto& dst, auto value, bool ok) {
+    if (ok) dst = value;
+    else bad = true;
+  };
+  field(tmp.mode, static_cast<InputMode>(in[1]), in[1] <= static_cast<uint8_t>(kLastInputMode));
+  // Trava falha fechada (revisão, achado 2): um valor desconhecido liga a
+  // trava em vez de voltar ao padrão (desligada).
+  tmp.lockMenu = in[2] != 0;
+  if (in[2] > 1) bad = true;
+  field(tmp.active, in[3], in[3] < kProfiles);
+  if (in[0] >= kFormatVersionV2) {
+    // v2: giro 0..3; v3+: orientação 0..7
+    const uint8_t maxOrient = in[0] == kFormatVersionV2 ? 4 : kOrientations;
+    field(tmp.orientation, in[4], in[4] < maxOrient);
+  }
   if (in[0] >= kFormatVersionV3) {
-    tmp.debounceUs = static_cast<uint16_t>(in[5] | (in[6] << 8));
-    if (in[7] > 1) return false;
-    tmp.debounceConfirm = in[7] == 1;
-    tmp.hidLayout = static_cast<HidLayout>(in[8]);
-    tmp.oledContrast = in[9];
-    tmp.oledSleepMin = in[10];
-    tmp.oledLayout = static_cast<OledLayout>(in[11]);
-    tmp.xinputSubtype = static_cast<XInputSubtype>(in[12]);
+    const uint16_t deb = static_cast<uint16_t>(in[5] | (in[6] << 8));
+    field(tmp.debounceUs, deb, deb <= kDebounceMaxUs);
+    field(tmp.debounceConfirm, in[7] == 1, in[7] <= 1);
+    field(tmp.hidLayout, static_cast<HidLayout>(in[8]), in[8] <= static_cast<uint8_t>(kLastHidLayout));
+    tmp.oledContrast = in[9];  // 0..255: sempre válido
+    field(tmp.oledSleepMin, in[10], in[10] <= kOledSleepMaxMin);
+    field(tmp.oledLayout, static_cast<OledLayout>(in[11]), in[11] <= static_cast<uint8_t>(kLastOledLayout));
+    field(tmp.xinputSubtype, static_cast<XInputSubtype>(in[12]),
+          in[12] <= static_cast<uint8_t>(kLastXInputSubtype));
   }
   if (in[0] == kFormatVersion) {
-    if (in[13] & ~kOptAll) return false;
+    // Bit desconhecido (de um firmware mais novo) só marca `bad`: os bits
+    // conhecidos valem (sem isso o rádio desligado voltava a ser permitido).
     tmp.wifiDisabled = (in[13] & kOptWifiDisabled) != 0;
     tmp.xinputFull = (in[13] & kOptXInputFull) != 0;
-    memcpy(tmp.usbName, in + 14, kUsbNameSize);
+    if ((in[13] & ~kOptAll) != 0) bad = true;
+    if (isValidName(reinterpret_cast<const char*>(in + 14), kUsbNameSize, true))
+      memcpy(tmp.usbName, in + 14, kUsbNameSize);
+    else
+      bad = true;
   }
-  // Valida só o global: perfis padrão são sempre válidos.
-  if (!isValid(tmp)) return false;
-  if (in[0] == kFormatVersionV2 && tmp.orientation >= 4) return false;
+  if (bad && strict) return false;
+  badFields = bad;
   out = tmp;
   return true;
 }
@@ -186,7 +214,7 @@ bool applyBootCombo(uint32_t held, Config& cfg) {
 
 bool isValid(const Profile& p) {
   if (static_cast<uint8_t>(p.socd) > static_cast<uint8_t>(kLastSocdMode)) return false;
-  if (static_cast<uint8_t>(p.dpad) > static_cast<uint8_t>(DpadMode::RightStick)) return false;
+  if (static_cast<uint8_t>(p.dpad) > static_cast<uint8_t>(kLastDpadMode)) return false;
   for (uint8_t i = 0; i < kButtons; ++i)
     if (p.remap[i] >= kButtons && p.remap[i] != kNoButton) return false;
   if (!isValidTargetGame(static_cast<uint8_t>(p.targetGame))) return false;
@@ -323,7 +351,8 @@ size_t encodeConfig(const Config& cfg, uint8_t* out) {
 bool decodeConfig(const uint8_t* in, size_t len, Config& cfg) {
   Config tmp;
   size_t global = 0, profileSize = 0;
-  if (!decodeGlobal(in, len, tmp, global, profileSize)) return false;
+  bool badFields = false, extra = false;
+  if (!decodeGlobal(in, len, true, tmp, global, profileSize, badFields, extra)) return false;
   for (uint8_t i = 0; i < kProfiles; ++i) {
     if (!decodeProfile(in + global + static_cast<size_t>(i) * profileSize, profileSize, tmp.profiles[i])) return false;
   }
@@ -343,7 +372,8 @@ LoadResult loadConfig(const uint8_t* in, size_t len, Config& cfg) {
   }
   Config tmp;
   size_t global = 0, profileSize = 0;
-  if (!decodeGlobal(in, len, tmp, global, profileSize)) {
+  bool extra = false;
+  if (!decodeGlobal(in, len, false, tmp, global, profileSize, r.badGlobal, extra)) {
     r.status = LoadStatus::Invalid;
     return r;
   }
@@ -358,7 +388,7 @@ LoadResult loadConfig(const uint8_t* in, size_t len, Config& cfg) {
     r.badProfiles |= static_cast<uint8_t>(1u << tmp.active);
   }
   cfg = tmp;
-  r.status = r.badProfiles ? LoadStatus::Recovered : LoadStatus::Ok;
+  r.status = (r.badProfiles || r.badGlobal || extra) ? LoadStatus::Recovered : LoadStatus::Ok;
   return r;
 }
 

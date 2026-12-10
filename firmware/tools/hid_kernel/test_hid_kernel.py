@@ -17,7 +17,9 @@ confere o que o kernel faz com eles. Para cada modo com descritor HID próprio
 
 O XInput não passa pelo hid (driver xpad, interface de fabricante): fica para
 a bancada HIL (firmware/tools/hil). Sem /dev/uhid ou sem permissão, os testes
-são pulados, não reprovados.
+são pulados, não reprovados. Com HID_KERNEL_OBRIGATORIO=1 (o CI usa), a falta
+de uhid ou de compilador REPROVA cada teste (A-P2.25): um pytest com tudo
+pulado sai com 0, e o check ficaria verde sem testar nada.
 """
 import json
 import os
@@ -35,7 +37,21 @@ CORE = FW / "lib" / "core" / "src"
 DESCRITORES = FW / "include" / "descritores.h"
 USB_SAIDA_H = FW / "src" / "usb_saida.h"
 
-pytestmark = pytest.mark.skipif(bool(uhid_disponivel()), reason=uhid_disponivel() or "ok")
+OBRIGATORIO = os.environ.get("HID_KERNEL_OBRIGATORIO") == "1"
+_SEM_UHID = uhid_disponivel()
+
+
+def pular_ou_falhar(motivo):
+    """Pula (uso local) ou reprova (HID_KERNEL_OBRIGATORIO=1, no CI)."""
+    if OBRIGATORIO:
+        pytest.fail(f"HID_KERNEL_OBRIGATORIO=1 e {motivo}", pytrace=False)
+    pytest.skip(motivo)
+
+
+@pytest.fixture(autouse=True)
+def _uhid():
+    if _SEM_UHID:
+        pular_ou_falhar(_SEM_UHID)
 
 # Códigos do Linux (include/uapi/linux/input-event-codes.h).
 BTN = {"SOUTH": 0x130, "EAST": 0x131, "C": 0x132, "NORTH": 0x133, "WEST": 0x134, "Z": 0x135,
@@ -81,7 +97,7 @@ def vid_pid_hid():
 def relatorios(tmp_path_factory):
     cxx = os.environ.get("CXX") or shutil.which("g++") or shutil.which("clang++")
     if not cxx:
-        pytest.skip("sem compilador C++ (g++ ou clang++)")
+        pular_ou_falhar("sem compilador C++ (g++ ou clang++)")
     saida = tmp_path_factory.mktemp("hid") / "gerar_relatorios"
     fontes = sorted(str(p) for p in CORE.glob("*.cpp"))
     subprocess.run([cxx, "-std=gnu++17", "-O1", f"-I{CORE}",

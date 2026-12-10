@@ -258,15 +258,17 @@ bool decodeProfile(const uint8_t* in, size_t len, Profile& p);
 
 size_t encodeConfig(const Config& cfg, uint8_t* out);  // kConfigSize bytes
 
-// Estrito: true só se o bloco (v1 a v4) estiver inteiro e válido.
-// Usado no que vem de fora (POST do Wi-Fi). Em falha, `cfg` não muda.
+// Estrito: true só se o bloco (v1 a v4) estiver inteiro, com o tamanho EXATO
+// da versão (A-P3.9, como o JS) e válido. Usado no que vem de fora (POST do
+// Wi-Fi) e na cópia A/B. Em falha, `cfg` não muda.
 bool decodeConfig(const uint8_t* in, size_t len, Config& cfg);
 
 enum class LoadStatus : uint8_t {
   Ok = 0,         // lido inteiro
-  Recovered = 1,  // global ok, algum perfil inválido voltou ao padrão
+  Recovered = 1,  // lido, mas algum perfil ou campo do global voltou ao
+                  // padrão (ou havia bytes a mais no fim)
   Empty = 2,      // nada gravado (len 0)
-  Invalid = 3,    // global inválido ou bloco curto: padrão de fábrica
+  Invalid = 3,    // versão desconhecida ou bloco curto: padrão de fábrica
   Newer = 4,      // versão maior que a conhecida: padrão, NÃO gravar
 };
 
@@ -274,10 +276,17 @@ struct LoadResult {
   LoadStatus status = LoadStatus::Empty;
   uint8_t version = 0;      // versão do bloco lido (0 = nenhum)
   uint8_t badProfiles = 0;  // bit i = perfil i voltou ao padrão
+  bool badGlobal = false;   // algum campo do bloco global voltou ao padrão
 };
 
-// Leitura da NVS, tolerante: recupera perfil a perfil. `cfg` sempre termina
-// válido (padrão de fábrica no que não deu para ler).
+// Leitura da NVS, tolerante: recupera perfil a perfil e, no bloco global,
+// campo a campo (A-P2.7). `cfg` sempre termina válido (padrão de fábrica no
+// que não deu para ler).
+//
+// Regra para quem muda o formato: um valor de enum NOVO num campo existente
+// pode ficar no mesmo kFormatVersion (o firmware antigo volta só aquele
+// campo ao padrão e marca Recovered); um campo novo ou um layout diferente
+// exige subir kFormatVersion.
 LoadResult loadConfig(const uint8_t* in, size_t len, Config& cfg);
 
 // true se o bloco gravado é de um firmware mais novo: não grave por cima.

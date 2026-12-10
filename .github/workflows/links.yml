@@ -9,9 +9,17 @@ name: Links e fontes
 # estão em docs/torneio.md, e o Wayback é conferido normalmente), o endereço
 # do modo Wi-Fi (192.168.4.1), o site publicado (só existe depois do deploy) e
 # a pasta licencas/ do gravador (montada pelo pages.yml).
+# A-P2.24: também no push no main que mexe em documentação (o projeto não usa
+# PR); como no PR, link quebrado reprova, e só o agendado abre a issue.
 on:
   schedule:
     - cron: "41 5 * * 3" # quarta-feira, 05:41 UTC
+  push:
+    branches: [main]
+    paths:
+      - "**/*.md"
+      - "docs/**"
+      - ".github/workflows/links.yml"
   pull_request:
     branches: [main]
     paths:
@@ -27,10 +35,15 @@ concurrency:
   group: links-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   lychee:
     name: Links (lychee) e idade das regras
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
       issues: write # só o agendado abre ou comenta a issue
@@ -102,6 +115,6 @@ jobs:
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$titulo" --body-file "$RUNNER_TEMP/corpo.md"
           fi
-      - name: Falhar no PR se houver link quebrado
+      - name: Falhar (PR, push ou à mão) se houver link quebrado
         if: github.event_name != 'schedule' && steps.lychee.outputs.exit_code != '0'
         run: exit 1

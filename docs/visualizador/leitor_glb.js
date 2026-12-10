@@ -173,7 +173,20 @@ export function lerGLB(buffer) {
 
   const raiz = new Group();
   const cena = (gltf.scenes || [])[gltf.scene ?? 0];
+  // extras da cena (ex.: visualizador.fio_fixo_m, de case/glb_web.py) em
+  // userData, como o GLTFLoader do Three.js faz.
+  if (cena && cena.extras && typeof cena.extras === 'object') raiz.userData = { ...cena.extras };
   const nos = cena ? cena.nodes : (gltf.nodes || []).map((_, i) => i);
   for (const i of nos) raiz.add(montarNo(i));
   return raiz;
+}
+
+// Limites dos fios (metros) que o case/glb_web.py grava em
+// scenes[0].extras.visualizador; null se faltam ou não fazem sentido (o
+// app.js usa então as constantes dele).
+export function limitesDosFios(userData) {
+  const v = userData && userData.visualizador;
+  const ok = (x) => typeof x === 'number' && Number.isFinite(x) && x > 0 && x < 1;
+  if (!v || !ok(v.fio_fixo_m) || !ok(v.fio_sobe_m) || v.fio_sobe_m <= v.fio_fixo_m) return null;
+  return { fixo: v.fio_fixo_m, sobe: v.fio_sobe_m };
 }

@@ -4,6 +4,8 @@ Como usar o controle depois de montado e gravado: modos, atalhos, trava, menu do
 
 > **Ainda sem teste em hardware.** Tudo aqui foi compilado e a lógica foi testada no PC, mas nada rodou numa placa real. Se algo não funcionar como descrito, veja primeiro a [solução de problemas](problemas.md) e depois abra uma issue ([compatibilidade.md](compatibilidade.md#como-relatar)).
 
+> **Este manual descreve o firmware do branch `main`** (a 2.1.0 mais as mudanças ainda não lançadas, ver o [CHANGELOG](../CHANGELOG.md)). O gravador web pode estar servindo um build anterior (protocolo 3), sem alguns recursos daqui (`SEM RADIO`, `TRAVA CH`). Com ele, o [configurador](#configurar-pelo-navegador-webhid) abre só para leitura e teste de botões e mostra o aviso para atualizar.
+
 Nomes dos botões usados aqui (a tabela completa está em [pinout.md](pinout.md)):
 
 | Nome | Função |
@@ -68,11 +70,11 @@ Segure ao conectar o cabo:
 | `S2` + `↓` | SOCD Primeira vence | **Ignorado** |
 | `S2` + `A1` | SOCD Bypass (sem limpeza) | **Ignorado** |
 | `S2` sozinho | Modo configuração por Wi-Fi ([abaixo](#pelo-wi-fi-celular-ou-computador)) | **Ignorado** |
-| `S1` + `S2` + `A1` | Volta tudo ao padrão de fábrica, inclusive a senha do Wi-Fi | **Ignorado** |
+| `S1` + `S2` + `A1` | Volta tudo ao padrão de fábrica, inclusive a cópia de segurança e a senha do Wi-Fi | **Ignorado** |
 
 Com a trava ligada, só os combos de modo USB valem, e só depois de 1,5 s segurados. Não apoie o dedo em nenhum botão ao conectar.
 
-**Solte em até 5 s.** Os combos que gravam ou apagam (modo USB, direções, SOCD e padrão de fábrica) só valem se você soltar os botões em até 5 segundos depois de ligar. Um botão preso ou um fio em curto com o GND não grava nada a cada vez que o controle liga; ele vira um aviso de [entrada presa](#entrada-presa).
+**Solte em até 5 s.** Os combos de boot (modo USB, direções, SOCD, padrão de fábrica e o `S2` do modo Wi-Fi) só valem se você soltar os botões em até 5 segundos depois de ligar. Um botão preso ou um fio em curto com o GND não grava nada nem entra no Wi-Fi a cada vez que o controle liga; ele vira um aviso de [entrada presa](#entrada-presa).
 
 Qual modo SOCD usar em cada torneio: [torneio.md](torneio.md).
 
@@ -121,7 +123,7 @@ Cada um dos 4 perfis tem: nome, ativado ou não, jogo-alvo, modo SOCD, modo das 
 - **Ativado:** um perfil desativado é pulado pelo atalho de troca. O perfil em uso nunca fica desativado.
 - **Jogo-alvo:** Livre (padrão), SF6, Tekken 8, 2XKO, Fatal Fury, outros jogos na EVO ou outros SNK. Com um jogo escolhido, o validador avisa quando o SOCD ou o 4 direções não batem com a regra ([torneio.md](torneio.md#jogo-alvo-do-perfil)). Os presets do configurador escolhem jogo, SOCD e nome de uma vez, só com modos permitidos.
 - **Remapeamento:** cada botão físico pode virar outro botão do jogo, um para um. Dois botões no mesmo destino geram um aviso de conformidade (ver [torneio.md](torneio.md#validador-de-conformidade)).
-- **4 direções:** para jogos antigos que não aceitam diagonal. A direção cardeal apertada por último vence; diagonal nunca sai. Gera o aviso `4 DIRECOES`; proibido no SF6/CPT.
+- **4 direções:** para jogos antigos que não aceitam diagonal. A direção cardeal apertada por último vence; diagonal nunca sai. Proibido no SF6/CPT e nos jogos SNK (Fatal Fury e outros, SNK World Championship 2026): com um desses jogos-alvo, gera o aviso `4 DIRECOES`. Com o jogo-alvo Livre ou num jogo que aceita, não há aviso.
 - **Alternar (acessibilidade):** um botão marcado fica "ligado" no primeiro aperto e "desligado" no seguinte, para quem não consegue segurar. Desligado por padrão, ignorado com a trava e com o aviso `ALTERNAR`. Detalhes em [acessibilidade.md](acessibilidade.md).
 
 Opções gerais (valem para todos os perfis):
@@ -152,6 +154,7 @@ O LED RGB da DevKit não usa o par vermelho/verde, para quem tem daltonismo.
 | Branco piscando rápido (5 vezes por segundo) | "Segure Start 2 s": o controle espera a confirmação de um comando do configurador ou da página do Wi-Fi ([abaixo](#pela-porta-usb-do-controle-sem-abrir-o-case)) |
 | 3 piscadas em magenta (no lugar das piscadas do SOCD) | Aviso: o SOCD Bypass está ativo |
 | N piscadas na cor do modo, pausa, M piscadas brancas | SOCD e perfil ([abaixo](#estado-sem-display-piscadas)) |
+| Depois delas, 6 piscadas brancas rápidas | O perfil ativo está fora da regra (aviso do validador) |
 | Cor do modo novo piscando rápido (4 vezes por segundo) ao ligar | Combo de boot reconhecido: solte os botões para aplicar. Com a trava, conta antes 1,5 s de um combo de modo USB. Branco no padrão de fábrica e nos combos que não trocam o modo |
 | N piscadas ao conectar em XInput | Número do jogador que o Windows/console deu (1 a 4) |
 | Vermelho e azul alternando | Modo seguro (abaixo) |
@@ -176,11 +179,13 @@ Sem OLED, o LED conta o SOCD e o perfil:
 
 Depois, M piscadas brancas = perfil M (1 a 4).
 
-**Buzzer (opcional).** Um buzzer piezo num GPIO livre (sugestão: `IO39`, ver [pinout.md](pinout.md#extras-opcionais)) toca os mesmos padrões em bipes. Vem desligado no firmware (`kBuzzer = -1`) e fica **mudo com a trava**. Útil para quem não enxerga bem o LED ([acessibilidade.md](acessibilidade.md)).
+Se o perfil ativo tem um aviso de regra do [validador](torneio.md#validador-de-conformidade) (`SOCD x REGRA`, `4 DIRECOES`, `DIR DUPLICADA` ou `ATQ DUPLICADO`; o `ALTERNAR` não conta), vem outra pausa de 600 ms e **6 piscadas brancas rápidas** (50 ms): o perfil está fora da regra do jogo-alvo. Confira no configurador ou no OLED antes de jogar.
+
+**Buzzer (opcional).** Um buzzer piezo num GPIO livre (sugestão: `IO39`, ver [pinout.md](pinout.md#extras-opcionais)) toca os mesmos padrões em bipes. Vem desligado no firmware (`kBuzzer = -1`): para usar, mude o `pins.h` e grave pelo PlatformIO ou pela Arduino IDE (o firmware do gravador web não tem o buzzer). Fica **mudo com a trava**. Útil para quem não enxerga bem o LED ([acessibilidade.md](acessibilidade.md)).
 
 ## Onde a configuração fica
 
-- **Gravação adiada.** Uma mudança feita no controle (atalho, menu) ou pelas páginas é gravada na flash só quando nenhum botão está apertado, 1,5 s depois da última mudança e sem confirmação pendente. Assim a gravação não engasga o jogo. Ela acontece na hora quando o PC suspende o USB, ao sair do menu e antes de reiniciar ou voltar ao padrão de fábrica.
+- **Gravação adiada.** Uma mudança feita no controle (atalho, menu) ou pelas páginas é gravada na flash só depois de 1,5 s sem nenhum aperto ou soltura (contados desde a última entrada, não desde o pedido) e sem confirmação pendente. Um botão [preso](#entrada-presa) não segura a gravação. Assim a gravação não engasga o jogo. Ela acontece na hora quando o PC suspende o USB, ao sair do menu e antes de reiniciar ou voltar ao padrão de fábrica.
 - **Cópia de segurança.** Depois de cada gravação bem-sucedida, o controle guarda uma cópia da configuração em outra área da flash, em dois setores que se alternam. Se a área principal (NVS) sumir, por exemplo numa formatação feita pelo núcleo do Arduino, o controle restaura a cópia no boot, registra no log e o configurador mostra "configuração restaurada". A senha do Wi-Fi **não** entra na cópia. O padrão de fábrica apaga a cópia também.
 
 ## Entrada presa
@@ -191,7 +196,7 @@ Ele também avisa quando uma entrada parece presa:
 - um botão está apertado desde que o controle ligou, sem ser um combo de boot válido; ou
 - um botão ficou apertado sem mudar por mais de 10 minutos.
 
-O aviso traz o nome do botão e o GPIO (no OLED, `PRESO <botão> IO<n>`, por exemplo `PRESO UP IO4`) e aparece no OLED, no configurador e na página do Wi-Fi. Ele só avisa: o botão continua indo ao jogo. Causa comum: fio de sinal encostado no GND ou microswitch travado ([problemas.md](problemas.md#botão-fantasma-preso-ou-morto)).
+O aviso traz o nome do botão e o GPIO (no OLED, `PRESO <botão> IO<n>`, por exemplo `PRESO UP IO4`) e aparece no OLED, no configurador e na página do Wi-Fi. O botão continua indo ao jogo, mas fica de fora do resto: menu, atalhos, confirmação "Segure Start", gravação adiada, reaplicação dos pinos, autoteste e apagar o relatório de travamento seguem funcionando como se ele estivesse solto. O `S2` preso no boot também cai aqui: o controle não entra no Wi-Fi. Causa comum: fio de sinal encostado no GND ou microswitch travado ([problemas.md](problemas.md#botão-fantasma-preso-ou-morto)).
 
 ## Bypass e modo Switch
 
@@ -223,19 +228,43 @@ Segure **`S1` + `S2` por 2 segundos**, sem outro botão, e o menu abre na tela:
 | `B1` | Confirma / entra |
 | `B2` | Volta; no menu principal, sai |
 
-**Itens** (na ordem da tela):
-- `PERFIL`, `SOCD`, `DIRECOES` (D-pad ou analógicos), `4 DIRECOES`, `ORIENTACAO` (0, 90, 180, 270 e os mesmos com espelho, `E 0` a `E 270`);
-- `TRAVA` (só liga: o menu não abre com ela ligada), `MODO USB`, `LAYOUT HID`, `XINPUT` (subtipo);
-- `DEBOUNCE` (tempo) e `CONFIRMA` (confirmação da leitura);
-- `CONTRASTE`, `APAGA TELA` (minutos; `NUNCA` = 0, padrão 10) e `TELA` (layout: Leverless, Stick ou Histórico);
-- `REMAPEAR`;
-- `HISTORICO`: as últimas entradas em notação numérica (por exemplo, `236P`), com os milissegundos entre elas. O controle não sabe o frame do jogo: 1 frame ≈ 16,7 ms a 60 fps;
-- `TELEMETRIA`: versão, leituras por segundo, intervalo do laço e, por botão, apertos e repiques (`←`/`→` passa de botão em botão, com o nome e o GPIO; `B1` zera);
-- `MODO WIFI` e `FABRICA` (os dois pedem confirmação) e `SAIR`.
+**Itens**, na ordem da tela (`↓` a partir de `PERFIL`; a ordem é a de `kLabels` em `firmware/lib/core/src/menu.cpp`):
+
+<!-- menu-oled:inicio (conferido contra menu.cpp) -->
+| # | Item | O que faz |
+|---|---|---|
+| 1 | `PERFIL` | Perfil ativo (só os ativados) |
+| 2 | `SOCD` | Modo SOCD do perfil ativo |
+| 3 | `DIRECOES` | D-pad ou analógicos |
+| 4 | `4 DIRECOES` | Modo 4 direções do perfil |
+| 5 | `JOGO` | Jogo-alvo do perfil ([torneio.md](torneio.md#jogo-alvo-do-perfil)) |
+| 6 | `ALTERNAR` | Mostra quantos botões alternam; `B1` limpa (marcar, só no configurador ou no Wi-Fi) |
+| 7 | `ORIENTACAO` | 0, 90, 180, 270 e os mesmos com espelho (`E 0` a `E 270`) |
+| 8 | `TRAVA` | Só liga: o menu não abre com ela ligada |
+| 9 | `MODO USB` | Reinicia ao sair |
+| 10 | `LAYOUT HID` | PS3/DInput ou Android/Linux |
+| 11 | `XINPUT` | Subtipo XInput (gamepad ou arcade stick); reinicia ao sair |
+| 12 | `XINPUT COMPLETO` | As 4 interfaces do controle de Xbox 360; reinicia ao sair |
+| 13 | `DEBOUNCE` | Tempo do debounce |
+| 14 | `CONFIRMA` | Confirmação da leitura |
+| 15 | `CONTRASTE` | Contraste da tela |
+| 16 | `APAGA TELA` | Minutos até apagar; `NUNCA` = 0, padrão 10 |
+| 17 | `TELA` | Layout: Leverless, Stick ou Histórico |
+| 18 | `SEM RADIO` | Wi-Fi desativado |
+| 19 | `PERFIS ATIVADOS` | Liga e desliga cada perfil; o ativo não desliga |
+| 20 | `REMAPEAR` | Remapeamento do perfil ativo (ver abaixo) |
+| 21 | `HISTORICO` | As últimas entradas em notação numérica (por exemplo, `236P`), com os milissegundos entre elas. O controle não sabe o frame do jogo: 1 frame ≈ 16,7 ms a 60 fps |
+| 22 | `TELEMETRIA` | Versão, leituras por segundo, intervalo do laço e, por botão, apertos e repiques (`←`/`→` passa de botão em botão, com o nome e o GPIO; `B1` zera) |
+| 23 | `AUTOTESTE` | Roda o autoteste de curtos quando você solta os botões e mostra o resultado; `B1` repete |
+| 24 | `SOBRE` | Versão, build id, `elf_sha256`, perfil e nome USB |
+| 25 | `MODO WIFI` | Reinicia no modo Wi-Fi; pede confirmação |
+| 26 | `FABRICA` | Padrão de fábrica; pede confirmação |
+| 27 | `SAIR` | Fecha o menu |
+<!-- menu-oled:fim -->
+
+O nome do perfil e o nome USB só aparecem: para editar, use o configurador (ou a página do Wi-Fi). Com o Wi-Fi desativado, `MODO WIFI` não faz nada; com a trava, `TRAVA` (ligada de fora), `MODO WIFI` e `FABRICA` não fazem nada, e se a trava ligar com o menu aberto (chave física ou configurador) o menu fecha. A tela *Sobre* também abre fora do menu (segure `S1` + `A1` por 2 s).
 
 Se o perfil ativo tem um aviso de conformidade, o topo do menu mostra `MENU !` e o texto curto (`DIR DUPLICADA`, `ATQ DUPLICADO`, `4 DIRECOES`, `SOCD x REGRA`, `ALTERNAR`). A tela de jogo mostra o mesmo aviso na terceira linha, e também o nome do perfil, `P1` a `P4` no XInput e `SEM RADIO` com o Wi-Fi desativado.
-
-Itens novos: `JOGO` (jogo-alvo do perfil ativo) e `ALTERNAR` (mostra quantos botões alternam; `B1` limpa) logo depois de `4 DIRECOES`; `XINPUT COMPLETO` depois de `XINPUT` (reinicia ao sair); `SEM RADIO` (Wi-Fi desativado) depois de `TELA`; `PERFIS ATIVADOS` (liga/desliga cada perfil; o ativo não desliga) antes de `REMAPEAR`; `AUTOTESTE` (roda o autoteste de curtos quando você solta os botões e mostra o resultado; `B1` repete) e `SOBRE` (versão, build id, `elf_sha256`, perfil e nome USB) depois de `TELEMETRIA`. O nome do perfil e o nome USB só aparecem: para editar, use o configurador (ou a página do Wi-Fi). Com o Wi-Fi desativado, `MODO WIFI` não faz nada; com a trava, `TRAVA` (ligada de fora), `MODO WIFI` e `FABRICA` não fazem nada, e se a trava ligar com o menu aberto (chave física ou configurador) o menu fecha. A tela *Sobre* também abre fora do menu (segure `S1` + `A1` por 2 s).
 
 **Como funciona:**
 - **Durante o menu, o jogo recebe tudo solto.** Ao sair, os botões ainda segurados só valem depois de soltos, e a configuração é salva uma vez. Trocar o modo USB ou o subtipo XInput reinicia o controle ao sair.
@@ -250,22 +279,22 @@ Itens novos: `JOGO` (jogo-alvo do perfil ativo) e `ALTERNAR` (mostra quantos bot
 
 O controle guarda uma página própria e cria uma rede Wi-Fi só para ela. Não precisa de internet, de app nem de navegador específico.
 
-1. **Segure `S2` (Start) sozinho enquanto conecta o cabo.** O controle entra no modo configuração. Neste modo **nada vai para o jogo**. Com a trava ligada ou com o ajuste *Wi-Fi desativado*, o combo é ignorado.
+1. **Segure `S2` (Start) sozinho enquanto conecta o cabo e solte em até 5 s.** O controle entra no modo configuração. Neste modo **nada vai para o jogo**. Com a trava ligada ou com o ajuste *Wi-Fi desativado*, o combo é ignorado. Se o `S2` não for solto (botão preso ou fio em curto com o GND), o controle segue no modo normal e mostra o aviso de [entrada presa](#entrada-presa), em vez de entrar no Wi-Fi a cada boot.
 2. **Conecte o celular na rede `Leverless-XXXX`** (o final muda de placa para placa).
-   - **Com display:** na primeira vez, o controle cria uma senha aleatória de 10 caracteres, grava e mostra na tela.
+   - **Com display:** na primeira vez, o controle cria uma senha aleatória de 10 caracteres, grava e mostra na tela. A tela traz `WIFI 192.168.4.1`, o nome da rede (como é, sem maiúsculas forçadas) e a senha numa linha só dela. Depois que você troca a senha pela página, a tela mostra `(A ESCOLHIDA)`.
    - **Sem display:** a senha padrão é `leverless`.
 3. **A página abre sozinha** na maioria dos celulares (como o login de Wi-Fi de hotel). Se não abrir, acesse **http://192.168.4.1**.
-4. **Se a senha ainda for a padrão, a página pede para trocar antes de tudo.** Até trocar, ela só mostra o estado. Use 8 a 63 caracteres, sem acento.
+4. **Se a senha ainda for a padrão, a página pede para trocar antes de tudo.** Até trocar, ela só mostra o estado. Use 8 a 63 caracteres, sem acento. A rede troca de senha logo depois (cerca de 0,5 s): o celular cai e a senha antiga deixa de valer. Conecte de novo com a senha nova; a página avisa isso. Se a troca da rede falhar, o log avisa e a senha nova vale no próximo boot.
 
 A página segue o idioma do navegador (português ou inglês).
 
 Na página:
 - **Botões ao vivo:** o desenho acende o botão apertado e marca com um anel o que sairia para o jogo, depois do remapeamento, da trava e do SOCD.
 - **Telemetria:** tempo ligado, temperatura do chip, leituras por segundo, intervalo do laço, memória livre e, por botão, apertos e **repiques**. Um botão com muitos repiques fica destacado: sinal de microswitch gasto ou terminal frouxo.
-- **Configuração:** a mesma do configurador por cabo, com os avisos de conformidade.
+- **Configuração:** a mesma do configurador por cabo (o formulário é o mesmo código), com os avisos de conformidade. *Salvar* só responde depois que o controle gravou na flash, e a página diz o resultado: gravado, recusado pela trava (inclusive a da chave `LOCK`, que aparece ao vivo), somente leitura (nada muda) ou falha da gravação. Se o controle não responder a tempo, a página avisa; ao abrir, ela tenta ler o controle algumas vezes antes de desistir. Com a aba escondida, a telemetria pausa.
 - **Backup:** baixe o arquivo `leverless-backup.json`, ou use "Copiar backup" e guarde o texto. Para restaurar, cole o texto em "Colar backup" e clique em *Carregar o backup colado*: os valores vão para o formulário e só são gravados quando você salvar. Com a trava ligada, a trava e o modo USB do controle não mudam. O arquivo é o mesmo do configurador por cabo, e o backup antigo das versões 2.x também é aceito. Na janela de login de Wi-Fi do Android, baixar arquivo não funciona: a faixa no topo da página avisa para abrir http://192.168.4.1 no navegador.
 
-Para sair, use *Sair* (funciona também com a trava ligada), desconecte o cabo ou deixe 10 minutos sem a página aberta. O controle reinicia no modo normal. O Wi-Fi **só existe nesse modo**; jogando, o rádio fica desligado.
+Para sair, use *Sair* (funciona também com a trava ligada), desconecte o cabo ou deixe 10 minutos sem usar a página. Só contam os pedidos aceitos da própria página: os testes automáticos de conexão do celular e do Windows (portal cativo) e os pedidos recusados não renovam o prazo. Ainda assim, prefira *Sair*. O controle reinicia no modo normal. O Wi-Fi **só existe nesse modo**; jogando, o rádio fica desligado.
 
 O rádio sobe com a potência reduzida (8,5 dBm), o bastante para um celular na mesma mesa. Menos potência quer dizer menos pico de corrente, e menos risco de o controle reiniciar numa porta USB fraca ou num cabo longo. Se a página cair longe do controle, chegue mais perto.
 
@@ -284,7 +313,13 @@ Pelo cabo USB, sem Wi-Fi. Funciona no Chrome e no Edge do computador. Firefox, S
 
 1. Ligue o controle pela porta **`USB`** (a nativa) no **modo HID** (segure `B3` ao conectar). Nos modos XInput, Switch e teclado a página não enxerga o controle.
 2. Abra **[o configurador](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/)** e clique em *Conectar*. Escolha o controle na lista e permita.
-3. Ajuste e salve. A página confere a gravação lendo tudo de volta. Também dá para exportar e importar o backup `leverless-backup.json` (o mesmo da página do Wi-Fi). Se o controle reconectar com alterações não salvas, elas continuam na página. *Esquecer este controle* tira a permissão dada ao navegador. Tudo fica salvo no controle: depois de configurado, ele funciona em qualquer PC ou console, sem a página.
+3. Ajuste e salve. O controle grava na flash só quando nenhum botão está apertado ([gravação adiada](#onde-a-configuração-fica)): a página espera essa gravação (até 12 s) e só então diz "salvo", ou mostra o erro com o motivo (falha da NVS, modo seguro, somente leitura). Depois ela confere lendo tudo de volta. Se a configuração mudou no controle depois do envio (menu, atalho ou outra página), nada é gravado: a página relê o controle e pede para conferir e salvar de novo.
+4. **Backup:** exporte e importe o `leverless-backup.json` (o mesmo da página do Wi-Fi). O configurador exporta o que está **gravado no controle**; alterações não salvas ficam de fora (salve antes para incluí-las). Um backup com campo inválido não é exportado.
+5. **Mudanças feitas no controle aparecem sozinhas.** A página relê o controle a cada segundo e ao reconectar. Sem alterações pendentes, ela mostra a configuração nova do controle (inclusive a trava ligada pela chave `LOCK`). Com alterações pendentes, ela avisa o conflito: *Salvar* grava a sua versão por cima, *Descartar* mostra a do controle.
+
+*Esquecer este controle* tira a permissão dada ao navegador. Tudo fica salvo no controle: depois de configurado, ele funciona em qualquer PC ou console, sem a página. O configurador abre em português ou inglês (`?lang=en`).
+
+**Firmware antigo (protocolo 3).** O configurador abre um controle com o firmware de protocolo 3 (o que o gravador web serve hoje como "2.1.0") **só para leitura**: mostra o estado e o teste de botões, não edita nem salva, e mostra a faixa "firmware antigo" com o botão *Atualizar firmware*. O protocolo 2 e anteriores são recusados. O build experimental do XInput composto (modo 10) também abre sem salvar.
 
 **No Linux**, o sistema só deixa o root abrir dispositivos HID. Crie a regra uma vez e reconecte o controle:
 
@@ -301,7 +336,7 @@ Na seção de estatísticas do configurador (modo HID):
 - **Laço e latência:** intervalo do laço de leitura e, com a *medição contínua* ligada, o tempo leitura → conclusão USB, a parte ISR → tarefa USB e a **taxa de polling** (pollings por segundo e p99 do intervalo). Detalhes em [latencia.md](latencia.md).
 - **Teste de polling:** liga um modo em que cada relatório muda um bit de um eixo sem uso, para ferramentas como evhz e Gamepadla medirem a taxa. Só no modo HID, só até reiniciar. Não mede latência ([latencia.md](latencia.md#teste-de-polling-para-ferramentas-de-terceiros)).
 - **Robustez:** pior pausa causada por uma gravação na flash, divergências dos pinos reaplicados, [entrada presa](#entrada-presa) e "configuração restaurada" da cópia de segurança.
-- **Relatório de travamento:** se o controle travou alguma vez, o configurador mostra um resumo (tarefa, endereço e até 8 endereços da pilha). Clique em *Copiar* e cole na issue. Só depois use *Apagar relatório de travamento*: o controle nunca apaga sozinho, apaga só sem botão apertado (o apagamento para o controle por ~0,5 s) e recusa o pedido com a trava ligada. Na página do Wi-Fi, o mesmo resumo aparece e pode ser apagado.
+- **Relatório de travamento:** se o controle travou alguma vez, o configurador mostra um resumo (tarefa, endereço e até 8 endereços da pilha). Clique em *Copiar* e cole na issue. Se o relatório veio de outro firmware (o `elf_sha256` gravado com ele não bate com o do firmware atual), a página avisa qual `.elf` usar. Só depois use *Apagar relatório de travamento*: o controle nunca apaga sozinho, espera até 10 s por um momento sem botão apertado (se não houver, o pedido expira) e recusa o pedido com a trava ligada. O apagamento para a leitura por uns instantes. Na página do Wi-Fi, o mesmo resumo aparece e pode ser apagado.
 - **Versão:** a versão, o build id (o `git describe` do código compilado, por exemplo `v2.1.0-12-gabc1234`) e o `elf_sha256` (16 dígitos). Os três aparecem no log, no configurador, na página do Wi-Fi e na tela *Sobre* do OLED (segure `S1` + `A1` por 2 s). O `elf_sha256` identifica o binário exato. Para ler os endereços do relatório de travamento é preciso o `.elf` do mesmo build. A partir da próxima release, ele é publicado e atestado junto dos binários (`*-firmware.elf`, com o mesmo `elf_sha256`). Quem compilou usa `firmware/.pio/build/esp32s3/firmware.elf`. O comando é `xtensa-esp32s3-elf-addr2line -pfiaC -e firmware.elf <endereços>`.
 
 ### Autoteste de curtos
@@ -312,7 +347,9 @@ Pelo configurador (seção de diagnóstico), pela página do Wi-Fi ou pelo item 
 
 Duas páginas extras usam o que o configurador já lê:
 - **Treino de execução** ([abrir](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/treino/)): lê o histórico de entradas do controle (até 10 por leitura, ~16 leituras por segundo; avisa se perdeu alguma) com os tempos marcados pelo próprio firmware, e treina 236, 214, 623, 41236, dash, plink e reação, com exportação em CSV. Só lê; nada volta ao jogo. Só no modo HID.
-- **Overlay para OBS** ([abrir](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/overlay/)): desenha os botões apertados numa cena de stream, pelo WebHID (modo HID), pela Gamepad API (XInput) ou por um cabo USB-serial ligado à saída UART opcional, para quem joga em console ([pinout.md](pinout.md#extras-opcionais)).
+- **Overlay para OBS** ([abrir](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/overlay/)): desenha os botões apertados numa cena de stream, pelo WebHID (modo HID), pela Gamepad API (XInput) ou por um cabo USB-serial ligado à saída UART opcional, para quem joga em console ([pinout.md](pinout.md#extras-opcionais)). Pela Gamepad API com o controle no modo HID, marque "layout Android/Linux" (ou `?layout_hid=1` no endereço) se o controle usa esse layout HID.
+
+Treino, overlay e visualizador 3D estão em português e inglês: `?lang=en` no endereço (no overlay, o idioma vai junto no endereço para o OBS). O gravador também respeita `?lang=`.
 
 ## Atualizar o firmware
 
@@ -335,4 +372,8 @@ Navegadores do gravador: Chrome e Edge no computador; Firefox a partir da versã
 
 O gravador grava o bootloader, a tabela de partições, o `boot_app0` e o aplicativo em separado, sem tocar na área onde fica a configuração (NVS, 0x9000–0xDFFF). A configuração e a senha do Wi-Fi continuam lá depois de atualizar.
 
-**Cuidado com o `*-merged.bin` da release.** Ele é o binário único: gravado em 0x0, por qualquer ferramenta, **apaga a configuração**. Use-o só na primeira gravação ou para voltar tudo ao padrão. Para atualizar pelo `esptool`, use as partes da release, na pasta dos arquivos: `esptool --chip esp32s3 write-flash @leverless-esp32s3-vX.Y.Z-flash_args.txt`. Faça um backup antes, por garantia.
+**Cuidado com o `*-merged.bin` da release.** Ele é o binário único: gravado em 0x0, por qualquer ferramenta, **volta tudo ao padrão de fábrica**. Ele cobre com `0xFF` a configuração (NVS), a [cópia de segurança](#onde-a-configuração-fica) e a senha do Wi-Fi, então nada é restaurado no boot. Use-o só na primeira gravação ou para zerar o controle. Para atualizar pelo `esptool`, use as partes da release, na pasta dos arquivos: `esptool --chip esp32s3 write-flash @leverless-esp32s3-vX.Y.Z-flash_args.txt`. Faça um backup antes, por garantia.
+
+Para zerar o controle sem regravar o firmware: `S1` + `S2` + `A1` ao conectar (com a trava desligada) ou *Padrão de fábrica* no configurador. As duas formas apagam a configuração, a cópia de segurança e a senha. No gravador web, *apagar o dispositivo* apaga a flash inteira e também zera tudo.
+
+> Até a 2.1.0 não existia a cópia de segurança, e o merged apagava a NVS, que era a configuração inteira. Num firmware com a cópia, um merged que só cobrisse a NVS seria desfeito no boot: o controle mostraria "configuração restaurada", com tudo igual, inclusive a trava.

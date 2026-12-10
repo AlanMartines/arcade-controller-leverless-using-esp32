@@ -20,7 +20,7 @@ const quadroSerial = (m: number) => {
 const URL_OVL = `${DOCS}/overlay/`;
 const B = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, B1: 16, B2: 32, B3: 64, A1: 1 << 16 };
 const aceso = (page: Page, nome: string) => page.locator(`#overlay circle[data-botao="${nome}"]`);
-type Janela = { __pads: { definir(id: string, b: number[], e?: number[]): void }; __hid: { entrada(b: number[]): void }; __serial: { enviar(b: number[]): void }; __baud: number };
+type Janela = { __pads: { definir(id: string, b: number[], e?: number[], mapping?: string): void }; __hid: { entrada(b: number[]): void }; __serial: { enviar(b: number[]): void }; __baud: number };
 
 test("abre sem erro, passa no axe-core e desenha os 17 botões", async ({ page }) => {
   await instalarGamepad(page);
@@ -64,6 +64,39 @@ test("Gamepad API (XInput, mapeamento standard): acende e escreve a notação", 
   await expect(page.locator("#historico")).toHaveText(/^2 ?3 ?6 ?6\+B3$/);
   await pad([]);
   await expect(aceso(page, "B3")).not.toHaveClass(/on/);
+});
+
+test("Gamepad API no modo HID (sem mapeamento): direções pelo hat e botões pelo layout HID (A-P2.17)", async ({ page }) => {
+  await instalarGamepad(page);
+  await page.goto(URL_OVL);
+  const id = "Leverless (Vendor: 303a Product: 4005)";
+  const pad = (b: number[], hat: number) =>
+    page.evaluate(([id, b, hat]) => (window as unknown as Janela).__pads.definir(id as string, b as number[], [0, 0, 0, 0, 0, 0, hat as number], ""), [id, b, hat] as const);
+  await pad([], 1 / 7); // hat para baixo
+  await expect(aceso(page, "DOWN")).toHaveClass(/on/);
+  await pad([], -1 + 4 / 7); // direita
+  await expect(aceso(page, "RIGHT")).toHaveClass(/on/);
+  await expect(aceso(page, "DOWN")).not.toHaveClass(/on/);
+  await pad([1], 9 / 7); // solto + botão 1 = B1 no PS3/DInput
+  await expect(aceso(page, "B1")).toHaveClass(/on/);
+  await expect(aceso(page, "RIGHT")).not.toHaveClass(/on/);
+  // Layout Android/Linux: o botão 1 passa a ser B2.
+  await page.check("#layout-hid");
+  await expect(page.locator("#url")).toHaveValue(/layout_hid=1/);
+  await pad([1], 9 / 7 + 0.0001);
+  await expect(aceso(page, "B2")).toHaveClass(/on/);
+  await expect(aceso(page, "B1")).not.toHaveClass(/on/);
+});
+
+test("em inglês (?lang=en): textos traduzidos e o idioma vai no endereço do OBS (A-P3.40)", async ({ page }) => {
+  await instalarGamepad(page);
+  await page.goto(`${URL_OVL}?lang=en`);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("h1")).toHaveText("Input overlay");
+  await expect(page.locator("#conectar")).toHaveText("Find controller");
+  await expect(page.locator("#url")).toHaveValue(/lang=en/);
+  await expect(page.locator("#trocar-idioma")).toHaveText("Português");
+  await semViolacoes(page);
 });
 
 test("WebHID (modo HID): reabre o controle já permitido e acende pelo relatório de entrada", async ({ page }) => {

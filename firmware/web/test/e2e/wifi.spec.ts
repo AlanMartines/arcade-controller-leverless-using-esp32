@@ -1,15 +1,43 @@
 // Página do modo Wi-Fi (firmware/web) contra uma API falsa por page.route,
 // com as mesmas respostas do firmware/src/web_mode.cpp: 403 "troque a senha
-// padrao primeiro", 403 "travado", 403 sem o cabeçalho X-Leverless: 1.
+// padrao primeiro", 403 "travado", 403 sem o cabeçalho X-Leverless: 1; e no
+// POST /api/config, 409 somente leitura, 500 gravação falhou, 503 sem
+// confirmação (a resposta só sai depois da gravação).
+//
+// A-P2.20: as páginas são servidas DO web_page.h (o que vai na flash:
+// descompactado, já enxugado pelo gerar_pagina.py), com o CSP lido do
+// web_mode.cpp, e não dos arquivos crus.
 import path from "node:path";
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import type { Page, Route } from "@playwright/test";
 import { test, expect, WIFI, RAIZ, V, semViolacoes, tabAte, focoVisivel } from "./apoio";
+import { estadoWifi, TRAVAMENTO_WIFI } from "./estado-wifi.mjs";
 import * as P from "../../protocolo.js";
 
-const CSP = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const PASTA = path.join(RAIZ, "firmware/web");
-const TIPOS = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" };
+// CSP de web_mode.cpp: a string (em pedaços) depois de "Content-Security-Policy".
+function cspDoFirmware() {
+  const cpp = readFileSync(path.join(RAIZ, "firmware/src/web_mode.cpp"), "utf8");
+  const m = /"Content-Security-Policy",\s*((?:"[^"]*"\s*)+)\)/.exec(cpp);
+  if (!m) throw new Error("CSP não achado em web_mode.cpp");
+  return [...m[1].matchAll(/"([^"]*)"/g)].map((x) => x[1]).join("");
+}
+
+// Assets de web_page.h: caminho → { tipo, corpo descompactado }.
+function assetsDoFirmware() {
+  const h = readFileSync(path.join(RAIZ, "firmware/src/web_page.h"), "utf8");
+  const dados: Record<string, Buffer> = {};
+  for (const m of h.matchAll(/const uint8_t (kWebAsset\d+)\[\] = \{([^}]*)\};/g)) {
+    dados[m[1]] = gunzipSync(Buffer.from(m[2].match(/0x[0-9a-f]{2}/g)!.map((x) => parseInt(x, 16))));
+  }
+  const assets: Record<string, { tipo: string; corpo: Buffer }> = {};
+  for (const m of h.matchAll(/\{"([^"]+)", "([^"]+)", (kWebAsset\d+), sizeof/g)) assets[m[1]] = { tipo: m[2], corpo: dados[m[3]] };
+  if (!assets["/"] || !assets["/app.js"]) throw new Error("web_page.h sem os assets esperados");
+  return assets;
+}
+
+const CSP = cspDoFirmware();
+const ASSETS = assetsDoFirmware();
 
 type Pedido = { metodo: string; caminho: string; cabecalho: string | undefined; corpo: Buffer | null };
 
@@ -18,17 +46,11 @@ class ApiFalsa {
   trava = false;
   cfg = P.deHex(V.config.find((c) => c.nome === "golden_v4").hex);
   pedidos: Pedido[] = [];
-  estado = {
-    modo: 0, ativo: 0, trava: false, socd: 1, fisico: 0, logico: 0, saida: 0, ligado_s: 75, temp_c: 41.5,
-    voltas_s: 250000, maior_intervalo_us: 30, clientes: 1, apertos: Array(17).fill(0), repiques: Array(17).fill(0),
-    bypass: false, modo_seguro: false, somente_leitura: false, medindo: false, avisos: [], motivo_reset: "POWERON",
-    laco_us: { p50: 4, p99: 8, max: 30, n: 100 }, latencia_aperto_us: { p50: 0, p99: 0, max: 0, n: 0 },
-    latencia_soltura_us: { p50: 0, p99: 0, max: 0, n: 0 }, heap_min: 150000, pilha_min: [1000, 2000, 3000, 4000],
-    rejeitados: 0, perfil_nome: "Perfil 1", jogo_alvo: 0, trava_chave: false, teste_polling: false, config_restaurada: false,
-    pollings_s: 0, polling_p99_us: 0, isr_usbd_us: { p50: 0, p99: 0, max: 0, n: 0 }, gravacao_max_us: 0,
-    gpio_divergencias: 0, entrada_presa: { mascara: 0, motivo: 0 }, autoteste: { estado: 0, curtos: 0, nao_testados: 0, pares: 0 },
-    travamento: null, elf_sha256: "0123456789abcdef", build: "v2.1.0-teste",
-  };
+  // Resposta do POST /api/config que não for 204 (409, 500, 503).
+  respostaConfig: { status: number; texto: string } | null = null;
+  // Quantos GET /api/info falham antes do primeiro que responde.
+  falhasInfo = 0;
+  estado: Record<string, unknown> = estadoWifi();
 
   async instalar(page: Page) {
     await page.context().route(`${WIFI}/**`, (r) => this.responder(r));
@@ -43,17 +65,17 @@ class ApiFalsa {
     const url = new URL(req.url());
     const c = url.pathname;
     if (!c.startsWith("/api/")) {
-      const arq = path.join(PASTA, c === "/" ? "index.html" : c);
-      if (!arq.startsWith(PASTA)) return this.erro(route, 403, "não");
-      try {
-        return route.fulfill({ body: readFileSync(arq), headers: { "Content-Type": TIPOS[path.extname(arq)] || "application/octet-stream", "Content-Security-Policy": CSP } });
-      } catch {
-        return this.erro(route, 404, "nao");
-      }
+      const a = ASSETS[c];
+      if (!a) return this.erro(route, 404, "nao");
+      return route.fulfill({ body: a.corpo, headers: { "Content-Type": a.tipo, "Content-Security-Policy": CSP } });
     }
     const pedido = { metodo: req.method(), caminho: c, cabecalho: req.headers()["x-leverless"], corpo: req.postDataBuffer() };
     this.pedidos.push(pedido);
     if (req.method() === "GET") {
+      if (c === "/api/info" && this.falhasInfo > 0) {
+        this.falhasInfo--;
+        return route.abort("connectionreset");
+      }
       if (c === "/api/info") return route.fulfill({ json: { versao: "2.1.0", rede: "Leverless-ABCD", perfis: 4, botoes: 17, gpio: Array.from({ length: 17 }, (_, i) => i + 1) } });
       if (c === "/api/estado") return route.fulfill({ json: this.estado });
       if (this.senhaPadrao && (c === "/api/config" || c === "/api/backup.json")) return this.erro(route, 403, "troque a senha padrao primeiro");
@@ -72,6 +94,7 @@ class ApiFalsa {
       const novo = P.decodificarConfig(pedido.corpo!);
       const atual = P.decodificarConfig(this.cfg);
       if ((this.trava || atual.trava) && (!novo.trava || novo.modo !== atual.modo)) return this.erro(route, 403, "travado");
+      if (this.respostaConfig) return this.erro(route, this.respostaConfig.status, this.respostaConfig.texto);
       this.cfg = new Uint8Array(pedido.corpo!);
       return route.fulfill({ status: 204 });
     }
@@ -97,6 +120,7 @@ test("abre, mostra a configuração e passa no axe-core", async ({ page }) => {
 // O 403 que a página espera (senha padrão, trava) aparece no console do
 // navegador como "Failed to load resource"; só esse sai da conta.
 const tirar403 = (erros: string[]) => erros.splice(0, erros.length, ...erros.filter((e) => !/status of 403/.test(e)));
+const tirarHttp = (erros: string[]) => erros.splice(0, erros.length, ...erros.filter((e) => !/status of (40\d|50\d)|ERR_CONNECTION_RESET/.test(e)));
 
 test("senha padrão: pede a troca antes de mostrar a configuração", async ({ page, erros }) => {
   const api = new ApiFalsa();
@@ -110,6 +134,8 @@ test("senha padrão: pede a troca antes de mostrar a configuração", async ({ p
   await page.fill("#senha", "uma senha boa");
   await page.press("#senha", "Enter");
   await expect(page.locator("#msg-senha")).toContainText("Senha trocada");
+  // A-P2.10: a rede troca de senha na hora; a página avisa que o aparelho cai.
+  await expect(page.locator("#msg-senha")).toContainText("senha nova");
   await expect(page.locator("#config")).toBeVisible();
   const post = api.pedidos.find((p) => p.caminho === "/api/senha")!;
   expect(post.cabecalho).toBe("1");
@@ -183,4 +209,100 @@ test("em inglês também passa no axe-core", async ({ page }) => {
   await page.goto(`${WIFI}/?lang=en`);
   await expect(page.locator("#conexao")).toContainText("Connected");
   await semViolacoes(page);
+});
+
+test("serve o que está no web_page.h (enxugado) com o CSP do web_mode.cpp", async ({ page }) => {
+  const api = new ApiFalsa();
+  const resp = page.waitForResponse(`${WIFI}/formulario.js`);
+  await abrir(page, api);
+  const r = await resp;
+  expect(r.headers()["content-security-policy"]).toBe(CSP);
+  expect(CSP).toContain("default-src 'self'");
+  // Enxugado: sem linhas só de comentário.
+  expect((await r.text()).split("\n").some((l) => l.trim().startsWith("//"))).toBe(false);
+});
+
+// A-P2.8: o 204 só vem depois da gravação; as outras respostas viram texto claro.
+for (const [status, texto, espera] of [
+  [409, "somente leitura: a config gravada e de um firmware mais novo", "firmware mais novo"],
+  [500, "gravacao falhou", "não conseguiu gravar"],
+  [503, "o controle nao confirmou a gravacao", "não confirmou a gravação"],
+] as const) {
+  test(`salvar com ${status}: explica e não diz "salvo"`, async ({ page, erros }) => {
+    const api = new ApiFalsa();
+    api.respostaConfig = { status, texto };
+    await abrir(page, api);
+    await page.fill("#nome", "Novo");
+    await page.click("#salvar");
+    await expect(page.locator("#erro-config")).toContainText(espera);
+    await expect(page.locator("#msg-config")).not.toContainText("Salvo");
+    await expect(page.locator("#salvar")).toBeEnabled();
+    await expect(page.locator("#nao-salvo")).toBeVisible();
+    tirarHttp(erros);
+  });
+}
+
+// A-P2.18: a chave LOCK fecha com a página aberta.
+test("chave LOCK fecha com a página aberta: modo e trava bloqueiam na hora", async ({ page }) => {
+  const api = new ApiFalsa();
+  await abrir(page, api);
+  await expect(page.locator("#modo")).toBeEnabled();
+  api.estado = { ...api.estado, trava_chave: true };
+  await expect(page.locator("#nota-chave")).toBeVisible();
+  await expect(page.locator("#modo")).toBeDisabled();
+  await expect(page.locator("#trava")).toBeDisabled();
+  api.estado = { ...api.estado, trava_chave: false };
+  await expect(page.locator("#modo")).toBeEnabled();
+});
+
+// A-P3.41: a leitura inicial tenta de novo.
+test("primeira leitura falha: tenta de novo e conecta", async ({ page, erros }) => {
+  const api = new ApiFalsa();
+  api.falhasInfo = 2;
+  await abrir(page, api);
+  await expect(page.locator("#config")).toBeVisible();
+  expect(api.pedidos.filter((p) => p.caminho === "/api/info").length).toBe(3);
+  tirarHttp(erros);
+});
+
+// A-P3.41: aba escondida não faz polling (o prazo de 10 min do firmware corre).
+test("aba escondida pausa a telemetria e volta ao reaparecer", async ({ page }) => {
+  const api = new ApiFalsa();
+  await abrir(page, api);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(300);
+  const antes = api.pedidos.filter((p) => p.caminho === "/api/estado").length;
+  await page.waitForTimeout(700);
+  expect(api.pedidos.filter((p) => p.caminho === "/api/estado").length - antes).toBeLessThanOrEqual(1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => api.pedidos.filter((p) => p.caminho === "/api/estado").length).toBeGreaterThan(antes + 3);
+});
+
+// A-P2.19: o formulário comum anuncia o conflito do remapeamento também aqui.
+test("conflito no remapeamento tem texto para leitor de tela", async ({ page }) => {
+  const api = new ApiFalsa();
+  await abrir(page, api);
+  await page.locator("summary", { hasText: "Remapeamento" }).click();
+  // B4 (bit 7) passa a mandar B3 (6), que o B3 já manda.
+  await page.locator("#remap select[data-botao='7']").selectOption("6");
+  await expect(page.locator("#remap tr[data-botao='7'] .conflito")).toContainText("conflito com B3");
+  await expect(page.locator("#remap tr[data-botao='7']")).toHaveClass(/ruim/);
+});
+
+// A-P2.8 e A-P3.15 no estado: última gravação, carga no boot e elf do travamento.
+test("estado: última gravação, carga no boot e relatório de outro firmware", async ({ page }) => {
+  const api = new ApiFalsa();
+  api.estado = { ...api.estado, gravacao: { resultado: 3, contador: 2 }, carga_boot: { estado: 1, perfis_refeitos: 2, global_refeito: true },
+    sem_copia_ab: true, travamento: TRAVAMENTO_WIFI };
+  await abrir(page, api);
+  await expect(page.locator("#ultima-gravacao")).toContainText("NVS");
+  await expect(page.locator("#carga")).toContainText("Perfil 2");
+  await expect(page.locator("#alertas")).toContainText("cópia de segurança");
+  await expect(page.locator("#travamento-elf")).toContainText("9f3a00c7");
 });

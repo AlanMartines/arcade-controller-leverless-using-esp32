@@ -175,10 +175,14 @@ size_t encodeDiag(const Diag& d, uint8_t* out) {
   out[16] = d.shortTest.pairs;
   out[17] = d.shortTest.firstA;
   out[18] = d.shortTest.firstB;
+  out[19] = static_cast<uint8_t>(d.lastSave);
   put32(out + 20, d.saveStallUs);
   put32(out + 24, d.gpioDivergences);
   memcpy(out + 28, d.elfSha, kElfShaSize);
   for (uint8_t i = 0; i < kBuildIdSize && d.buildId[i] != 0; ++i) out[36 + i] = static_cast<uint8_t>(d.buildId[i]);
+  out[60] = d.saveCount;
+  out[61] = d.loadStatus;
+  out[62] = static_cast<uint8_t>((d.loadBadProfiles & 0x0F) | (d.loadBadGlobal ? 0x10 : 0));
   return kDiagSize;
 }
 
@@ -192,6 +196,8 @@ size_t encodeCoreDump(const CoreDump& c, uint8_t* out) {
   put32(out + 18, c.pc);
   uint8_t* a = out + 22;
   for (uint8_t i = 0; i < n; ++i, a += 4) put32(a, c.addrs[i]);
+  // A-P3.15: firmware que travou (o .elf para decodificar o backtrace).
+  for (uint8_t i = 0; i < kCoreDumpElfSize; ++i) out[54 + i] = c.elf[i];
   return kCoreDumpSize;
 }
 
@@ -223,6 +229,12 @@ uint16_t Endpoint::get(uint8_t id, uint8_t* buf, uint16_t len) const {
     return kPs3Size;
   }
   return 0;
+}
+
+void Endpoint::publish(const Config& c) {
+  // A edição em curso partiu de uma configuração que já não vale.
+  if (staging_ && !(c == shared_)) stale_ = true;
+  shared_ = c;
 }
 
 void Endpoint::set(uint8_t id, const uint8_t* buf, uint16_t len) {
@@ -274,16 +286,21 @@ Command Endpoint::take(Config& out) {
     case Command::Apply:
     case Command::SaveReboot: {
       const Config next = staging_ ? staged_ : shared_;
-      staging_ = false;
+      const bool stale = stale_;
+      staging_ = stale_ = false;
       if (!configChangeAllowed(shared_, next)) {
         status_ = Status::Locked;
+        return Command::None;
+      }
+      if (stale) {  // o controle mudou no meio da edição (A-P3.11)
+        status_ = Status::Stale;
         return Command::None;
       }
       out = next;
       break;
     }
     case Command::Factory:
-      staging_ = false;
+      staging_ = stale_ = false;
       out = Config{};
       break;
     default:

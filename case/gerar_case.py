@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Gerador paramétrico do case do leverless (CadQuery).
 
-Peças geradas (pasta saida/):
+Peças do case padrão (pasta saida/; a lista sai em "pecas_impressao" no
+relatorio.json):
   - tampo        : placa com os 17 furos de botão (encaixe japonês 30/24 mm),
                    rebaixo das travas, grade de nervuras e aba de encaixe na base.
   - base         : caixa com ressaltos para insertos M3, suportes da placa de
@@ -9,48 +10,46 @@ Peças geradas (pasta saida/):
                    lastro e rebaixos dos pés.
   - guia_luz     : bastão de PETG natural que leva a luz do LED de status da
                    DevKit até um furo no tampo.
-  - gabarito_arte: SVG 1:1 da arte do tampo (sangria e zona segura de 3 mm).
   - pes_tpu      : 4 pés de TPU 95A (peça separada, só STL e 3MF).
   - teste_encaixe: peça pequena para calibrar furo e rebaixo antes do tampo.
-  - montagem     : só visualização (botões e eletrônica simplificados).
+  - teste_fixacao (+ teste_fixacao_macho): insertos, furos-guia, ímãs, pé e
+                   caudas de andorinha, para calibrar antes da base.
+  - tampao_24, tampao_30: tampam furos de botão sem uso.
+  - gabarito_arte: SVG 1:1 da arte do tampo (sangria e zona segura de 3 mm).
+  - montagem     : só visualização (botões e eletrônica simplificados), GLB
+                   do visualizador e docs/esquema_ligacao.svg.
 
-Variantes opcionais (saem em saida/variantes/<nome>/, ver docs/case-variantes.md):
-  --acrilico       tampo com alojamentos de ímã + gabarito DXF/SVG do acrílico
-  --usb-painel     base com abertura para conector USB-C de painel e alívio
-                   de tensão por abraçadeira, no lugar da abertura atual
-                   (desativada com a placa v2: o gerador recusa e explica)
-  --duas-metades   base e tampo em duas metades com encaixe cauda de andorinha
-  --espacamento-31 layout com 31 mm entre centros (em vez de 29)
-  --lados-inclinados  grupo da mão esquerda girado no sentido horário e o da
-                   direita no anti-horário (ANGULO_LADOS, 12° por padrão)
-  --alavanca       arcade stick: alavanca Sanwa JLF + 8 botões de 30 mm no
-                   layout Vewlix (sem os 4 botões de direção); não combina
-                   com --espacamento-31, --lados-inclinados nem --duas-metades
-  --oled           janela e fixação do display OLED 0,96" (SSD1306 128x64)
-                   por baixo do tampo
-  --terminal-bandeira  terminal fêmea tipo bandeira (90°): 12 mm sob os
-                   terminais em vez de 20, case 8 mm mais baixo
-  --protecao-aux   peça com anel elevado em S1, S2 e A1 contra aperto acidental
-  --layout <nome>  posições dos botões de layouts/<nome>.json: hitbox (padrão),
-                   espelhado (canhoto) ou compacto
-  --variantes      gera cada uma das variantes acima, uma por vez
-As flags podem ser combinadas (ex.: --duas-metades --acrilico --oled).
-Massa estimada e centro de gravidade saem no relatorio.json de cada geração.
+Flags: a lista completa, com o que cada uma faz, sai de `gerar_case.py --help`
+(montar_parser; o README do case tem a mesma tabela). As variantes saem em
+saida/variantes/<nome>/ e podem ser combinadas; combinações sem sentido param
+antes de gerar (recusa_combinacao). --variantes gera todas, em paralelo (-j N).
+Massa estimada, centro de gravidade e a origem da geração (hashes do gerador)
+saem no relatorio.json de cada geração; case/conferir_saida.py confere que a
+saída versionada é a deste gerador.
 
-Corrija sempre ESTE arquivo, nunca os arquivos exportados.
-Uso:  ../.venv-cad/bin/python gerar_case.py [flags]
+Corrija sempre ESTE arquivo (e carrier_v2.py, layouts/), nunca os exportados.
+Uso:  ../.venv-cad/bin/python gerar_case.py [flags]   (de dentro de case/)
 """
 
 from __future__ import annotations
 
+import argparse
+import concurrent.futures
+import hashlib
 import itertools
 import json
 import math
+import os
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
+import time
 
 import cadquery as cq
+
+import origem
 
 AQUI = pathlib.Path(__file__).resolve().parent
 SAIDA = AQUI / "saida"
@@ -137,54 +136,23 @@ CARRIER_V2 = False                      # --carrier-v2 troca a placa (aplicar_ca
 ADAPT_SV = +1                           # sentido de v no case: +1 = y (placa pronta), -1 = -y (carrier v2)
 
 # OPCIONAL (--carrier-v2): placa de expansão própria, "carrier" v2 (hardware/,
-# KiCad por código; cotas de hardware/README.md, seção "Medidas para o case"). Coordenadas locais
-# (u, v) da placa vista de cima: origem no canto de cima à esquerda (lado da
-# antena e do conector da JLF), u para a direita (0..120), v para baixo
-# (0..88), USB-C na borda de baixo (v = 88). No case, a borda do USB-C fica
-# junto da parede da FRENTE (u = x, v cresce para a frente): a placa não cabe
-# debaixo dos botões sem que os conectores deles batam nela.
-CARRIER_W, CARRIER_H = 120.0, 88.0
-CARRIER_FUROS = [(13.0, 5.0), (107.0, 5.0), (13.0, 83.0), (107.0, 83.0)]   # M3, furo de 3,2 sem cobre
-# Bornes de parafuso de 2 vias, passo 3,5 (KF350-3.5-2P): pino 1 = sinal,
-# pino 2 = GND, um borne por botão. nome: (u dos pinos, v do pino 1, v do
-# pino 2, lado da entrada do fio: -1 = borda u = 0, +1 = borda u = 120).
-BORNES_ESQ = dict(zip(("UP", "DOWN", "LEFT", "RIGHT", "S1", "S2", "A1"),
-                      (23.89, 32.02, 40.15, 48.27, 56.40, 64.53, 72.66)))
-BORNES_DIR = dict(zip(("L3", "R3", "B1", "B2", "B3", "B4", "R1", "R2", "L1", "L2"),
-                      (9.41, 17.54, 25.67, 33.80, 41.92, 50.05, 58.18, 66.31, 74.44, 82.56)))
-PASSO_BORNE = 3.5
-BORNES = {**{n: (5.8, v, v + PASSO_BORNE, -1) for n, v in BORNES_ESQ.items()},
-          **{n: (114.2, v, v - PASSO_BORNE, +1) for n, v in BORNES_DIR.items()}}
-BORNE_CORPO_U = {-1: (1.3, 8.9), +1: (111.1, 118.7)}
-BORNE_ALTURA = 9.2                      # modelo do KiCad (confira o borne comprado)
-# Conector JST NH de 5 vias da JLF (J4): pino 1 (GND) em (5,5; 8,0), pinos a
-# cada 2,5 em v; corpo u 3,4–9,0, v 4,9–21,1; 9,2 mm, 14,9 com o plugue.
-NH_CORPO = (3.4, 9.0, 4.9, 21.1)
-NH_PINO1, NH_PASSO = (5.5, 8.0), 2.5
-NH_ALTURA, NH_ALTURA_PLUGUE = 9.2, 14.9
-# Barra macho 1x4 do OLED (EXP, J2): u = 77,53; v de 40,40 (SCL) a 48,02 (3V3).
-EXP_U, EXP_V = 77.53, (48.02, 45.48, 42.94, 40.40)     # 3V3, GND, SDA, SCL
-EXP_ALTURA = 8.5
-# USB-C da carrier (J5, HRO TYPE-C-31-M-12): centro em u = 84; a frente passa
-# 1,05 mm da borda v = 88; corpo 8,94 x 7,3 x 3,26; boca a 1,63 mm da placa.
-USB_U, USB_C_ALEM_BORDA, USB_CORPO = 84.0, 1.05, (8.94, 7.3, 3.26)
-ALTURA_CENTRO_USB_C = 1.63              # centro da boca acima da face de cima da carrier
+# KiCad por código). As cotas ficam em carrier_v2.py (sem CadQuery), que o
+# conferir_carrier_case.py compara com o hardware/leverless_carrier.kicad_pcb.
+# Coordenadas locais (u, v) da placa vista de cima: origem no canto de cima à
+# esquerda, u para a direita (0..120), v para baixo (0..88), USB-C na borda de
+# baixo (v = 88). No case, a borda do USB-C fica junto da parede da FRENTE
+# (u = x, v cresce para a frente): a placa não cabe debaixo dos botões sem que
+# os conectores deles batam nela.
+from carrier_v2 import (  # noqa: E402
+    ALTURA_CENTRO_USB_C, BARRAS_U, BARRAS_V, BORNE_ALTURA, BORNE_CORPO_U, BORNES, BORNES_DIR, BORNES_ESQ,
+    BROOK_ALTURA, BROOK_ALTURA_PLUGUE, BROOK_CORPO, CARRIER_FUROS, CARRIER_H, CARRIER_W, DEVKIT_U, DEVKIT_V,
+    DEVKIT_V_ANTENA, DEVKITC1_ALEM_BORDA, EXP_ALTURA, EXP_PINOS, EXP_U, EXP_V, JACK_PLACA_ALTURA,
+    JACK_PLACA_MEIA_LARG, JACK_PLACA_V, JACKS_PLACA, NH_ALTURA, NH_ALTURA_PLUGUE, NH_CORPO, NH_PASSO, NH_PINO1,
+    JACK_PLACA_CAPA, JACK_PLACA_EIXO, PASSO_BORNE, PH4_ALTURA, PH4_CORPO, PH4_PLUGUE_ALEM, TRAVA_ALTURA, TRAVA_ALTURA_PLUGUE, TRAVA_CORPO, USB_C_ALEM_BORDA,
+    USB_CORPO, USB_DEVKIT_ALEM, USB_DEVKIT_U, USB_U, altura_max_conectores, boca_jacks_placa_v, corpo_brook_plugue,
+    jacks_placa_na_frente)
 # FOLGA_FIOS_BORNES (15 mm) vale também aqui: fio e chave de fenda nas laterais (u = 0 e u = 120)
 FURO_GUIA_M3 = 2.5                      # M3 auto-atarraxante para plástico em PETG (ESTIMATIVA: 2,5 é o usual)
-
-# DevKit encaixada na carrier por barras fêmea: YD-ESP32-S3 (fileira externa)
-# de u 46,0 a 74,0, v de 25,8 a 82,8 (antena do módulo até v = 19,8); a
-# DevKitC-1 (fileira interna) vai de u 46,03 a 71,43 e passa 1 mm da borda.
-# As USB-C da DevKit ficam do lado de v = 82,8 e não são usadas para o PC.
-DEVKIT_U, DEVKIT_V = (46.0, 74.0), (25.8, 82.8)
-DEVKIT_V_ANTENA = 19.8
-BARRAS_U = (47.30, 70.16, 72.70)        # J1; J3 interna (DevKitC-1) e externa (YD)
-BARRAS_V = (27.70, 81.04)               # pinos 1 e 22
-# Portas USB-C da YD: centros a 8,0 e 19,94 mm de uma lateral (desenho do
-# anúncio, ± 0,2), 0,87 mm além da borda.
-USB_DEVKIT_U = (8.0, 19.94)
-USB_DEVKIT_ALEM = 0.87
-DEVKITC1_ALEM_BORDA = 1.0               # DevKitC-1: a placa passa 1 mm da borda v = 88 (notas do HW)
 # Com a carrier o case fica 49 mm mais fundo (a placa não cabe sob os botões e
 # vai para a faixa da frente) e o lastro vai para a frente, à direita dela.
 CARRIER_PROFUNDIDADE_EXTRA = 49.0
@@ -534,7 +502,9 @@ def recalcular_alturas():
     Z_DEVKIT = Z_PCB + ADAPT_T + ALTURA_BARRAMENTO
     if CARRIER_V2:
         Z_USB = Z_PCB + ADAPT_T + ALTURA_CENTRO_USB_C
-        topo_placa = Z_PCB + ADAPT_T + max(BORNE_ALTURA, NH_ALTURA_PLUGUE, EXP_ALTURA)
+        # todos os conectores com o plugue, inclusive os opcionais da v2.1
+        # (o Brook com o plugue do chicote é o mais alto, A-P1.8)
+        topo_placa = Z_PCB + ADAPT_T + altura_max_conectores()
     else:
         Z_USB = Z_DEVKIT + DEVKIT_T + ALTURA_CENTRO_USB
         topo_placa = Z_PCB + ADAPT_ALTURA
@@ -2125,6 +2095,14 @@ def gerar_base(usb_painel=False):
         larg, alt = ABERTURA_USB
         base = base.cut(caixa(xu - larg / 2, xu + larg / 2, Y0 - 1, YI0 + 1, Z_USB - alt / 2, Z_USB + alt / 2))
         registrar_furo_h("abertura do USB-C da carrier", "retangular (ponte)", [larg, alt])
+        if jacks_placa_na_frente():
+            # Jacks J30–J32 na borda do USB-C: uma abertura só na parede da
+            # frente (a capa do plugue passa; o passo de 9 mm não deixa ponte
+            # entre furos redondos)
+            x0j, x1j, z0j, z1j = abertura_jacks_placa()
+            base = base.cut(caixa(x0j, x1j, Y0 - 1, YI0 + 1, z0j, z1j))
+            registrar_furo_h("abertura dos jacks da carrier", "retangular (ponte)",
+                             [round(x1j - x0j, 1), round(z1j - z0j, 1)])
     else:
         # Abertura única para as duas portas USB-C da DevKit (UART e USB), na parede esquerda
         ys = [adapt_para_caso(0, DEVKIT_Y0_LOCAL + u)[1] for u in USB_Y_DEVKIT]
@@ -2461,7 +2439,68 @@ def partes_eletronica_v2() -> dict:
     p["modulo_wroom"] = caixa_uv(um - 9, um + 9, DEVKIT_V_ANTENA, DEVKIT_V_ANTENA + 25.5, zt, zt + 3.1)
     p["portas_usb"] = uniao(caixa_uv(DEVKIT_U[0] + u - 4.5, DEVKIT_U[0] + u + 4.5, DEVKIT_V[1] - 7.3,
                                      DEVKIT_V[1] + USB_DEVKIT_ALEM, zt, zt + 3.2) for u in USB_DEVKIT_U)
+    p.update(partes_opcionais_v2())
     return p
+
+
+def partes_opcionais_v2() -> dict:
+    """Conectores opcionais da v2.1 (A-P1.8), cada um com o plugue encaixado:
+    Brook 2x10 (J6), PH de 4 vias com entrada lateral para a borda v = 0
+    (J8), PH da chave de trava (J7) e os jacks P2 J30–J32. Entram nas
+    verificações como se estivessem montados (o pior caso)."""
+    zp = Z_PCB + ADAPT_T
+    p = {"brook": caixa_uv(*BROOK_CORPO, zp, zp + BROOK_ALTURA)}
+    p["brook_plugue"] = caixa_uv(*corpo_brook_plugue(), zp + BROOK_ALTURA, zp + BROOK_ALTURA_PLUGUE)
+    p["ph4"] = caixa_uv(*PH4_CORPO, zp, zp + PH4_ALTURA)
+    p["trava_e_plugue"] = caixa_uv(*TRAVA_CORPO, zp, zp + TRAVA_ALTURA_PLUGUE)
+    p["jacks_da_placa"] = uniao(caixa_uv(u - JACK_PLACA_MEIA_LARG, u + JACK_PLACA_MEIA_LARG, *JACK_PLACA_V,
+                                         zp, zp + JACK_PLACA_ALTURA) for _, u in JACKS_PLACA.values())
+    return p
+
+
+def ph4_plugue():
+    """Plugue e curva do fio do PH de 4 vias (J8): saem da boca, na borda
+    v = 0 da placa, para dentro do case. Fica fora de partes_eletronica: o J8
+    é opcional e o plugue cai sob o UP (vira aviso, não falha)."""
+    zp = Z_PCB + ADAPT_T
+    u0, u1, v0, _ = PH4_CORPO
+    return caixa_uv(u0, u1, v0 - PH4_PLUGUE_ALEM, v0, zp, zp + PH4_ALTURA)
+
+
+def abertura_jacks_placa() -> tuple[float, float, float, float]:
+    """(x0, x1, z0, z1) da abertura dos jacks J30–J32 na parede da frente."""
+    us = [u for _, u in JACKS_PLACA.values()]
+    m = max(JACK_PLACA_MEIA_LARG, JACK_PLACA_CAPA / 2) + 0.5
+    x0, x1 = adapt_para_caso(min(us) - m, 0)[0], adapt_para_caso(max(us) + m, 0)[0]
+    z = Z_PCB + ADAPT_T + JACK_PLACA_EIXO
+    h = JACK_PLACA_CAPA / 2 + 0.5
+    return x0, x1, z - h, z + h
+
+
+def info_conectores_v2() -> dict:
+    """Relatório dos conectores opcionais da carrier no case (A-P1.8)."""
+    zp = Z_PCB + ADAPT_T
+    y_boca = adapt_para_caso(0, boca_jacks_placa_v())[1]
+    frente = jacks_placa_na_frente()
+    jacks = {ref: {"botao": b, "x_mm": round(adapt_para_caso(u, 0)[0], 1)} for ref, (b, u) in JACKS_PLACA.items()}
+    return {
+        "brook_j6_topo_do_plugue_mm": round(zp + BROOK_ALTURA_PLUGUE, 1),
+        "ph4_j8_boca": "virada para dentro do case (borda de trás da placa)",
+        "trava_j7_topo_do_plugue_mm": round(zp + TRAVA_ALTURA_PLUGUE, 1),
+        "jacks_j30_j32": {
+            "jacks": jacks,
+            "boca_y_mm": round(y_boca, 1),
+            "boca_ate_a_parede_de_tras_mm": round(YI1 - y_boca, 1),
+            "boca_ate_a_parede_da_frente_mm": round(y_boca - YI0, 1),
+            "acessivel_com_o_case_fechado": frente,
+            "abertura_na_parede_da_frente_mm": ([round(v, 1) for v in abertura_jacks_placa()] if frente else None),
+            "boca_ate_a_face_externa_mm": round(y_boca - Y0, 1) if frente else None,
+            "obs": ("boca na parede da frente, numa abertura só para os três (capa do plugue até "
+                    f"{JACK_PLACA_CAPA:g} mm; eixo a {JACK_PLACA_EIXO:g} mm da placa, ESTIMATIVA)".replace(".", ",") if frente else
+                    "a boca fica virada para dentro do case: deixe J30–J32 sem montar e use --jacks N "
+                    "(jacks de painel na parede, ligados aos bornes)")},
+        "topo_da_eletronica_mm": round(Z_TOPO_ELETRONICA, 1),
+    }
 
 
 def gerar_visualizacao():
@@ -2523,7 +2562,8 @@ def corte_tampo():
 
 
 def corte_base(usb_painel=False):
-    """A emenda da base não pode cruzar ressalto, suporte, pé, lastro nem alívio."""
+    """A emenda da base não pode cruzar ressalto, suporte, pé, lastro, alívio,
+    chave de trava nem jack."""
     iv = [(x - raio_ressalto_base(), x + raio_ressalto_base()) for x, _ in RESSALTOS]
     iv += [(adapt_para_caso(xl, 0)[0] - SUPORTE_PCB_DIAM / 2, adapt_para_caso(xl, 0)[0] + SUPORTE_PCB_DIAM / 2)
            for xl, _ in ADAPT_FUROS]
@@ -2535,6 +2575,9 @@ def corte_base(usb_painel=False):
         iv.append((cx0 - PAREDE, cx1 + PAREDE))
     if usb_painel:
         iv.append((XI0, XI0 + ALIVIO_DIST + ABRACADEIRA_LARG / 2 + PAREDE + 1))
+    # A-P3.59: berço da chave de trava e jacks nas paredes (a emenda cruza as
+    # paredes da frente e de trás)
+    iv += [(x0, x1) for x0, x1, _, _ in zonas_parede_rets()]
     return escolher_corte(iv, X0 + 30, X1 - 30)
 
 
@@ -2861,6 +2904,61 @@ def verificar_layout_2d() -> list:
     return falhas
 
 
+def verificar_abertura_jacks_placa() -> list:
+    """Abertura dos jacks da carrier na parede da frente: longe da abertura
+    do USB-C, dos ressaltos, dos pés e das quinas arredondadas."""
+    falhas = []
+    x0, x1, z0, z1 = abertura_jacks_placa()
+    xu = adapt_para_caso(USB_U, 0)[0]
+    d_usb = min(abs(xu - ABERTURA_USB[0] / 2 - x1), abs(x0 - (xu + ABERTURA_USB[0] / 2)))
+    if x0 < xu + ABERTURA_USB[0] / 2 and x1 > xu - ABERTURA_USB[0] / 2 or d_usb < PAREDE:
+        falhas.append(f"abertura dos jacks da carrier a {d_usb:.1f} mm da do USB-C (mínimo {PAREDE:g})")
+    for x, y in RESSALTOS:
+        r = raio_ressalto_base() + PAREDE
+        if y - r < YI0 and x0 - r < x < x1 + r:
+            falhas.append(f"abertura dos jacks da carrier corta o ressalto em ({x:.1f}; {y:.1f})")
+    rf, _ = raios_canto()
+    if x0 < XI0 + rf or x1 > XI1 - rf:
+        falhas.append("abertura dos jacks da carrier na quina arredondada da parede da frente")
+    if z0 < 0.5 or z1 > ALTURA_INTERNA - 2:
+        falhas.append(f"abertura dos jacks da carrier fora da parede (z de {z0:.1f} a {z1:.1f})")
+    return falhas
+
+
+def folgas_eletronica_tampo(tampo):
+    """A-P3.58: distância vertical entre o tampo SEM o tubo da guia de luz
+    (nervuras, pilares, aba) e cada parte da eletrônica, medida só sobre a
+    planta de cada parte; o tubo da guia é medido à parte, sobre a DevKit.
+    Devolve ({"menor", "parte", "por_parte"}, folga do tubo)."""
+    xl, yl = posicao_led()
+    tubo = cilindro(xl, yl, z_tubo_guia() - 1, Z_TAMPO_BAIXO + 0.01, 2 * raio_tubo_guia() + 0.02)
+    rx0, rx1, ry0, ry1 = ret_placa(faixa=False)
+    m = 25.0                                      # conectores e plugues que passam da borda
+    sobre = tampo.cut(tubo).intersect(caixa(rx0 - m, rx1 + m, ry0 - m, ry1 + m, -FUNDO - 1, Z_TAMPO_BAIXO + 0.01))
+    por_parte = {}
+    for nome, peca in partes_eletronica().items():
+        if peca is None:
+            continue
+        bb = peca.val().BoundingBox()
+        pedaco = sobre.intersect(caixa(bb.xmin, bb.xmax, bb.ymin, bb.ymax, -FUNDO - 1, Z_TAMPO_BAIXO + 0.01))
+        z_min = pedaco.val().BoundingBox().zmin if pedaco.solids().size() else Z_TAMPO_BAIXO
+        por_parte[nome] = round(z_min - bb.zmax, 1)
+    parte = min(por_parte, key=por_parte.get)
+    r = raio_tubo_guia()
+    ret_tubo = (xl - r, xl + r, yl - r, yl + r)
+    topo_sob_tubo = max(p.val().BoundingBox().zmax for p in partes_eletronica().values()
+                        if p is not None and d_ret_ret(ret_tubo, _ret_xy(p)) <= 0)
+    if d_ret_ret(ret_tubo, ret_devkit()) <= 0:   # componentes da DevKit não modelados (ESTIMATIVA)
+        topo_sob_tubo = max(topo_sob_tubo, Z_DEVKIT + DEVKIT_T + ALTURA_COMPONENTES_DEVKIT)
+    return ({"menor": por_parte[parte], "parte": parte, "por_parte": por_parte},
+            round(z_tubo_guia() - topo_sob_tubo, 1))
+
+
+def _ret_xy(peca):
+    bb = peca.val().BoundingBox()
+    return bb.xmin, bb.xmax, bb.ymin, bb.ymax
+
+
 def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, metades=False):
     extras = extras or {}
     relatorio, falhas = {}, []
@@ -2941,6 +3039,10 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
         # nenhum botão em cima da carrier: os bornes dela ficam nas laterais e
         # o conector e a curva do fio descem até o fundo
         checagens["espaco_dos_fios_sob_botoes_x_zona_placa_e_fios"] = vol(envelope_fios(), zona_placa)
+        # conectores opcionais da v2.1 fora do espaço dos botões (A-P1.8)
+        checagens["eletronica_x_espaco_dos_botoes"] = vol(eletronica, envelope_fios().union(envelope_sob_chapa()))
+        checagens["plugue_do_j8_x_base"] = vol(ph4_plugue(), base)
+        checagens["plugue_do_j8_x_tampo"] = vol(ph4_plugue(), tampo)
     if "pes" in extras:
         checagens["pes_x_base"] = vol(extras["pes"], base)
         checagens["pes_x_espaco_dos_botoes"] = vol(extras["pes"], envelope_fios())
@@ -2990,15 +3092,32 @@ def verificar(base, tampo, botoes, eletronica, extras=None, usb_painel=False, me
     # Folga sob os terminais dos botões e acima da eletrônica
     fundo_terminais = min(z_aba_botao(n) - BOTAO[t]["profundidade"] for n, (*_, t) in BOTOES.items())
     relatorio["folga_terminais_ao_fundo_mm"] = round(fundo_terminais, 1)
-    if PARAFUSOS_BAIXO:   # os pilares descem até o fundo: mede só sobre a eletrônica
-        z_min_tampo = tampo.intersect(caixa(*ret_placa(faixa=False), -FUNDO - 1, Z_TOPO + 1)).val().BoundingBox().zmin
-    else:
-        z_min_tampo = tampo.val().BoundingBox().zmin
-    relatorio["folga_eletronica_ao_tampo_mm"] = round(z_min_tampo - Z_TOPO_ELETRONICA, 1)
+    folga, guia_f = folgas_eletronica_tampo(tampo)
+    relatorio["folga_eletronica_ao_tampo_mm"] = folga
+    relatorio["folga_eletronica_ao_tubo_da_guia_mm"] = guia_f
     if fundo_terminais < FOLGA_TERMINAIS - 0.01:
         falhas.append("pouco espaço para os conectores sob os botões")
-    if relatorio["folga_eletronica_ao_tampo_mm"] < FOLGA_COMPONENTES:
-        falhas.append("eletrônica encosta nas nervuras do tampo")
+    if folga["menor"] < FOLGA_COMPONENTES:
+        falhas.append(f"eletrônica a {folga['menor']} mm do tampo ({folga['parte']}; mínimo {FOLGA_COMPONENTES:g})")
+    if guia_f < GUIA_TUBO_ACIMA_ELETRONICA - 0.01:
+        falhas.append(f"tubo da guia de luz a {guia_f} mm da eletrônica (mínimo {GUIA_TUBO_ACIMA_ELETRONICA:g})")
+    if CARRIER_V2:
+        relatorio["conectores_da_carrier"] = info_conectores_v2()
+        avisos = relatorio.setdefault("avisos", [])
+        if jacks_placa_na_frente():
+            falhas += verificar_abertura_jacks_placa()
+        else:
+            avisos.append("carrier v2: os jacks J30–J32 da placa ficam com a boca virada para dentro do case; "
+                          "deixe-os sem montar e use --jacks N (jacks de painel ligados aos bornes)")
+        v_j8 = vol(ph4_plugue(), envelope_fios().union(envelope_sob_chapa()))
+        relatorio["conectores_da_carrier"]["plugue_do_j8_no_espaco_dos_botoes_mm3"] = round(v_j8, 1)
+        if v_j8 > 0.01:
+            sob = [n for n, (bx, by, t) in BOTOES.items()
+                   if vol(ph4_plugue(), cilindro(bx, by, 0.0, Z_TAMPO_BAIXO, BOTAO[t]["aba"])) > 0.01]
+            relatorio["conectores_da_carrier"]["plugue_do_j8_sob_os_botoes"] = sob
+            avisos.append(f"carrier v2: o plugue do J8 (PH de 4 vias, entrada lateral para dentro do case) ocupa "
+                          f"{v_j8:.0f} mm³ do espaço dos fios sob {', '.join(sob)}; se montar o J8, passe esses "
+                          "fios ao lado do plugue (ou deixe o J8 sem montar: L3 e R3 também têm borne)")
     relatorio["placa_de_expansao"] = {
         "modelo": "carrier v2 do projeto (hardware/)" if CARRIER_V2 else "placa de bornes pronta (MRD076A)",
         "placa_mm": [ADAPT_W, ADAPT_H, ADAPT_T],
@@ -3461,6 +3580,7 @@ def exportar(nome, peca, tol=0.05, exts=("step", "stl", "3mf"), pasta=None) -> l
         arq = pasta / f"{nome}.{ext}"
         if ext == "step":
             cq.exporters.export(peca, str(arq))
+            fixar_data_step(arq)
         elif ext == "stl":
             cq.exporters.export(peca, str(arq), tolerance=tol, angularTolerance=0.1)
             malhas.append(arq)
@@ -3907,7 +4027,12 @@ def exportar_web(base, tampo, pes):
         glb, gz = SAIDA / "variantes" / "alavanca" / "montagem_web.glb", VISUALIZADOR / "arcade_stick.glb.gz"
     else:
         glb, gz = SAIDA / "montagem_web.glb", VISUALIZADOR / "leverless.glb.gz"
-    resumo = exportar_glb(partes, glb, gz)
+    # A-P3.68: constantes que o visualizador usa vão no próprio GLB
+    # (gltf.scene.userData), em vez de cópias à mão no app.js.
+    extras = {"visualizador": {"fio_fixo_m": round(detalhes_web.FIO_FIXO_Z / 1000, 6),
+                               "fio_sobe_m": round(detalhes_web.FIO_SOBE_Z / 1000, 6),
+                               "fonte": "case/detalhes_web.py (FIO_FIXO_Z, FIO_SOBE_Z)"}}
+    resumo = exportar_glb(partes, glb, gz, extras)
     print("GLB web:", sum(resumo.values()), "triângulos,",
           round(glb.stat().st_size / 1e6, 2), "MB,", round(gz.stat().st_size / 1e6, 2), "MB comprimido")
 
@@ -3952,38 +4077,187 @@ VARIANTES_COMBINADAS = (
     ("--parafusos-por-baixo", "--acrilico"), ("--parafusos-por-baixo", "--duas-metades"),
     ("--parafusos-por-baixo", "--carrier-v2"), ("--parafusos-por-baixo", "--terminal-bandeira"),
     ("--bisel-frente", "--apoio-palma"), ("--alavanca", "--chave-trava", "--oled"),
+    # A-P3.59: a emenda das metades com a chave na parede de trás, e a carrier
+    # com os jacks de painel (o caminho para quem usa chaves assistivas com ela)
+    ("--duas-metades", "--chave-trava"), ("--carrier-v2", "--chave-trava", "--jacks", "8"),
 )
+AJUDA_FLAGS = {
+    "--acrilico": "tampo com alojamentos de ímã + gabarito DXF/SVG do acrílico",
+    "--usb-painel": "conector USB-C de painel com alívio de tensão (não combina com --carrier-v2)",
+    "--duas-metades": "base e tampo em duas metades com encaixe cauda de andorinha",
+    "--espacamento-31": "31 mm entre centros (em vez de 29)",
+    "--lados-inclinados": "grupo da mão esquerda girado no sentido horário e o da direita no anti-horário",
+    "--alavanca": "arcade stick: Sanwa JLF + 8 botões de 30 mm no Vewlix, alçapão no fundo",
+    "--oled": "janela e fixação do display OLED 0,96\" (SSD1306) por baixo do tampo",
+    "--terminal-bandeira": "terminal fêmea tipo bandeira (90°): case 8 mm mais baixo",
+    "--protecao-aux": "peça com anel elevado em S1, S2 e A1 contra aperto acidental",
+    "--carrier-v2": "placa de expansão do projeto (hardware/) no lugar da placa de bornes pronta",
+    "--parafusos-por-baixo": "face de cima lisa: M3 x 12 entram pelo fundo em pilares do tampo",
+    "--tapete": "tapete antiderrapante de TPU 85A com o contorno do fundo, no lugar dos pés",
+    "--chave-trava": "furo e berço da chave deslizante SS12D00 na parede de trás (LOCK)",
+    "--bisel-frente": "chanfro e quinas de raio maior na borda da frente do tampo",
+    "--apoio-palma": "apoio de palma em duas metades, preso por ímãs na parede da frente",
+}
+
+
+def layouts_disponiveis() -> list[str]:
+    return sorted(a.stem for a in LAYOUTS.glob("*.json"))
+
+
+def recusa_combinacao(flags, layout="hitbox", jacks=0) -> str | None:
+    """Mensagem de recusa de uma combinação sem sentido (ou None). Só lê
+    constantes: roda antes de qualquer geometria (A-P3.59)."""
+    tem = set(flags).__contains__
+    acr, usb, esp, met, inc = (tem(f) for f in ("--acrilico", "--usb-painel", "--espacamento-31", "--duas-metades",
+                                                 "--lados-inclinados"))
+    alv, band, prot, v2 = (tem(f) for f in ("--alavanca", "--terminal-bandeira", "--protecao-aux", "--carrier-v2"))
+    tap, apo = tem("--tapete"), tem("--apoio-palma")
+    if tap and alv:
+        return (f"--tapete não combina com --alavanca: a cabeça dos parafusos do alçapão fica "
+                f"{ALCAPAO_CABECA_ALT:g} mm abaixo do fundo, mais que o tapete de {TAPETE_ESP:g} mm")
+    if apo and met:
+        return ("--apoio-palma não combina com --duas-metades: o apoio já sai em duas metades e "
+                "os ímãs dele ficam na parede da frente, cortada pela emenda")
+    if apo and v2:
+        # A-P2.31: o apoio é um bloco cheio diante da parede da frente, onde
+        # fica o USB-C da carrier; sem canal de cabo, ele tapa a porta.
+        return ("--apoio-palma não combina com --carrier-v2: o USB-C da carrier sai pela parede da frente, "
+                "e o apoio de palma fica encostado nela e taparia a porta (não há canal para o cabo)")
+    if usb and v2:
+        # O USB-C da carrier fica a FOLGA_USB_C da parede da frente: não há
+        # espaço para o plugue de uma extensão por dentro, e o conector já
+        # está na parede.
+        return (f"--usb-painel não combina com --carrier-v2: o USB-C da carrier fica a {FOLGA_USB_C:g} mm "
+                "da parede da frente, sem lugar para o plugue da extensão por dentro; o cabo do PC "
+                "entra direto pela abertura da frente")
+    if alv and (esp or inc):
+        return "--alavanca não combina com --espacamento-31 nem --lados-inclinados (o Vewlix é fixo)"
+    if alv and met:
+        return ("--alavanca não combina com --duas-metades: o arcade stick já cabe na mesa de 256 mm "
+                "e a alavanca e o Vewlix não deixam linha livre para a emenda")
+    if alv and band:
+        precisa = JLF_PLACA[2] + JLF_CORPO[2] + JLF_FOLGA + ALCAPAO_ESP - FUNDO + INSERTO_COMPR + 2.0 + 0.5
+        return (f"--alavanca não combina com --terminal-bandeira: o corpo da JLF ({JLF_CORPO[2]:g} mm abaixo "
+                f"da placa) e os insertos do alçapão pedem {precisa:.1f} mm por dentro, e com o terminal "
+                f"bandeira sobram {max(b['profundidade'] for b in BOTAO.values()) - TAMPO + FOLGA_TERMINAIS_BANDEIRA:.1f}")
+    if alv and prot:
+        return ("--alavanca não combina com --protecao-aux: a fileira dos auxiliares do arcade stick fica "
+                "perto demais da borda de trás, e o anel sairia da face de cima do tampo")
+    if layout != "hitbox" and (alv or esp or inc):
+        return ("--layout só vale para o leverless e não combina com --alavanca, --espacamento-31 nem "
+                "--lados-inclinados (que partem do hitbox)")
+    if jacks and not 1 <= jacks <= len(JACK_ORDEM):
+        return f"--jacks {jacks}: aceita de 1 a {len(JACK_ORDEM)}"
+    return None
+
+
+def nome_variante(flags, layout="hitbox", jacks=0) -> str:
+    """Nome da pasta em saida/variantes/ (a ordem é a de FLAGS_VARIANTE)."""
+    return origem.nome_variante(FLAGS_VARIANTE, flags, layout, jacks)
+
+
+class _UmaVez(argparse.Action):
+    """Opção com valor que não pode aparecer duas vezes (--jacks 3 --jacks 9)."""
+    def __call__(self, parser, ns, values, option_string=None):
+        vistos = ns.__dict__.setdefault("_vistos", set())
+        if self.dest in vistos:
+            parser.error(f"{option_string} apareceu duas vezes")
+        vistos.add(self.dest)
+        setattr(ns, self.dest, values)
+
+
+def _numero_jacks(txt: str) -> int:
+    try:
+        n = int(txt)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"pede um número de 1 a {len(JACK_ORDEM)}, não {txt!r}") from None
+    if not 1 <= n <= len(JACK_ORDEM):
+        raise argparse.ArgumentTypeError(f"aceita de 1 a {len(JACK_ORDEM)}, não {n}")
+    return n
+
+
+def _jobs(txt: str) -> int:
+    try:
+        n = int(txt)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"pede um número inteiro, não {txt!r}") from None
+    if n < 1:
+        raise argparse.ArgumentTypeError("pede 1 ou mais")
+    return n
+
+
+JOBS_PADRAO = max(1, min(4, (os.cpu_count() or 2) // 2))
+
+
+def montar_parser() -> argparse.ArgumentParser:
+    """Fonte única das flags (A-P3.61): `gerar_case.py --help`."""
+    ap = argparse.ArgumentParser(
+        prog="gerar_case.py", allow_abbrev=False, add_help=False,
+        description="Gerador paramétrico do case do leverless (CadQuery). Sem flags, gera o case padrão em "
+                    "saida/ (peças, prévias, relatório, docs/esquema_ligacao.svg e o GLB do visualizador). "
+                    "Com flags de variante, gera só as peças que a variante muda, em saida/variantes/<nome>/.",
+        epilog="As flags de variante podem ser combinadas (ex.: --duas-metades --acrilico --oled); combinações "
+               "sem sentido param com erro antes de gerar. Detalhes em docs/case-variantes.md.")
+    ap.add_argument("-h", "--help", action="help", help="mostra esta ajuda e sai")
+    var = ap.add_argument_group("variantes (combináveis)")
+    for f in FLAGS_VARIANTE:
+        var.add_argument(f, action="store_true", help=AJUDA_FLAGS[f])
+    var.add_argument("--layout", action=_UmaVez, default="hitbox", choices=layouts_disponiveis(),
+                     help="posições dos botões de layouts/<nome>.json (padrão: hitbox)")
+    var.add_argument("--jacks", action=_UmaVez, default=0, type=_numero_jacks, metavar="N",
+                     help=f"de 1 a {len(JACK_ORDEM)} jacks P2 para chaves de acessibilidade, nas paredes")
+    modo = ap.add_argument_group("modos (não combinam com as variantes, exceto --so-web --alavanca)")
+    modo.add_argument("--variantes", action="store_true",
+                      help="gera cada flag sozinha, as combinações de VARIANTES_COMBINADAS e os layouts")
+    modo.add_argument("-j", "--jobs", type=_jobs, default=None, metavar="N",
+                      help=f"com --variantes: quantas gerações ao mesmo tempo (padrão: {JOBS_PADRAO})")
+    modo.add_argument("--so-web", action="store_true",
+                      help="só o GLB do visualizador (com --alavanca, o do arcade stick)")
+    modo.add_argument("--so-esquema", action="store_true", help="só o docs/esquema_ligacao.svg")
+    return ap
+
+
+def ler_opcoes(args) -> argparse.Namespace:
+    """Lê e confere a linha de comando: flag desconhecida, repetida ou
+    combinação sem sentido param aqui, antes de qualquer geometria (A-P2.30)."""
+    ap = montar_parser()
+    o = ap.parse_args(args)
+    o.flags = [f for f in FLAGS_VARIANTE if getattr(o, f.lstrip("-").replace("-", "_"))]
+    variante = bool(o.flags or o.jacks or o.layout != "hitbox")
+    modos = [m for m in ("variantes", "so_web", "so_esquema") if getattr(o, m)]
+    if len(modos) > 1:
+        ap.error("use só um de --variantes, --so-web e --so-esquema")
+    if o.variantes and variante:
+        ap.error("--variantes gera todas as variantes: não junte com flags de variante")
+    if o.jobs is not None and not o.variantes:
+        ap.error("-j/--jobs só vale com --variantes")
+    if o.so_web and (set(o.flags) - {"--alavanca"} or o.jacks or o.layout != "hitbox"):
+        ap.error("--so-web só aceita --alavanca (o modelo do site do arcade stick)")
+    if o.so_esquema and variante:
+        ap.error("--so-esquema não aceita flags de variante")
+    if not (o.so_web or o.variantes):
+        msg = recusa_combinacao(o.flags, o.layout, o.jacks)
+        if msg:
+            ap.error(msg)
+    o.jobs = o.jobs or JOBS_PADRAO
+    return o
 
 
 def ler_args(args):
     """(flags de variante, nome do layout, número de jacks)."""
-    layout = "hitbox"
-    if "--layout" in args:
-        i = args.index("--layout")
-        if i + 1 >= len(args):
-            raise SystemExit("--layout pede um nome (" + ", ".join(sorted(a.stem for a in LAYOUTS.glob("*.json"))) + ")")
-        layout = args[i + 1]
-    jacks = 0
-    if "--jacks" in args:
-        i = args.index("--jacks")
-        try:
-            jacks = int(args[i + 1])
-        except (IndexError, ValueError):
-            raise SystemExit("--jacks pede um número de 1 a 8") from None
-        if not 1 <= jacks <= len(JACK_ORDEM):
-            raise SystemExit(f"--jacks {jacks}: aceita de 1 a {len(JACK_ORDEM)}")
-    return [a for a in args if a in FLAGS_VARIANTE], layout, jacks
+    o = ler_opcoes(args)
+    return o.flags, o.layout, o.jacks
 
 
 def gerar_variante(flags, layout="hitbox", jacks=0):
     """Gera só as peças que a variante muda, em saida/variantes/<nome>/.
-    STL e 3MF (sem STEP); o STEP sai de novo rodando o gerador."""
+    STL e 3MF (sem STEP); o STEP sai de novo rodando o gerador. A pasta é
+    apagada antes: nada de arquivo velho de outra geração (A-P2.33)."""
     global USB_PAINEL_ATIVO
-    nome = "_".join(f.lstrip("-").replace("-", "_") for f in FLAGS_VARIANTE if f in flags)
-    if jacks:
-        nome = f"jacks_{jacks}" + (f"_{nome}" if nome else "")
-    if layout != "hitbox":
-        nome = f"layout_{layout}" + (f"_{nome}" if nome else "")
+    msg = recusa_combinacao(flags, layout, jacks)
+    if msg:
+        raise SystemExit(msg)
+    nome = nome_variante(flags, layout, jacks)
     pasta = SAIDA / "variantes" / nome
     acr, usb = "--acrilico" in flags, "--usb-painel" in flags
     esp, met = "--espacamento-31" in flags, "--duas-metades" in flags
@@ -3993,35 +4267,6 @@ def gerar_variante(flags, layout="hitbox", jacks=0):
     v2 = "--carrier-v2" in flags
     pbx, tap, chv = "--parafusos-por-baixo" in flags, "--tapete" in flags, "--chave-trava" in flags
     bis, apo = "--bisel-frente" in flags, "--apoio-palma" in flags
-    if tap and alv:
-        raise SystemExit(f"--tapete não combina com --alavanca: a cabeça dos parafusos do alçapão fica "
-                         f"{ALCAPAO_CABECA_ALT:g} mm abaixo do fundo, mais que o tapete de {TAPETE_ESP:g} mm")
-    if apo and met:
-        raise SystemExit("--apoio-palma não combina com --duas-metades: o apoio já sai em duas metades e "
-                         "os ímãs dele ficam na parede da frente, cortada pela emenda")
-    if usb and v2:
-        # O USB-C da carrier fica a FOLGA_USB_C da parede da frente: não há
-        # espaço para o plugue de uma extensão por dentro, e o conector já
-        # está na parede.
-        raise SystemExit(f"--usb-painel não combina com --carrier-v2: o USB-C da carrier fica a {FOLGA_USB_C:g} mm "
-                         "da parede da frente, sem lugar para o plugue da extensão por dentro; o cabo do PC "
-                         "entra direto pela abertura da frente")
-    if alv and (esp or inc):
-        raise SystemExit("--alavanca não combina com --espacamento-31 nem --lados-inclinados (o Vewlix é fixo)")
-    if alv and met:
-        raise SystemExit("--alavanca não combina com --duas-metades: o arcade stick já cabe na mesa de 256 mm "
-                         "e a alavanca e o Vewlix não deixam linha livre para a emenda")
-    if alv and band:
-        precisa = JLF_PLACA[2] + JLF_CORPO[2] + JLF_FOLGA + ALCAPAO_ESP - FUNDO + INSERTO_COMPR + 2.0 + 0.5
-        raise SystemExit(f"--alavanca não combina com --terminal-bandeira: o corpo da JLF ({JLF_CORPO[2]:g} mm abaixo "
-                         f"da placa) e os insertos do alçapão pedem {precisa:.1f} mm por dentro, e com o terminal "
-                         f"bandeira sobram {max(b['profundidade'] for b in BOTAO.values()) - TAMPO + FOLGA_TERMINAIS_BANDEIRA:.1f}")
-    if alv and prot:
-        raise SystemExit("--alavanca não combina com --protecao-aux: a fileira dos auxiliares do arcade stick fica "
-                         "perto demais da borda de trás, e o anel sairia da face de cima do tampo")
-    if layout != "hitbox" and (alv or esp or inc):
-        raise SystemExit("--layout só vale para o leverless e não combina com --espacamento-31 nem "
-                         "--lados-inclinados (que partem do hitbox)")
     if layout != "hitbox":
         aplicar_layout(layout)
     if bis:
@@ -4046,7 +4291,9 @@ def gerar_variante(flags, layout="hitbox", jacks=0):
         aplicar_oled()
     USB_PAINEL_ATIVO = usb
     aplicar_acessorios(tap, chv, jacks, apo)
-    pasta.mkdir(parents=True, exist_ok=True)
+    if pasta.exists():
+        shutil.rmtree(pasta)
+    pasta.mkdir(parents=True)
     print(f"variante {nome}: gerando peças...")
     base, tampo = gerar_base(usb), gerar_tampo(acr)
     botoes, eletronica = gerar_visualizacao()
@@ -4136,7 +4383,11 @@ def gerar_variante(flags, layout="hitbox", jacks=0):
     relatorio["malhas"], f = checar_malhas(malhas)
     falhas += f
 
-    print("renderizando prévia...")
+    print("renderizando prévias...")
+    # A-P2.34: toda variante tem a previa.png (a montagem) e ganha uma prévia
+    # a mais por aspecto que muda (aditivas, não uma cascata em que a primeira
+    # flag vence).
+    oled_vis = [(gerar_oled_vis(), (0.12, 0.30, 0.70))] if oled else []
     cena_extra = [(extras["protecao"], AMARELO)] if prot else []
     if met:
         sep = 12.0
@@ -4147,63 +4398,128 @@ def gerar_variante(flags, layout="hitbox", jacks=0):
     elif acr:
         renderizar("previa", [(tampo, CINZA), (extras["acrilico"], ACRILICO_COR)] + botoes_coloridos(),
                    40, -60, pasta=pasta)
-        baixo = [(tampo, CLARO)] + ([(gerar_oled_vis(), (0.12, 0.30, 0.70))] if oled else [])
-        renderizar("previa_tampo_baixo", baixo, -60, -60, pasta=pasta)
-    elif usb:
-        renderizar("previa", [(base, CINZA), (eletronica, VERDE)], 30, -150, pasta=pasta)
-    elif alv or oled or band or prot or layout != "hitbox":
-        renderizar("previa_tampo_cima", [(tampo, CLARO)] + cena_extra, 90, -90, pasta=pasta)
-        cena = [(base, GRAFITE), (tampo, CINZA)] + botoes_coloridos() + cena_extra
-        if oled:
-            cena.append((gerar_oled_vis(), (0.12, 0.30, 0.70)))
-            renderizar("previa_tampo_baixo", [(tampo, CLARO), (gerar_oled_vis(), (0.12, 0.30, 0.70))],
-                       -60, -60, pasta=pasta)
-        if alv:
-            renderizar("previa_fundo", [(base, CINZA), (pes, TPU), (extras["tampa_alcapao"], AMARELO)],
-                       -60, -60, pasta=pasta)
-            renderizar("previa_gabarito_alavanca", [(gerar_teste_alavanca(), CLARO)], 30, -30, (700, 600), pasta=pasta)
-        renderizar("previa", cena, 35, -60, pasta=pasta)
-    elif esp or inc:
-        if inc:
-            renderizar("previa_tampo_cima", [(tampo, CLARO)], 90, -90, pasta=pasta)
-        renderizar("previa", [(base, GRAFITE), (tampo, CINZA)] + botoes_coloridos(), 35, -60, pasta=pasta)
-    elif pbx or tap or chv or jacks or bis or apo:
-        cena = [(base, GRAFITE), (pes, TPU), (tampo, CINZA)] + botoes_coloridos()
+    else:
+        cena = [(base, GRAFITE), (pes, TPU), (tampo, CINZA)] + botoes_coloridos() + cena_extra + oled_vis
         cena += [(p_ap, CINZA) for _, p_ap in apoio]
         renderizar("previa", cena, 35, -60, pasta=pasta)
-    if pbx:
-        renderizar("previa_tampo_baixo", [(tampo, CLARO)], -60, -60, pasta=pasta)
-    if (pbx or tap) and not alv:
+    if (alv or oled or band or prot or inc or layout != "hitbox") and not met:
+        renderizar("previa_tampo_cima", [(tampo, CLARO)] + cena_extra, 90, -90, pasta=pasta)
+    if acr or oled or pbx:
+        renderizar("previa_tampo_baixo", [(tampo, CLARO)] + oled_vis, -60, -60, pasta=pasta)
+    if alv:
+        renderizar("previa_fundo", [(base, CINZA), (pes, TPU), (extras["tampa_alcapao"], AMARELO)],
+                   -60, -60, pasta=pasta)
+        renderizar("previa_gabarito_alavanca", [(gerar_teste_alavanca(), CLARO)], 30, -30, (700, 600), pasta=pasta)
+    elif pbx or tap:
         renderizar("previa_fundo", [(base, CINZA), (pes, TPU)], -60, -60, pasta=pasta)
+    if usb:
+        renderizar("previa_usb_painel", [(base, CINZA), (eletronica, VERDE)], 30, -150, pasta=pasta)
+    if v2:
+        renderizar("previa_placa", [(base, CINZA), (eletronica, VERDE)], 55, -55, pasta=pasta)
     if chv or jacks:
         renderizar("previa_paredes", [(base, GRAFITE), (tampo, CINZA)], 20, 40, pasta=pasta)
     if tap:
         renderizar("previa_tapete", [(gerar_tapete(montado=False), TPU)], 45, -60, (900, 700), pasta=pasta)
+    relatorio["pecas_impressao"] = sorted(a.name for a in pasta.iterdir() if a.suffix in (".stl", ".3mf"))
+    relatorio["previas"] = sorted(a.name for a in pasta.glob("previa*.png"))
+    if nome == "alavanca":
+        # O GLB do arcade stick (visualizador) mora nesta pasta: refeito junto,
+        # com o display, como o --so-web --alavanca (A-P2.33).
+        aplicar_oled()
+        exportar_web(gerar_base(), gerar_tampo(), pes_montados())
+    relatorio["origem"] = origem_da_geracao(argumentos_canonicos(flags, layout, jacks))
     concluir(relatorio, falhas, pasta)
 
 
-def main():
-    SAIDA.mkdir(exist_ok=True)
-    args = sys.argv[1:]
-    if "--variantes" in args:
-        for f in [(f,) for f in FLAGS_VARIANTE] + list(VARIANTES_COMBINADAS):
-            r = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), *f], cwd=AQUI)
+def fixar_data_step(arq: pathlib.Path):
+    """O OpenCASCADE grava a hora da exportação no FILE_NAME do STEP: troca
+    por SOURCE_DATE_EPOCH (ou 1980-01-01), para o arquivo só mudar quando a
+    geometria muda (A-P2.32)."""
+    epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "315532800"))
+    data = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(epoch))
+    txt = arq.read_text(encoding="latin-1")
+    txt = re.sub(r"(FILE_NAME\('[^']*',')\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(')", rf"\g<1>{data}\g<2>", txt, count=1)
+    arq.write_text(txt, encoding="latin-1")
+
+
+def origem_da_geracao(argumentos) -> dict:
+    """De onde saiu esta pasta: os argumentos, os hashes do gerador e a
+    versão do CadQuery. O conferir_saida.py compara com os arquivos atuais."""
+    return {"argumentos": list(argumentos), "sha256": origem.hashes_do_gerador(AQUI, carrier=CARRIER_V2),
+            "cadquery": cq.__version__}
+
+
+def argumentos_canonicos(flags, layout="hitbox", jacks=0) -> list[str]:
+    """Linha de comando da variante na ordem de FLAGS_VARIANTE."""
+    return origem.argumentos_canonicos(FLAGS_VARIANTE, flags, layout, jacks)
+
+
+def lista_variantes() -> list[tuple[str, ...]]:
+    """O que o --variantes gera: cada flag sozinha, as combinações e os layouts."""
+    return [(f,) for f in FLAGS_VARIANTE] + [tuple(c) for c in VARIANTES_COMBINADAS]
+
+
+def gerar_todas(jobs: int) -> int:
+    """--variantes: uma geração por processo (o gerador guarda o estado em
+    globais), jobs ao mesmo tempo; junta todas as falhas em vez de parar na
+    primeira (A-P3.60). Apaga as pastas de variantes que não estão na lista."""
+    lista = lista_variantes()
+    nomes = {}
+    for f in lista:
+        o = ler_opcoes(list(f))
+        nomes[f] = nome_variante(o.flags, o.layout, o.jacks)
+    pasta_var = SAIDA / "variantes"
+    pasta_var.mkdir(parents=True, exist_ok=True)
+    for d in sorted(pasta_var.iterdir()):
+        if d.is_dir() and d.name not in nomes.values():
+            print(f"apagando a pasta velha variantes/{d.name} (não está mais na lista)")
+            shutil.rmtree(d)
+    script = str(pathlib.Path(__file__).resolve())
+    print(f"--variantes: {len(lista)} gerações, {jobs} por vez")
+    t0 = time.monotonic()
+
+    def rodar(f):
+        t = time.monotonic()
+        r = subprocess.run([sys.executable, script, *f], cwd=AQUI, capture_output=True, text=True)
+        return f, r, time.monotonic() - t
+
+    falhas = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as ex:
+        for k, fut in enumerate(concurrent.futures.as_completed([ex.submit(rodar, f) for f in lista]), 1):
+            f, r, dt = fut.result()
+            estado = "ok" if r.returncode == 0 else f"FALHOU (código {r.returncode})"
+            print(f"[{k}/{len(lista)}] {nomes[f]} ({' '.join(f)}): {estado} em {dt:.0f} s", flush=True)
             if r.returncode:
-                sys.exit(r.returncode)
-        return
-    flags, layout, jacks = ler_args(args)
-    if (flags or jacks or layout != "hitbox") and "--so-web" not in args:
-        gerar_variante(flags, layout, jacks)
-        return
-    if "--so-web" in args:
+                falhas.append((f, r))
+                cauda = (r.stdout + r.stderr).strip().splitlines()[-25:]
+                print("    " + "\n    ".join(cauda), flush=True)
+    print(f"--variantes: {len(lista) - len(falhas)} de {len(lista)} ok em {(time.monotonic() - t0) / 60:.1f} min")
+    if falhas:
+        print("FALHARAM: " + "; ".join(" ".join(f) for f, _ in falhas))
+        return 1
+    return 0
+
+
+PECAS_PADRAO_NAO_IMPRIMIR = ("montagem_visualizacao",)
+
+
+def main(argv=None):
+    o = ler_opcoes(sys.argv[1:] if argv is None else argv)
+    SAIDA.mkdir(exist_ok=True)
+    if o.variantes:
+        sys.exit(gerar_todas(o.jobs))
+    if o.so_web:
         # Os modelos do site mostram o display opcional.
-        if "--alavanca" in args:
+        if o.alavanca:
             aplicar_alavanca()
         aplicar_oled()
         exportar_web(gerar_base(), gerar_tampo(), pes_montados())
         return
+    if o.flags or o.jacks or o.layout != "hitbox":
+        gerar_variante(o.flags, o.layout, o.jacks)
+        return
     gerar_esquema_svg(AQUI.parent / "docs" / "esquema_ligacao.svg")
-    if "--so-esquema" in args:
+    if o.so_esquema:
         print("esquema gerado em docs/esquema_ligacao.svg")
         return
     print("gerando peças...")
@@ -4244,6 +4560,7 @@ def main():
                 .add(botoes, name="botoes", color=cq.Color(0.85, 0.15, 0.15))
                 .add(eletronica, name="eletronica", color=cq.Color(0.10, 0.45, 0.25)))
     montagem.save(str(SAIDA / "montagem.step"))
+    fixar_data_step(SAIDA / "montagem.step")
     montagem.save(str(SAIDA / "montagem.glb"), "GLTF")
     vis = base.union(pes).union(tampo).union(guia).union(botoes).union(eletronica)
     cq.exporters.export(vis, str(SAIDA / "montagem_visualizacao.stl"), tolerance=0.1, angularTolerance=0.2)
@@ -4262,6 +4579,9 @@ def main():
     renderizar("previa_teste_fixacao", [(teste_fix, CLARO), (macho.translate((0, -30, 0)), AMARELO)], 50, -70, (900, 600))
     renderizar("previa_tampao", [(gerar_tampao(24), CLARO), (gerar_tampao(30).translate((40, 0, 0)), CLARO)],
                30, -60, (700, 400))
+    # A-P1.6: a lista do que se imprime sai daqui (a release copia por ela)
+    relatorio["pecas_impressao"] = sorted({m.stem for m in malhas} - set(PECAS_PADRAO_NAO_IMPRIMIR))
+    relatorio["origem"] = origem_da_geracao([])
     # O modelo do site mostra o display opcional (como gerar_case.py --so-web).
     aplicar_oled()
     exportar_web(gerar_base(), gerar_tampo(), pes)

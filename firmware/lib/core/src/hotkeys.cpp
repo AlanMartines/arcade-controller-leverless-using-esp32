@@ -136,13 +136,15 @@ bool applyAction(Action a, Config& cfg) {
     case Action::Profile2:
     case Action::Profile3:
     case Action::Profile4: {
+      static_assert(kProfiles == 4, "Action::Profile1..4: um atalho por perfil");
       const uint8_t i = static_cast<uint8_t>(static_cast<uint8_t>(a) -
                                              static_cast<uint8_t>(Action::Profile1));
       if (cfg.profiles[i].enabled) cfg.active = i;  // desativado: pula
       break;
     }
     case Action::CycleDpad:
-      p.dpad = static_cast<DpadMode>((static_cast<uint8_t>(p.dpad) + 1) % 3);
+      p.dpad = static_cast<DpadMode>((static_cast<uint8_t>(p.dpad) + 1) %
+                                     (static_cast<uint8_t>(kLastDpadMode) + 1));
       break;
     case Action::ToggleLock:
       cfg.lockMenu = true;  // desligar só por Action::Unlock

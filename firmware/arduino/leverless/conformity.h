@@ -8,9 +8,15 @@
 //                             ataque (B1..B4, L1, R1, L2, R2, L3, R3). O
 //                             validador não enxerga o mapeamento feito no jogo.
 //   bit 2 DIRECAO_E_ALAVANCA  reservado (versão com alavanca + botões de
-//                             direção); nunca gerado por enquanto
-//   bit 3 MODO_4_DIRECOES     modo 4 direções ligado: descarta diagonais de
-//                             propósito (proibido no SF6/CPT, Anexo C 4.2.3)
+//                             direção); NUNCA gerado. A-P3.73: fica reservado
+//                             de propósito (o nome continua em conformityCode
+//                             para páginas antigas); o bit não será reusado
+//                             para outro aviso. Texto curto/tradução: nenhum.
+//   bit 3 MODO_4_DIRECOES     modo 4 direções ligado E o jogo-alvo proíbe
+//                             (ruleset.h fourWayAllowed / regras.json
+//                             "quatro_direcoes" = false: SF6/CPT Anexo C
+//                             4.2.3, jogos SNK). No "Livre" e nos jogos que
+//                             aceitam, não avisa (A-P3.37).
 //   bit 4 SOCD_FORA_DA_REGRA  o SOCD do perfil não está entre os permitidos
 //                             pelo jogo-alvo (ruleset.h)
 //   bit 5 TOGGLE_ATIVO        há botão em modo "alternar" (toggle.h); com a

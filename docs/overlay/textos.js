@@ -1,0 +1,58 @@
+// Textos do overlay (pt-BR no HTML; aqui o inglês do HTML e os textos do
+// app.js nos dois idiomas). Idioma pelo ?lang=pt|en ou pelo navegador, com
+// as funções de ../configurar/textos.js (A-P3.40). O ?lang= vai junto no
+// endereço do OBS.
+
+export const HTML_EN = {
+  titulo: "Input overlay",
+  sub: "Leverless ESP32-S3 · the pressed buttons on screen, with your case's layout ·",
+  linkConfigurar: "configure", linkTreino: "training", linkRepo: "repository",
+  fonteT: "1. Where the inputs come from",
+  fonte: "Source",
+  fonteGamepad: "**Gamepad API**: XInput, Switch and any controller the browser sees (also works in the OBS browser source)",
+  fonteWebhid: "**WebHID**: HID mode, the controller's own reports (Chrome and Edge only, in a window)",
+  fonteSerial: "**Serial (UART)**: playing on a console, through a USB-serial cable connected to the overlay output (Chrome, Edge or Firefox 151+)",
+  demo: "Demo",
+  estadoInicial: "Press a button on the controller so the browser sees it.",
+  aparenciaT: "2. Appearance",
+  layout: "Layout", fundo: "Background",
+  fundoTransparente: "Transparent (browser source)", fundoVerde: "Green (chroma key)",
+  fundoMagenta: "Magenta (chroma key)", fundoEscuro: "Dark", fundoClaro: "Light",
+  alavanca: "Arcade stick (lever + Vewlix)",
+  mostrarHistorico: "History in numpad notation",
+  layoutHid: "Gamepad API in HID mode: Android/Linux layout",
+  obsT: "3. In OBS",
+  endereco: "Address with these options (without the panel)",
+  copiar: "Copy address", abrirLimpo: "Open without the panel",
+  obsResumo: "Browser source or window capture?",
+  obsGamepad: "**Gamepad API** (XInput, Switch and modes the system sees as a controller): use an OBS **browser source** with the address above. The transparent background is already cut out. In some OBS versions the browser source stops seeing the controller after a while; if that happens, refresh the source or use window capture.",
+  obsWebhid: "**WebHID** and **Serial** ask the user for permission, and the OBS browser source doesn't show that prompt. Open the address in a **Chrome** or **Edge** window, click **Connect**, pick the controller (or the serial port) and use an OBS **window capture** with the **green** background and the **Chroma Key** filter. Next time the page reconnects to the same controller by itself.",
+  obsConsole: "**Playing on a console**: the streaming PC doesn't see the controller, which is plugged into the console. Connect the overlay output (`kOverlayUartTx` in `pins.h`, suggested GPIO40, off by default) to a USB-serial cable (3.3 V): controller TX to the cable's RX, with a 1 kΩ resistor in series, and GND to GND. Don't connect the cable's 5 V. It runs at 921,600 baud; each button change goes out in a 6-byte frame. Details in",
+  obsModoHid: "In HID mode the overlay shows what goes to the game (after SOCD and remapping), same as Serial. With the Gamepad API, what the system received.",
+  obsNota: "Nothing was tested with the real controller or inside OBS: check before using it live.",
+  conectar: "Connect",
+  overlayRotulo: "Controller buttons; the pressed ones light up",
+};
+
+export const TX = {
+  outroIdioma: ["English", "Português"],
+  controle: ["Controle: {0}", "Controller: {0}"],
+  conectadoHid: ["Conectado a {0} (firmware {1}), modo HID.", "Connected to {0} (firmware {1}), HID mode."],
+  semConfig: ["Conectado a {0}, sem ler a configuração ({1}): usando o layout HID padrão.",
+    "Connected to {0} without reading the configuration ({1}): using the default HID layout."],
+  naoConectou: ["Não conectou: {0}", "Could not connect: {0}"],
+  serialAberta: ["Porta serial aberta a {0} baud. Aperte um botão.", "Serial port open at {0} baud. Press a button."],
+  serialErro: ["Porta serial: {0}", "Serial port: {0}"],
+  semPorta: ["Nenhuma porta escolhida ({0}).", "No port chosen ({0})."],
+  demo: ["Demonstração", "Demo"], pararDemo: ["Parar demonstração", "Stop demo"],
+  semControle: ["Nenhum controle ainda: aperte um botão dele com esta página aberta.",
+    "No controller yet: press one of its buttons with this page open."],
+  semWebhid: ["Este navegador não tem WebHID: use o Chrome ou o Edge do computador, ou a fonte Gamepad API.",
+    "This browser has no WebHID: use desktop Chrome or Edge, or the Gamepad API source."],
+  semSerial: ["Este navegador não tem Web Serial: use o Chrome, o Edge ou o Firefox 151+.",
+    "This browser has no Web Serial: use Chrome, Edge or Firefox 151+."],
+  copiado: ["Endereço copiado.", "Address copied."],
+  selecionado: ["Selecionado: copie com Ctrl+C.", "Selected: copy with Ctrl+C."],
+  desconectado: ["Controle desconectado; ele volta sozinho ao ser ligado.", "Controller disconnected; it comes back by itself when plugged in."],
+  procurar: ["Procurar controle", "Find controller"], conectar: ["Conectar", "Connect"],
+};

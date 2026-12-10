@@ -32,6 +32,12 @@ CABECALHO = """\
 //   - Placa: "ESP32S3 Dev Module"
 //   - USB Mode: "USB-OTG (TinyUSB)"        <- obrigatório para virar controle
 //   - USB CDC On Boot: "Disabled"
+//   - Flash Size: "8MB (64Mb)"
+//   - Partition Scheme: "8M with spiffs (3MB APP/1.5MB SPIFFS)"  <- a cópia
+//     A/B da configuração fica na partição spiffs; sem ela (ex.: esquemas
+//     FATFS) o controle avisa no log e no diagnóstico, mas fica SEM a cópia
+//     (A-P3.29). É o esquema do CI (FQBN ...:FlashSize=8M,
+//     PartitionScheme=default_8MB) e do PlatformIO.
 //   - Upload Mode: "UART0 / Hardware CDC"
 //   - Porta: a da entrada USB-C marcada "UART" (ou "COM") da DevKit
 // Depois de gravar, ligue o PC na entrada USB-C marcada "USB": é por ela que
@@ -62,25 +68,62 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count);
 
 
 SKETCH_UNICO = FW / "arduino" / "leverless_unico"
-# Headers na ordem de dependência (a do núcleo vem de notas-F1); os .cpp
-# depois, em qualquer ordem (todos os nomes são únicos no TU).
-_CORE_H = ["version.h", "buttons.h", "socd.h", "ruleset.h", "debounce.h", "report.h", "config.h",
-           "latency_stats.h", "usb_timing.h", "short_test.h", "stuck_input.h", "toggle.h",
-           "save_scheduler.h", "boot_gate.h", "status_blink.h", "config_backup.h",
-           "conformity.h", "fourway.h", "hold_confirm.h",
-           "input_history.h", "keyboard.h", "safe_mode.h", "screen_saver.h", "hotkeys.h",
-           "menu.h", "consoles.h", "telemetry.h", "feature.h", "input_log.h", "web_api.h"]
-_CORE_CPP = ["socd.cpp", "debounce.cpp", "report.cpp", "config.cpp", "latency_stats.cpp",
-             "conformity.cpp", "fourway.cpp", "hold_confirm.cpp", "input_history.cpp",
-             "keyboard.cpp", "safe_mode.cpp", "screen_saver.cpp", "hotkeys.cpp", "menu.cpp",
-             "consoles.cpp", "telemetry.cpp", "feature.cpp", "web_api.cpp", "boot_gate.cpp",
-             "config_backup.cpp", "input_log.cpp", "short_test.cpp", "status_blink.cpp",
-             "stuck_input.cpp", "usb_timing.cpp"]
-ORDEM = ([f"lib/core/src/{h}" for h in _CORE_H]
-         + ["include/pins.h", "include/descritores.h",
-            "src/usb_saida.h", "src/leds.h", "src/oled.h", "src/web_page.h", "src/web_mode.h"]
-         + [f"lib/core/src/{c}" for c in _CORE_CPP]
-         + ["src/usb_saida.cpp", "src/leds.cpp", "src/oled.cpp", "src/web_mode.cpp"])
+PASTAS = ("lib/core/src", "include", "src")
+_INCLUDE_LOCAL = re.compile(r'^\s*#include\s+"([^"]+)"', re.M)
+
+
+def _fontes(ext: str) -> list[str]:
+    """Arquivos `ext` das pastas do firmware, por pasta e por nome (sem o main)."""
+    return [str(f.relative_to(FW)) for pasta in PASTAS for f in sorted((FW / pasta).glob(f"*{ext}"))
+            if f.name != "main.cpp"]
+
+
+def ordem_headers(headers: list[str]) -> list[str]:
+    """A-P2.44: ordem de dependência calculada dos #include "x.h" de cada
+    header (busca em profundidade, na ordem das pastas e dos nomes), em vez
+    de uma lista à mão: um header novo entra sozinho no lugar certo. Ciclo
+    = erro (o arquivo único não compilaria)."""
+    por_nome = {pathlib.Path(h).name: h for h in headers}
+    ordem, visitando, feitos = [], set(), set()
+
+    def visitar(h: str, cadeia: tuple):
+        if h in feitos:
+            return
+        if h in visitando:
+            sys.exit("gerar_sketch.py: #include em ciclo: " + " -> ".join(cadeia + (h,)))
+        visitando.add(h)
+        for inc in _INCLUDE_LOCAL.findall((FW / h).read_text()):
+            dep = por_nome.get(pathlib.Path(inc).name)
+            if dep is not None and dep != h:
+                visitar(dep, cadeia + (h,))
+        visitando.discard(h)
+        feitos.add(h)
+        ordem.append(h)
+
+    for h in headers:
+        visitar(h, ())
+    return ordem
+
+
+# Preferência de ordem (só a semente da busca): no arquivo único a Arduino
+# IDE põe os protótipos que gera antes da PRIMEIRA função definida, e os
+# tipos usados neles (SocdMode, BlinkPlan...) precisam já existir ali. Por
+# isso os headers só de tipos vêm primeiro. Header novo fora desta lista
+# entra depois deles, ainda na ordem de dependência.
+_PREFERENCIA = ["version.h", "buttons.h", "socd.h", "ruleset.h", "debounce.h", "report.h", "config.h",
+                "latency_stats.h", "usb_timing.h", "short_test.h", "stuck_input.h", "toggle.h",
+                "save_scheduler.h", "boot_gate.h", "status_blink.h"]
+
+
+def _semente(headers: list[str]) -> list[str]:
+    nome = {pathlib.Path(h).name: h for h in headers}
+    primeiro = [nome[n] for n in _PREFERENCIA if n in nome]
+    return primeiro + [h for h in headers if h not in primeiro]
+
+
+# Headers na ordem de dependência; os .cpp depois, em qualquer ordem (todos
+# os nomes são únicos no TU): os do núcleo e depois os de src/.
+ORDEM = ordem_headers(_semente(_fontes(".h"))) + _fontes(".cpp")
 LOCAIS = {pathlib.Path(r).name for r in ORDEM}
 
 
@@ -128,12 +171,21 @@ def includes_externos(textos) -> list[str]:
 
 
 def conferir_ordem():
-    """Todo arquivo de lib/core/src, src/ e include/ entra no sketch único."""
-    todos = {str(f.relative_to(FW)) for pasta in ("lib/core/src", "src", "include")
-             for f in (FW / pasta).glob("*.[ch]*")}
+    """Todo arquivo de lib/core/src, src/ e include/ entra no sketch único,
+    e todo #include local de um header aponta para um header que vem antes
+    dele (A-P2.44: o erro aparece aqui, e não só no arduino-cli do CI)."""
+    todos = {str(f.relative_to(FW)) for pasta in PASTAS for f in (FW / pasta).glob("*.[ch]*")}
     faltam = sorted(todos - set(ORDEM) - {"src/main.cpp"})
     if faltam:
         sys.exit("gerar_sketch.py: arquivos fora da lista ORDEM: " + ", ".join(faltam))
+    posicao = {pathlib.Path(r).name: i for i, r in enumerate(ORDEM)}
+    for i, rel in enumerate(ORDEM):
+        if not rel.endswith(".h"):
+            continue
+        for inc in _INCLUDE_LOCAL.findall((FW / rel).read_text()):
+            nome = pathlib.Path(inc).name
+            if nome in posicao and posicao[nome] > i:
+                sys.exit(f"gerar_sketch.py: {rel} inclui {nome}, que vem depois na ORDEM")
 
 
 def montar_unico() -> dict:
@@ -182,8 +234,9 @@ REDECLARAR = {
         "// Igual à definição, para a Arduino IDE não gerar outro protótipo.\n"
         "uint8_t conformityFlags(const Profile& p);\n\n",
     "lib/core/src/status_blink.h":
-        "// Igual à definição, para a Arduino IDE não gerar outro protótipo.\n"
-        "BlinkColor colorAt(const BlinkPlan& p, uint32_t t);\n\n",
+        "// Iguais às definições, para a Arduino IDE não gerar outros protótipos.\n"
+        "BlinkColor colorAt(const BlinkPlan& p, uint32_t t);\n"
+        "BlinkPlan statusPlan(SocdMode socd, uint8_t profile, uint8_t conformity);\n\n",
     "lib/core/src/input_history.h":
         "// Igual à definição, para a Arduino IDE não gerar outro protótipo.\n"
         "size_t formatHistoryLine(const InputHistory& h, char* out, size_t cap, uint32_t gapMs);\n\n",

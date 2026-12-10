@@ -54,6 +54,11 @@ bool isAllowedHost(const char* host, const char* portalHost);
 // aceito. "null" e qualquer outro site são recusados.
 bool isAllowedOrigin(const char* origin, const char* portalHost);
 
+// Valor posto no lugar de um cabeçalho (Host ou Origin) que não coube no
+// buffer do servidor (A-P3.26): presente, mas nunca aceito. Assim um Origin
+// longo demais é recusado (403) em vez de virar "ausente" (falha aberta).
+constexpr const char* kWebHeaderTooLong = "\x01longo";
+
 enum class WebVerdict : uint8_t {
   Allow = 0,
   BadHost = 1,          // 421/403: Host de fora
@@ -114,11 +119,23 @@ struct WebStatus {
   uint32_t coreDumpPc = 0;
   uint8_t coreDumpAddrCount = 0;
   const uint32_t* coreDumpAddrs = nullptr;  // coreDumpAddrCount valores
+  const char* coreDumpElf = nullptr;  // 8 letras hex do firmware que travou (A-P3.15), ou nullptr
   const char* elfSha = nullptr;   // 16 letras hex, ou nullptr
   const char* buildId = nullptr;  // git describe, ou nullptr
+  // Gravação e leitura da configuração (A-P2.8, A-P2.7, A-P3.29): os mesmos
+  // valores do diagnóstico (feature.h, ID 10 [19], [60..62] e kDiagNoBackup).
+  uint8_t lastSave = 0;          // feature::SaveResult
+  uint8_t saveCount = 0;         // gravações tentadas desde o boot (dá a volta)
+  uint8_t loadStatus = 0;        // LoadStatus do boot
+  uint8_t loadBadProfiles = 0;   // bits 0..3
+  bool loadBadGlobal = false;
+  bool noBackup = false;         // sem partição para a cópia A/B
 };
 
 // JSON de /api/estado. Devolve o tamanho escrito, ou 0 se não couber.
+// Termina com "gravacao":{"resultado":N,"contador":N},
+// "carga_boot":{"estado":N,"perfis_refeitos":N,"global_refeito":B} e
+// "sem_copia_ab":B (A-P2.8).
 size_t formatStatusJson(char* out, size_t cap, const WebStatus& s);
 
 // JSON de GET /api/backup.json (Content-Disposition: attachment):
@@ -129,9 +146,9 @@ size_t formatStatusJson(char* out, size_t cap, const WebStatus& s);
 constexpr size_t kBackupJsonMax = 2048;
 size_t formatBackupJson(char* out, size_t cap, const Config& c, const char* version);
 
-// Lê o "blob" de um JSON de backup (o colado na página) para `blob`.
-// Devolve o tamanho em bytes, ou 0 se não achar/for inválido.
-size_t parseBackupBlob(const char* json, size_t len, uint8_t* blob, size_t cap);
+// (A-P3.12) O "Colar backup" é lido pela página (lerBackup em protocolo.js),
+// que manda o bloco binário no POST /api/config: o firmware não tem parser
+// de JSON de backup.
 
 // JSON de /api/info: versão, nome da rede e o GPIO de cada botão (índice =
 // bit de buttons.h; -1 = sem pino). 0 se não couber.

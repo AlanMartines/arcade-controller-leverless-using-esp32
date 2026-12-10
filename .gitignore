@@ -32,3 +32,8 @@ squashfs-root/
 venv/
 .pytest_cache/
 .hypothesis/
+
+# Saídas locais dos ensaios de release e do CI (release.yml, links.yml)
+/dist/
+/dist-notas/
+.lycheecache

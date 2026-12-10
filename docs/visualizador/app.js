@@ -4,8 +4,14 @@ import {
   Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial,
   PCFShadowMap, PerspectiveCamera, CircleGeometry, Scene, Sphere, Vector3, WebGLRenderer,
 } from './vendor/three.module.js';
-import { baixarModelo, lerGLB } from './leitor_glb.js';
+import { baixarModelo, lerGLB, limitesDosFios } from './leitor_glb.js';
 import { Orbita } from './orbita.js';
+import { escolherIdioma, criarT, traduzirPagina } from '../configurar/textos.js';
+import { HTML_EN, TX } from './textos.js';
+
+const LANG = escolherIdioma();
+const t = criarT(LANG, TX);
+traduzirPagina(document, LANG, HTML_EN);
 
 const params = new URLSearchParams(location.search);
 // Duas versões do mesmo projeto: ?versao=alavanca abre o arcade stick.
@@ -13,12 +19,12 @@ const VERSOES = {
   leverless: {
     modelo: 'leverless.glb.gz',
     titulo: 'Leverless ESP32-S3',
-    sub: 'Case impresso em 3D · 17 botões japoneses · display OLED (opcional) · placa de expansão de bornes',
+    sub: t('subLeverless'),
   },
   alavanca: {
     modelo: 'arcade_stick.glb.gz',
     titulo: 'Arcade stick ESP32-S3',
-    sub: 'Alavanca Sanwa JLF · 8 botões no layout Vewlix · display OLED (opcional) · mesma eletrônica',
+    sub: t('subAlavanca'),
   },
 };
 const VERSAO = params.get('versao') === 'alavanca' ? 'alavanca' : 'leverless';
@@ -33,8 +39,10 @@ function subidaDe(nome) {
 }
 // Fios (case/detalhes_web.py): abaixo de FIO_FIXO ficam presos nos bornes;
 // acima de FIO_SOBE sobem com os botões; entre os dois, esticam (metros).
-const FIO_FIXO = 0.0133;
-const FIO_SOBE = 0.0139;
+// O GLB traz os valores certos em scenes[0].extras.visualizador
+// (case/glb_web.py, A-P3.68); estes são o reserva para um GLB antigo.
+let FIO_FIXO = 0.0133;
+let FIO_SOBE = 0.0139;
 
 const tela = document.getElementById('tela');
 const status = document.getElementById('status');
@@ -59,7 +67,7 @@ let renderer;
 try {
   renderer = new WebGLRenderer({ canvas: tela, antialias: true, alpha: true });
 } catch (e) {
-  mostrarErro('Não foi possível iniciar o WebGL neste navegador.');
+  mostrarErro(t('semWebgl'));
   throw e;
 }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -161,10 +169,12 @@ async function iniciar() {
   ajustarTamanho();
   const buffer = await baixarModelo(MODELO, (rec, total) => {
     status.textContent = total
-      ? `Carregando o modelo… ${Math.round((100 * rec) / total)} %`
-      : `Carregando o modelo… ${(rec / 1e6).toFixed(1)} MB`;
+      ? t('carregandoPct', Math.round((100 * rec) / total))
+      : t('carregandoMb', (rec / 1e6).toLocaleString(LANG === 'en' ? 'en' : 'pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
   });
   const modelo = lerGLB(buffer);
+  const limites = limitesDosFios(modelo.userData);
+  if (limites) ({ fixo: FIO_FIXO, sobe: FIO_SOBE } = limites);
   for (const g of modelo.children) {
     const c = camadaDe(g.name);
     camadas[c].push(g);
@@ -221,8 +231,19 @@ async function iniciar() {
 
 // Versão: título, seletor, camada da alavanca e lista de arquivos
 document.querySelector('.topo h1').textContent = VERSOES[VERSAO].titulo;
-document.querySelector('.topo .sub').textContent = VERSOES[VERSAO].sub;
-document.title = `${VERSOES[VERSAO].titulo} — modelo 3D`;
+document.getElementById('sub').textContent = VERSOES[VERSAO].sub;
+document.title = `${VERSOES[VERSAO].titulo} — ${t('modelo3d')}`;
+{
+  // Link para o outro idioma, levando os outros parâmetros (?versao, ?aberto).
+  const outro = LANG === 'en' ? 'pt' : 'en';
+  const a = document.getElementById('trocar-idioma');
+  const p = new URLSearchParams(location.search);
+  p.set('lang', outro);
+  a.textContent = t('outroIdioma');
+  a.href = `?${p}`;
+  a.hreflang = outro;
+  a.lang = outro === 'pt' ? 'pt-BR' : 'en';
+}
 document.querySelectorAll('[data-versao]').forEach((el) => {
   const desta = el.dataset.versao === VERSAO;
   if (el.tagName === 'A') {
@@ -248,7 +269,7 @@ function alternarAbertura(instantaneo = false) {
   aberturaAlvo = aberturaAlvo ? 0 : 1;
   if (instantaneo) abertura = aberturaAlvo;
   botaoAbrir.setAttribute('aria-pressed', String(Boolean(aberturaAlvo)));
-  botaoAbrir.textContent = aberturaAlvo ? 'Fechar' : 'Abrir';
+  botaoAbrir.textContent = t(aberturaAlvo ? 'fechar' : 'abrir');
   desenhar();
 }
 botaoAbrir.addEventListener('click', () => alternarAbertura());
@@ -258,5 +279,5 @@ document.getElementById('inicial').addEventListener('click', () => {
 
 iniciar().catch((e) => {
   console.error(e);
-  mostrarErro(`Não foi possível carregar o modelo: ${e.message}`);
+  mostrarErro(t('erroModelo', e.message));
 });

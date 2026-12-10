@@ -25,15 +25,14 @@
 
 // Procura o display; sem display, os outros oled* não fazem nada.
 bool oledBegin(uint8_t contrast);
-bool oledPresent();
 
 void oledSetContrast(uint8_t contrast);
 
 // Protetor de tela: apaga o painel (`asleep`) e desloca o desenho `shift` px.
 void oledSetSleep(bool asleep, uint8_t shift);
 
-// Modo configuração por Wi-Fi: nome da rede, senha (nullptr = não mostra) e
-// o endereço da página.
+// Modo configuração por Wi-Fi: nome da rede (como é), senha (nullptr = não
+// mostra; numa linha própria) e o endereço da página (wifi_screen.h).
 void oledSetWebInfo(const char* ssid, const char* password);
 
 // Tela de jogo. Copiada para a tarefa do display só quando muda; o texto

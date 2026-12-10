@@ -45,6 +45,7 @@ Como a medida é feita:
 
 Limites:
 - "Leitura → conclusão USB" mede o firmware e a espera pelo polling. Não mede o sistema nem o jogo.
+- **Começo da amostra.** A amostra começa na primeira varredura que viu a mudança, também quando o endpoint ainda está ocupado com o relatório anterior: a espera pelo relatório em voo (em média ~0,5 ms a 1 kHz) entra na conta. Com o USB suspenso, a mudança pendente é descartada da medida. Antes disso (até a 2.1.0 e na rodada 2), a conta começava só quando o envio era aceito e o "% on time" saía otimista.
 - Os percentis são o limite de cima do balde log2: o erro pode chegar a 2× para cima.
 - O "% on time" do configurador é uma estimativa a partir dos baldes; para comparar com a tabela do inputlag.science, use uma bancada externa (seções 2 a 4). Uma bancada alternativa barata é um Arduino com USB Host Shield, que fecha o botão e lê o relatório USB ([metodologia do inputlag.science](https://inputlag.science/controller/methodology)).
 - Nada disso foi medido numa placa ainda.
@@ -62,6 +63,10 @@ Não precisa compilar nada especial: o pino **IO47 inverte o nível** a cada rel
 3. Canal 3 no pino "lido pelo host", se ligado.
 4. Dispare no canal 1. O tempo até a próxima borda do canal 2 é a latência do firmware: leitura, debounce, SOCD e montagem do relatório. O tempo até a borda seguinte do canal 3 é a espera pelo polling do host.
 5. O intervalo entre bordas do canal 3 é a taxa de polling real.
+
+**Condições da bancada.** O pino "lido pelo host" só inverte no modo HID e só numa conclusão sem pedido de controle (SETUP no EP0) desde a última conclusão do gamepad: as transferências do configurador não geram bordas. Em troca, a primeira conclusão do gamepad depois de um pedido de controle também não gera borda, e o canal 3 perde uma borda de vez em quando com o configurador aberto. Para uma taxa de polling limpa, feche o configurador e qualquer outra página WebHID durante a medida.
+
+**Na carrier v2.2**, o IO47, o IO40 e o IO39 saem na barra de pads de acesso `J9` (DNP; 1 GND, 2 IO47, 3 IO40, 4 IO39, 5 EN, 6 IO0): ligue as pontas do analisador ali, sem soldar na DevKit ([hardware/README.md](../hardware/README.md)).
 
 Repita pelo menos 100 vezes, aperto e soltura em separado, e publique a média, o mínimo, o máximo e o desvio padrão.
 

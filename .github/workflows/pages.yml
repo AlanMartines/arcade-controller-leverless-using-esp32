@@ -8,7 +8,14 @@ name: Pages
 # conferidos aqui: SHA256SUMS + "gh attestation verify" de cada .bin (falha se
 # algum não passar). O manifest é refeito com gerar_bin_web.sh --da-release, e
 # os .bin que estiverem em docs/gravar/firmware/ no git são descartados.
-# Pré-releases (vX.Y.Z-rc.N) não entram.
+# Pré-releases (vX.Y.Z-rc.N) não entram. A "última estável" é a marcada como
+# Latest no GitHub (o release.yml só marca a maior versão, A-P3.49), não a
+# criada por último.
+#
+# Protocolo (A-P3.45, A-P1.2): o configurador vem do main e o firmware da
+# release. O kProtocol do feature.h DA TAG vai para o manifest ("protocolo"),
+# e o conferir_protocolo.py --so-servido reprova o deploy se a página do main
+# não entender esse protocolo (nem só para leitura).
 #
 # Disparo: release publicada (o release.yml também chama este workflow pelo
 # workflow_dispatch, porque eventos do GITHUB_TOKEN não disparam workflows),
@@ -38,6 +45,10 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   montar:
     name: Montar o site com os binários atestados
@@ -47,6 +58,7 @@ jobs:
     # release.yml novo. Antes disso o job é pulado, sem falhar.
     if: vars.PAGES_POR_ACTIONS == 'true' && (github.event_name != 'release' || !github.event.release.prerelease)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
       attestations: read # gh attestation verify
@@ -65,9 +77,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
-                  --limit 1 --json tagName --jq '.[0].tagName')
-          [ -n "$tag" ] || { echo "::error::nenhuma release estável publicada"; exit 1; }
+          # "gh release view" sem tag = a release marcada como Latest (nunca
+          # rascunho nem pré-release), e não a criada por último
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName) || tag=""
+          [ -n "$tag" ] || { echo "::error::nenhuma release estável publicada (Latest)"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "release: $tag"
       - name: Baixar as partes da release
@@ -93,16 +106,35 @@ jobs:
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
               --source-ref "refs/tags/$TAG"
           done
+      - name: Protocolo do firmware da release (feature.h da tag)
+        id: proto
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GITHUB_REPOSITORY/contents/firmware/lib/core/src/feature.h?ref=$TAG" > "$RUNNER_TEMP/feature-tag.h"
+          p=$(sed -n 's/.*constexpr[[:space:]]\{1,\}uint8_t[[:space:]]\{1,\}kProtocol[[:space:]]*=[[:space:]]*\([0-9]\{1,\}\).*/\1/p' \
+                "$RUNNER_TEMP/feature-tag.h" | head -n 1)
+          [[ "$p" =~ ^[0-9]+$ ]] || { echo "::error::kProtocol não encontrado no feature.h de $TAG"; exit 1; }
+          echo "protocolo=$p" >> "$GITHUB_OUTPUT"
+          echo "$TAG fala o protocolo $p"
       - name: Site (MkDocs, modo estrito)
         run: PYTHONPATH=. mkdocs build --strict --site-dir "$RUNNER_TEMP/site"
       - name: Gravador com as partes da release
         env:
           TAG: ${{ steps.rel.outputs.tag }}
+          PROTOCOLO: ${{ steps.proto.outputs.protocolo }}
         run: |
-          firmware/tools/gerar_bin_web.sh --da-release "$RUNNER_TEMP/rel" --versao "${TAG#v}" \
+          firmware/tools/gerar_bin_web.sh --da-release "$RUNNER_TEMP/rel" --versao "${TAG#v}" --protocolo "$PROTOCOLO" \
             --dir "$RUNNER_TEMP/site/gravar/firmware" --manifest "$RUNNER_TEMP/site/gravar/manifest.json"
           # nada de binário que não veio da release
           find "$RUNNER_TEMP/site" -name '*.bin' ! -path "$RUNNER_TEMP/site/gravar/firmware/*" -print -delete
+      - name: O configurador publicado entende o firmware publicado? (A-P3.45)
+        run: |
+          python3 firmware/tools/conferir_protocolo.py --so-servido \
+            --manifest "$RUNNER_TEMP/site/gravar/manifest.json" \
+            --pagina "$RUNNER_TEMP/site/configurar/protocolo.js"
       - name: Licenças junto do gravador (R2-P1.25)
         run: |
           d="$RUNNER_TEMP/site/gravar/licencas"
@@ -124,6 +156,7 @@ jobs:
     name: Publicar no GitHub Pages
     needs: montar
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       pages: write # publicar no GitHub Pages
       id-token: write # o deploy-pages se autentica por OIDC

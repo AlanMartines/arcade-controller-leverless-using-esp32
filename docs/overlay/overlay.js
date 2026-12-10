@@ -9,10 +9,14 @@
 // - Gamepad API no mapeamento "standard" (XInput): mesmos pares de
 //   lib/core/src/consoles.cpp (kXInputMap), com o D-pad nos botões 12..15 ou
 //   nos sticks.
+// - Gamepad API sem mapeamento "standard" (modo HID): botões na ordem do
+//   layout HID e direções no hat, que o navegador entrega como eixo.
 // - Geometria dos layouts de case/layouts/*.json (cópia em layouts.js).
 
-// Bits de buttons.h, na ordem.
-export const BOTOES = ["UP", "DOWN", "LEFT", "RIGHT", "B1", "B2", "B3", "B4", "L1", "R1", "L2", "R2", "S1", "S2", "L3", "R3", "A1"];
+import { BOTOES as BOTOES_PROTOCOLO, LAYOUT_HID } from "../configurar/protocolo.js";
+
+// Bits de buttons.h, na ordem: a fonte única é protocolo.js (A-P3.68).
+export const BOTOES = BOTOES_PROTOCOLO;
 export const CAPTURE = 1 << 17;
 const UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8;
 const DIRECOES = 0xf;
@@ -156,6 +160,45 @@ export function mascaraDoGamepad(p, limiar = 0.5) {
   return m >>> 0;
 }
 
+// Hat do modo HID na Gamepad API (A-P2.17). O Chrome entrega o hat de um
+// controle sem mapeamento "standard" como um eixo depois dos analógicos:
+// 8 posições em passos de 2/7 (-1 = cima, -5/7 = cima-direita, ... 1 =
+// cima-esquerda) e um valor acima de 1 (≈ 1,29) solto. No Linux ele pode
+// vir como dois eixos HAT0X/HAT0Y (-1, 0, 1). Devolve a máscara das
+// direções (UP 1, DOWN 2, LEFT 4, RIGHT 8) ou null se nenhum eixo parece um
+// hat. Os 6 primeiros eixos são os analógicos do relatório (x y z rz rx ry).
+// Não conferido num aparelho de verdade: o mapeamento muda com o sistema.
+const HAT8 = [UP, UP | RIGHT, RIGHT, DOWN | RIGHT, DOWN, DOWN | LEFT, LEFT, UP | LEFT];
+export function direcoesDoHat(axes, primeiro = 6) {
+  const ax = axes || [];
+  const discreto = (v) => v === -1 || v === 0 || v === 1;
+  if (ax.length === primeiro + 2 && discreto(ax[primeiro]) && discreto(ax[primeiro + 1])) {
+    const x = ax[primeiro];
+    const y = ax[primeiro + 1];
+    return (y < 0 ? UP : 0) | (y > 0 ? DOWN : 0) | (x < 0 ? LEFT : 0) | (x > 0 ? RIGHT : 0);
+  }
+  for (let i = primeiro; i < ax.length; i++) {
+    const v = ax[i];
+    if (v > 1.05 && v < 1.5) return 0; // solto
+    const k = Math.round((v + 1) * 3.5);
+    if (k >= 0 && k <= 7 && Math.abs(v - (k * 2 / 7 - 1)) < 0.01) return HAT8[k];
+  }
+  return null;
+}
+
+// Máscara de um controle no modo HID pela Gamepad API (mapeamento ""):
+// botões na ordem do layout HID (`layoutHid`, 0 = PS3/DInput, 1 =
+// Android/Linux) e direções no hat; sem hat, os dois primeiros eixos.
+export function mascaraDoPadHid(p, layoutHid = 0) {
+  let m = 0;
+  (LAYOUT_HID[layoutHid] || LAYOUT_HID[0]).forEach((bit, i) => {
+    if (bit >= 0 && p.buttons[bit] && p.buttons[bit].pressed) m |= 1 << i;
+  });
+  const hat = direcoesDoHat(p.axes);
+  const dir = hat === null ? mascaraDoGamepad({ buttons: [], axes: (p.axes || []).slice(0, 2) }) & DIRECOES : hat;
+  return (m | dir) >>> 0;
+}
+
 // ------------------------------------------------------------- layouts --
 
 // Peças a desenhar: [{nome, bit, x, y, d}] em mm (y para trás, como no
@@ -214,11 +257,15 @@ export function lerOpcoes(busca, layouts) {
     fundo: FUNDOS.includes(q.get("fundo")) ? q.get("fundo") : "transparente",
     historico: q.get("historico") !== "0",
     limpo: q.get("limpo") === "1",
+    layout_hid: q.get("layout_hid") === "1" ? 1 : 0,
+    lang: q.get("lang") === "en" ? "en" : "",
   };
 }
 
 export function urlDasOpcoes(base, o) {
   const q = new URLSearchParams({ fonte: o.fonte, layout: o.layout, fundo: o.fundo, historico: o.historico ? "1" : "0", limpo: "1" });
   if (o.alavanca) q.set("alavanca", "1");
+  if (o.layout_hid) q.set("layout_hid", "1");
+  if (o.lang) q.set("lang", o.lang);
   return `${base}?${q}`;
 }
