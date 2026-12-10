@@ -6,5 +6,5 @@
 # Instale com: pip install --require-hashes -r firmware/requirements-ci.txt
 platformio==6.2.0
 # o mesmo esptool que o PlatformIO usa (tool-esptool 2.50400.0 = esptool 5.4.0)
-esptool==5.4.0
+esptool==5.7.0
 gcovr==8.9
