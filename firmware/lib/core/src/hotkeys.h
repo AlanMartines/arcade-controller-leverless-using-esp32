@@ -3,7 +3,7 @@
 // Segure S1 (Select) + S2 (Start) e aperte:
 //   ←  SOCD Neutro          ↑  SOCD Cima prioritário
 //   →  SOCD Última vence    ↓  SOCD Primeira vence
-//   B1 / B2 / B3 / B4       Perfil 1 / 2 / 3 / 4
+//   B1 / B2 / B3 / B4       Perfil 1 / 2 / 3 / 4 (perfil desativado: nada)
 //   R1                      Próximo modo de D-pad (D-pad, analógico esq., dir.)
 //   A1 (Home)               Liga a trava (modo torneio)
 //   R3                      Capture (só no modo Switch; segurado = Capture segurado)
@@ -19,6 +19,12 @@
 // applyLock). A única saída é segurar S1+S2+A1 por kUnlockHoldUs (2 s):
 // gera Action::Unlock uma vez. Depois de ligar a trava pela camada, é preciso
 // soltar o combo antes de a contagem para destravar começar.
+//
+// Consulta do estado (com ou sem a trava): segurar S1+A1 (sem S2) por
+// kStatusHoldUs (2 s) gera Action::ShowStatus uma vez: o LED pisca o SOCD e
+// o perfil (status_blink.h). Não conflita com S1+S2+A1 (apertar S2 zera a
+// contagem). Os botões continuam indo para o jogo como sempre (com a trava,
+// S1/A1 já saem em applyLock).
 #pragma once
 
 #include <stdint.h>
@@ -26,6 +32,7 @@
 #include "config.h"
 
 constexpr uint32_t kUnlockHoldUs = 2000000;
+constexpr uint32_t kStatusHoldUs = 2000000;
 
 enum class Action : uint8_t {
   None,
@@ -40,6 +47,7 @@ enum class Action : uint8_t {
   CycleDpad,
   ToggleLock,  // na camada: só liga (com a trava ligada a camada não roda)
   Unlock,      // S1+S2+A1 segurados por 2 s com a trava ligada
+  ShowStatus,  // S1+A1 segurados por 2 s: piscar SOCD e perfil
 };
 
 class Hotkeys {
@@ -73,7 +81,14 @@ class Hotkeys {
   bool unlockArmed_ = false;  // o combo foi solto desde que a trava ligou
   bool unlockHolding_ = false;
   uint32_t unlockStartUs_ = 0;
+  // consulta (S1+A1)
+  bool statusHolding_ = false;
+  bool statusFired_ = false;
+  uint32_t statusStartUs_ = 0;
+
+  void trackStatus(uint32_t held, uint32_t nowUs, Action& action);
 };
 
-// Aplica o atalho na configuração; devolve true se algo mudou.
+// Aplica o atalho na configuração; devolve true se algo mudou. Trocar para
+// um perfil desativado não faz nada. ShowStatus não muda a configuração.
 bool applyAction(Action a, Config& cfg);

@@ -3,19 +3,32 @@
 escreve na NVS.
 
     python3 firmware/tools/conferir_versao.py [--tag vX.Y.Z] [--notas ARQUIVO]
+                                              [--somas-release SHA256SUMS-firmware.txt]
+                                              [--pre-release]
 
 Confere:
-  - firmware/VERSION é X.Y.Z (SemVer);
+  - firmware/VERSION é X.Y.Z ou X.Y.Z-pre.N (SemVer 2.0.0 com pré-release,
+    ex.: 2.2.0-rc.1; metadados de build "+..." não são aceitos);
   - firmware/lib/core/src/version.h (e a cópia do sketch, se existir) tem os
     mesmos MAJOR, MINOR, PATCH e STRING;
   - docs/gravar/manifest.json tem a mesma versão, as partes existem e nenhuma
-    cai na NVS (faixa lida da partitions.bin publicada; sem ela, 0x9000–0xDFFF);
+    cai na NVS (faixa lida da partitions.bin publicada; sem ela, 0x9000–0xDFFF).
+    Se NENHUMA parte estiver no git (o pages.yml publica as da release
+    atestada), só a versão e os offsets são conferidos;
   - CHANGELOG.md tem a seção [Não lançado] e a seção [X.Y.Z] - AAAA-MM-DD, que é
     a primeira versão lançada da lista;
   - com --tag, a tag é vX.Y.Z.
 
 --notas ARQUIVO escreve o texto da seção [X.Y.Z] do CHANGELOG (o corpo da
 release, usado pelo release.yml em body_path).
+
+--somas-release ARQ confere se cada parte de docs/gravar/firmware/ que está no
+git tem o mesmo SHA-256 da parte correspondente (mesmo sufixo: -app.bin,
+-bootloader.bin...) no SHA256SUMS-firmware.txt da release da versão do
+manifest. Assim o gravador só serve binários iguais aos atestados (R2-P1.20).
+
+--pre-release imprime "true" ou "false" (a versão tem pré-release?) e sai; o
+release.yml usa para o --prerelease do gh e o pages.yml para pular a release.
 
 Sai com código 1 e uma linha "erro:" por problema.
 """
@@ -35,7 +48,11 @@ HEADERS = [
 MANIFEST = RAIZ / "docs" / "gravar" / "manifest.json"
 CHANGELOG = RAIZ / "CHANGELOG.md"
 NVS_PADRAO = [(0x9000, 0xE000)]
-SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+# SemVer 2.0.0: núcleo sem zeros à esquerda e pré-release opcional
+# (identificadores separados por ponto; numéricos sem zero à esquerda).
+_NUM = r"(0|[1-9]\d*)"
+_PRE_ID = r"(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)"
+SEMVER = re.compile(rf"^{_NUM}\.{_NUM}\.{_NUM}(?:-({_PRE_ID}(?:\.{_PRE_ID})*))?$")
 SECAO = re.compile(r"^## \[([^\]]+)\](?:\s+-\s+(\S+))?\s*$")
 
 
@@ -45,7 +62,7 @@ def ler_versao(erros):
         return None
     versao = VERSION.read_text(encoding="utf-8").strip()
     if not SEMVER.match(versao):
-        erros.append(f"firmware/VERSION não é X.Y.Z: '{versao}'")
+        erros.append(f"firmware/VERSION não é X.Y.Z nem X.Y.Z-pre.N: '{versao}'")
         return None
     return versao
 
@@ -53,7 +70,7 @@ def ler_versao(erros):
 def conferir_header(caminho, versao, erros):
     texto = caminho.read_text(encoding="utf-8")
     nome = caminho.relative_to(RAIZ)
-    esperado = dict(zip(("MAJOR", "MINOR", "PATCH"), SEMVER.match(versao).groups()))
+    esperado = dict(zip(("MAJOR", "MINOR", "PATCH"), SEMVER.match(versao).groups()[:3]))
     for campo, valor in esperado.items():
         m = re.search(rf"#define\s+FW_VERSION_{campo}\s+(\d+)", texto)
         if not m or m.group(1) != valor:
@@ -95,6 +112,18 @@ def conferir_manifest(versao, erros):
         return
     arquivos = []
     tabela = None
+    presentes = [p for p in partes if (MANIFEST.parent / p.get("path", "")).resolve().is_file()]
+    if not presentes:
+        # Binários fora do git: o pages.yml baixa os da release atestada e
+        # regenera o manifest; aqui só dá para conferir os offsets.
+        offsets = sorted(p.get("offset") for p in partes if isinstance(p.get("offset"), int))
+        if 0 not in offsets:
+            erros.append("manifest.json: nenhuma parte no offset 0x0")
+        for ini_nvs, fim_nvs in NVS_PADRAO:
+            for o in offsets:
+                if ini_nvs <= o < fim_nvs:
+                    erros.append(f"manifest.json: parte no offset 0x{o:x}, dentro da NVS")
+        return
     for parte in partes:
         caminho = (MANIFEST.parent / parte.get("path", "")).resolve()
         offset = parte.get("offset")
@@ -115,6 +144,35 @@ def conferir_manifest(versao, erros):
                     f"manifest.json: {caminho.name} (0x{offset:x}–0x{fim - 1:x}) cai na NVS "
                     f"(0x{ini_nvs:x}–0x{fim_nvs - 1:x}); o gravador apagaria a configuração"
                 )
+
+
+def conferir_somas(arq_somas, erros):
+    """Partes do gravador no git x SHA256SUMS-firmware.txt da release (pelo sufixo)."""
+    import hashlib
+    somas = {}
+    for linha in arq_somas.read_text(encoding="utf-8").splitlines():
+        m = re.fullmatch(r"([0-9a-f]{64})\s+\*?(\S+)", linha.strip())
+        if m:
+            somas[m.group(2)] = m.group(1)
+    sufixos = ("-bootloader.bin", "-partitions.bin", "-boot_app0.bin", "-app.bin")
+    pasta = MANIFEST.parent / "firmware"
+    conferidas = 0
+    for parte in sorted(pasta.glob("*.bin")) if pasta.is_dir() else []:
+        sufixo = next((s for s in sufixos if parte.name.endswith(s)), None)
+        if not sufixo:
+            erros.append(f"docs/gravar/firmware/{parte.name}: não é uma parte conhecida")
+            continue
+        na_release = [h for n, h in somas.items() if n.endswith(sufixo) and "merged" not in n]
+        if len(na_release) != 1:
+            erros.append(f"{arq_somas.name}: esperada uma linha *{sufixo}, achadas {len(na_release)}")
+            continue
+        local = hashlib.sha256(parte.read_bytes()).hexdigest()
+        if local != na_release[0]:
+            erros.append(f"docs/gravar/firmware/{parte.name}: SHA-256 {local[:12]}… diferente da release "
+                         f"({na_release[0][:12]}…); publique só os binários atestados (pages.yml) ou "
+                         "tire os .bin do git")
+        conferidas += 1
+    return conferidas
 
 
 def secoes_changelog():
@@ -158,7 +216,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tag", help="tag da release (ex.: v2.1.0)")
     ap.add_argument("--notas", type=pathlib.Path, help="escreve aqui a seção da versão no CHANGELOG")
+    ap.add_argument("--somas-release", type=pathlib.Path,
+                    help="SHA256SUMS-firmware.txt da release da versão do manifest")
+    ap.add_argument("--pre-release", action="store_true",
+                    help='imprime "true" se firmware/VERSION (ou --tag) tem pré-release, senão "false"')
     args = ap.parse_args()
+
+    if args.pre_release:
+        alvo = (args.tag or "v" + VERSION.read_text(encoding="utf-8").strip()).removeprefix("v")
+        m = SEMVER.match(alvo)
+        if not m:
+            print(f"erro: versão inválida: {alvo}", file=sys.stderr)
+            return 1
+        print("true" if m.group(4) else "false")
+        return 0
 
     erros = []
     versao = ler_versao(erros)
@@ -173,6 +244,10 @@ def main():
         notas = conferir_changelog(versao, erros)
         if args.tag is not None and args.tag != f"v{versao}":
             erros.append(f"tag {args.tag} diferente de v{versao} (firmware/VERSION)")
+    somas = ""
+    if args.somas_release is not None:
+        n = conferir_somas(args.somas_release, erros)
+        somas = f"; {n} parte(s) do gravador iguais à release" if n else "; nenhum .bin do gravador no git"
     if args.notas is not None:
         if notas and notas.strip():
             args.notas.write_text(notas, encoding="utf-8")
@@ -183,7 +258,7 @@ def main():
         print(f"erro: {e}", file=sys.stderr)
     if erros:
         return 1
-    print(f"ok: versão {versao} igual em VERSION, version.h, manifest.json e CHANGELOG; nenhuma parte na NVS")
+    print(f"ok: versão {versao} igual em VERSION, version.h, manifest.json e CHANGELOG; nenhuma parte na NVS{somas}")
     return 0
 
 

@@ -1,0 +1,83 @@
+{
+  "_leia": "Tabela de regras SOCD por jogo-alvo do perfil (targetGame). Tem de bater com firmware/lib/core/src/ruleset.h; um teste confere. Texto e trechos literais em docs/torneio.md. socd_permitidos usa os valores de SocdMode (socd.h): 0 Cima prioritário, 1 Neutro, 2 Última vence, 3 Primeira vence, 4 Bypass. data = dia em que a regra foi conferida (AAAA-MM-DD). Só avisa: o firmware não bloqueia nada.",
+  "versao": 1,
+  "modos_socd": {
+    "0": "Cima prioritário",
+    "1": "Neutro",
+    "2": "Última vence",
+    "3": "Primeira vence",
+    "4": "Bypass"
+  },
+  "jogos": [
+    {
+      "id": 0,
+      "nome": "Livre",
+      "socd_permitidos": [0, 1, 2, 3, 4],
+      "quatro_direcoes": true,
+      "socd_recomendado": 1,
+      "fonte": "",
+      "data": "2026-12-09",
+      "nota": "Sem regra: nenhum aviso de SOCD x REGRA."
+    },
+    {
+      "id": 1,
+      "nome": "SF6 (CPT 2026)",
+      "socd_permitidos": [1],
+      "quatro_direcoes": false,
+      "socd_recomendado": 1,
+      "fonte": "https://sf.esports.capcom.com/cpt/rules/ ; https://www.evojapan.gg/en/rules/sf6",
+      "data": "2026-12-09",
+      "nota": "CPT 2026 v2.00 (21/09/2026), Anexo C 4.2.3: nos dois eixos, as duas valem ou nenhuma vale; nada que desative entradas (4 direções proibido). Bypass passa pelo texto do CPT, mas a regra geral da EVO proíbe: fica de fora. Texto lido na cópia do Wayback (a página dá 403)."
+    },
+    {
+      "id": 2,
+      "nome": "Tekken 8 (TWT/EWC 2026)",
+      "socd_permitidos": [0],
+      "quatro_direcoes": true,
+      "socd_recomendado": 0,
+      "fonte": "https://cdn.esportsworldcup.com/resources/uploads/TEKKEN_8_at_2026_Esports_World_Cup_Rulebook_96eb65d7f9.pdf",
+      "data": "2026-12-09",
+      "nota": "EWC 2026 v1.4.2, 9.2.3: Esquerda+Direita = neutro, Cima+Baixo = cima. A EVO Japan 2027 manda seguir o TWT no Tekken 8."
+    },
+    {
+      "id": 3,
+      "nome": "2XKO",
+      "socd_permitidos": [0, 1],
+      "quatro_direcoes": true,
+      "socd_recomendado": 1,
+      "fonte": "https://2xko.riotgames.com/en-us/news/announcements/2xko-competitive-permitted-peripherals/",
+      "data": "2026-12-09",
+      "nota": "Esquerda+Direita = neutro; Cima+Baixo = cima ou neutro. Vale nos eventos da Riot."
+    },
+    {
+      "id": 4,
+      "nome": "Fatal Fury CotW (SWC 2026)",
+      "socd_permitidos": [1, 4],
+      "quatro_direcoes": true,
+      "socd_recomendado": 1,
+      "fonte": "https://www.snk-corp.co.jp/swc2026/rulebook_ver1_eng.pdf",
+      "data": "2026-12-09",
+      "nota": "As duas valem ou nenhuma vale, nos dois eixos. Cima prioritário proibido no Fatal Fury."
+    },
+    {
+      "id": 5,
+      "nome": "Outros jogos na EVO",
+      "socd_permitidos": [0, 1, 2, 3],
+      "quatro_direcoes": true,
+      "socd_recomendado": 1,
+      "fonte": "https://evo.gg/rules/",
+      "data": "2026-12-09",
+      "nota": "Todo método que impede direções opostas simultâneas, salvo regra do pro tour do jogo. Vale também na Evo Brazil e na EVO Japan."
+    },
+    {
+      "id": 6,
+      "nome": "Outros SNK (SWC 2026)",
+      "socd_permitidos": [0, 1, 4],
+      "quatro_direcoes": true,
+      "socd_recomendado": 1,
+      "fonte": "https://www.snk-corp.co.jp/swc2026/rulebook_ver1_eng.pdf",
+      "data": "2026-12-09",
+      "nota": "Esquerda+Direita: as duas ou nenhuma; Cima+Baixo: as duas, nenhuma ou só Cima."
+    }
+  ]
+}

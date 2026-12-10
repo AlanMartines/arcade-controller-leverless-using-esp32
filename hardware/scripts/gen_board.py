@@ -58,7 +58,7 @@ GY0 = PIN1_Y % GRID
 TB_LEFT_X, TB_RIGHT_X = 5.8, W - 5.8
 TB_LEFT_Y0, TB_RIGHT_Y0, TB_PITCH = 24.0, 9.5, 32 * 0.254   # 8,128 mm (courtyard de 8,0 mm)
 JLF_POS = (5.5, 8.0)                         # pino 1; pinos para baixo
-SRV_LEFT_X, SRV_RIGHT_X = 18.5, 101.5
+SRV_LEFT_X, SRV_RIGHT_X = 19.6, 101.5
 RS_LEFT_X, RS_RIGHT_X = 24.0, 96.5
 RP_LEFT_X, RP_RIGHT_X = 28.5, 92.0
 RC_DY = 1.4                                  # pull-up acima da raia, 1 nF abaixo
@@ -69,6 +69,14 @@ USB_X = 84.0
 USB_Y = H - 2.6
 U6_POS = (USB_X, 74.0)
 ANT_KEEPOUT = (J1_X + 1.93, YD_TOP - 6.0 - 1.0, J1_X + 20.9, DK_TOP + 8.5)
+
+# v2.1 (rodada 2): conectores opcionais
+BROOK_POS = (69.6, 7.5)                      # pino 1 do header Brook 2x10 (em cima, no centro; ponta da direita)
+PH4_POS = (87.5, 8.5)                        # pino 1 do JST PH de 4 vias (A2/L3/R3/GND)
+LOCK_POS = (78.5, 55.0)                      # pino 1 do JST PH de 2 vias da chave de trava
+JACK_X0, JACK_PITCH, JACK_Y = 22.5, 9.0, 7.0  # jacks 3,5 mm: boca na borda de cima
+
+MAX_ROUTE_ATTEMPTS = 8
 
 # larguras
 W_SIG, W_3V3, W_PWR = 0.25, 0.4, 0.6
@@ -112,6 +120,8 @@ def parse_netlist(path):
 
 
 def add_text(board, text, x, y, size=1.0, layer=pcbnew.F_SilkS, thick=0.15, just=0, angle=0, mirror=False):
+    if layer in (pcbnew.F_SilkS, pcbnew.B_SilkS):   # mínimo da JLCPCB: 1 mm de altura, traço de 0,15 mm
+        size, thick = max(size, 1.0), max(thick, 0.15)
     t = pcbnew.PCB_TEXT(board)
     t.SetText(text)
     t.SetPosition(P(x, y))
@@ -218,6 +228,23 @@ def placement():
     pos["D1"] = (88.5, 64.5, -90)                    # 1 (catodo, +5V) em cima, 2 (anodo, VBUS) embaixo
     for i, (hx, hy) in enumerate(HOLES, 1):
         pos[f"H{i}"] = (hx, hy, 0)
+    # ---- rodada 2 (v2.1)
+    for gi, (ref, chans) in enumerate(gs.ESD_GROUPS):     # 100 k da referência do SRV05-4, acima do 100 nF
+        x, y, _ = pos[ref]
+        pos[f"R{50 + gi}"] = (x, sy(y - 5.1), 0)          # 1 = ESD_REF (esquerda), 2 = 3V3
+    pos["J6"] = BROOK_POS + (-90,)                        # pinos para -x; ímpares em cima, pares embaixo
+    pos["J8"] = PH4_POS + (180,)                          # entrada lateral virada para a borda de cima
+    pos["J7"] = LOCK_POS + (0,)
+    pos["R44"] = (sx(77.5), PIN1_Y + 16 * PITCH, 180)    # 1 = LOCK_EXT (direita), 2 = LOCK
+    pos["D2"] = (81.0, 63.0, 90)                          # TVS: 1 (catodo, VBUS) embaixo
+    pos["C30"] = (85.2, 57.8, 90)
+    pos["R45"] = (85.2, 61.3, 90)
+    pos["F1"] = (85.2, 66.5, 90)
+    pos["C31"] = (76.8, 81.6, 0)                          # blindagem do USB-C: 1 = USB_SHIELD (esquerda)
+    pos["R48"] = (76.8, 83.9, 0)
+    pos["R49"] = (76.8, 86.1, 0)
+    for i, (ref, _) in enumerate(gs.JACKS):
+        pos[ref] = (JACK_X0 + i * JACK_PITCH, JACK_Y, -90)  # boca do jack na borda de cima (y = 0)
     return pos, lanes
 
 
@@ -225,9 +252,10 @@ def placement():
 def usb_fanout():
     tr = []   # (rede, camada, [(x, y), ...], largura)
     vias = []  # (rede, x, y)
-    # GND: A1/B12 e B1/A12 até os pads da blindagem
-    tr.append(("GND", 0, [(-3.25, -3.6), (-4.32, -3.6)], 0.4))
-    tr.append(("GND", 0, [(3.25, -3.6), (4.32, -3.6)], 0.4))
+    # GND: A1/B12 e B1/A12 sobem até um via cada (a blindagem tem rede própria, USB_SHIELD)
+    tr.append(("GND", 0, [(-3.25, -4.045), (-3.25, -5.5)], 0.3))
+    tr.append(("GND", 0, [(3.25, -4.045), (3.25, -5.5)], 0.3))
+    vias += [("GND", -3.25, -5.5), ("GND", 3.25, -5.5)]
     # VBUS: dois grupos de pads ligados por baixo (B.Cu) e um via no meio até o pino 5 do USBLC6
     tr.append(("VBUS", 0, [(-2.45, -4.045), (-2.45, -5.4)], 0.5))
     tr.append(("VBUS", 0, [(2.45, -4.045), (2.45, -5.4)], 0.5))
@@ -256,7 +284,7 @@ def usb_fanout():
 
 
 # pads cobertos pelos trechos fixos (o roteador não liga de novo)
-HAND_PADS = {("J5", p) for p in ("A1", "A12", "B1", "B12", "S1", "A4", "A9", "B4", "B9", "A5", "B5",
+HAND_PADS = {("J5", p) for p in ("A1", "A12", "B1", "B12", "A4", "A9", "B4", "B9", "A5", "B5",
                                   "A6", "A7", "B6", "B7")} | {("U6", "4"), ("U6", "5"), ("U6", "6")}
 
 
@@ -333,7 +361,7 @@ def main(netlist):
         if side == "L":
             add_text(board, f"{name} {gpio}", 10.2, y + 1.75, size=0.9, thick=0.15, just=-1)
         else:
-            add_text(board, f"{name} {gpio}", W - 10.2, y - 1.75, size=0.9, thick=0.15, just=1)
+            add_text(board, f"{name} {gpio}", W - 10.2, y - 2.0, size=0.9, thick=0.15, just=1)
     add_text(board, "1 = sinal  2 = GND", 2.0, 79.5, size=0.8, thick=0.12, just=-1)
     add_text(board, "1 = sinal  2 = GND", W - 2.0, 86.2, size=0.8, thick=0.12, just=1)
     # JLF
@@ -348,14 +376,25 @@ def main(netlist):
     add_text(board, "EXP", ex + 1.9, ey - 3 * PITCH - 2.2, size=0.9, thick=0.15, just=-1)
     # DevKit
     cx = J1_X + 12.7
-    add_text(board, TITLE, cx, 2.6, size=1.4, thick=0.22)
+    add_text(board, TITLE, 60.0, 2.6, size=1.0, thick=0.15)
     add_text(board, "antena para cima", cx, 40.0, size=0.9, thick=0.14)
-    add_text(board, "DevKitC-1: fileira C1", cx, 46.0, size=0.8, thick=0.12)
-    add_text(board, "YD-ESP32-S3: fileira YD", cx, 48.0, size=0.8, thick=0.12)
+    add_text(board, "C1 = DevKitC-1", cx, 46.0, size=0.8, thick=0.12)
+    add_text(board, "YD = YD-ESP32-S3", cx, 48.0, size=0.8, thick=0.12)
     add_text(board, "J1", J1_X, PIN1_Y - 2.6, size=0.9, thick=0.14)
     add_text(board, "C1", J3E_X, PIN1_Y - 2.6, size=0.8, thick=0.12)
     add_text(board, "YD", J3O_X + 0.3, PIN1_Y - 2.6, size=0.8, thick=0.12)
-    add_text(board, "USB-C", USB_X - 8.2, H - 3.2, size=0.9, thick=0.14)
+    add_text(board, "USB-C", 66.0, H - 2.0, size=1.0, thick=0.15)
+    # v2.1: conectores opcionais
+    bx, by = BROOK_POS
+    add_text(board, "BROOK 2x10 (1-2 = NC)", bx - 11.4, by + 5.3, size=1.0, thick=0.15)
+    add_text(board, "1", bx + 2.0, by, size=1.0, thick=0.15)
+    px, py = PH4_POS
+    add_text(board, "GND R3 L3 A2", px - 3.0, py + 3.5, size=1.0, thick=0.15)
+    lx, ly = LOCK_POS
+    add_text(board, "LOCK IO21 (1=sinal)", lx + 4.1, ly - 3.6, size=1.0, thick=0.15)
+    for i, (ref, name) in enumerate(gs.JACKS):
+        add_text(board, name, JACK_X0 + i * JACK_PITCH, JACK_Y + 9.0, size=1.0, thick=0.15)
+    add_text(board, "P2 3,5 mm", JACK_X0 + JACK_PITCH, JACK_Y + 10.8, size=1.0, thick=0.15)
     # contornos das DevKits na camada de fabricação
     f = pcbnew.F_Fab
     add_rect(board, DK_X0, DK_TOP, DK_X0 + DK_W, DK_EDGE, f, 0.1)
@@ -431,11 +470,19 @@ def main(netlist):
         board.Add(t)
 
     via_at = set()
+    via_list = []
 
     def add_via(net, x, y):
         key = (round(x, 3), round(y, 3))
         if key in via_at:   # duas ligações da mesma rede podem trocar de face no mesmo ponto
             return
+        # outro via da mesma rede muito perto (furos a < 0,254 mm, regra da JLCPCB): liga nele pelas duas faces
+        for (vx, vy, vnet) in via_list:
+            if vnet == net and math.hypot(vx - x, vy - y) < 0.9:
+                for layer in (0, 1):
+                    add_track(net, layer, (x, y), (vx, vy), W_SIG)
+                return
+        via_list.append((x, y, net))
         via_at.add(key)
         v = pcbnew.PCB_VIA(board)
         v.SetPosition(P(x, y))
@@ -517,7 +564,7 @@ def main(netlist):
         return edges
 
     def width(net):
-        if net in ("+5V", "VBUS"):
+        if net in ("+5V", "VBUS", "VBUS_F"):
             return W_PWR
         if net == "+3V3":
             return W_3V3
@@ -528,9 +575,11 @@ def main(netlist):
         [n for n in pinnets.values() if n.startswith("BTN_") and n.endswith("_EXT")],
         [n for n in pinnets.values() if n.startswith("BTN_") and not n.endswith("_EXT")],
         ["I2C_SDA", "I2C_SCL"],
-        ["VBUS", "+5V"],
+        ["VBUS", "VBUS_F", "+5V"],
         ["+3V3"],
     ]
+    done = {n for g in groups for n in g} | {"GND"}
+    groups.append(sorted({n for n in pinnets.values() if n not in done}))   # LOCK, ESD_REF_*, VBUS_RC...
     jobs = []
     for prio, g in enumerate(groups):
         for net in sorted(set(g)):
@@ -540,21 +589,32 @@ def main(netlist):
                     a, b = b, a
                 jobs.append((prio, d, net, a, b))
     jobs.sort(key=lambda j: (j[0], j[1]))
-    failed = []
-    for (_, _, net, a, b) in jobs:
-        w = width(net)
-        segs = rt.route(net, a[:2], b[:2], w, b_top=b[2])
-        if segs is None:
-            failed.append((net, a[:2], b[:2]))
-            continue
-        for s in segs:
-            if s[0] == "via":
-                add_via(net, s[1], s[2])
+    # Roteamento em sequência; se alguma ligação falhar, recomeça do zero com as que falharam na frente
+    # (as ligações longas que cruzam a placa, como as do header Brook, precisam passar antes das curtas).
+    base_obs, first = list(rt.obs), []
+    for attempt in range(1, MAX_ROUTE_ATTEMPTS + 1):
+        rt.obs, rt.nvias, rt.length = list(base_obs), 0, 0.0
+        order = [j for j in jobs if j[2:] in first] + [j for j in jobs if j[2:] not in first]
+        failed, result = [], []
+        for (_, _, net, a, b) in order:
+            segs = rt.route(net, a[:2], b[:2], width(net), b_top=b[2])
+            if segs is None:
+                failed.append((net, a, b))
             else:
-                _, layer, x1, y1, x2, y2 = s
-                add_track(net, layer, (x1, y1), (x2, y2), w)
+                result.append((net, segs))
+        print(f"roteamento, tentativa {attempt}: {len(failed)} falha(s)")
+        if not failed:
+            break
+        first = failed + [f for f in first if f not in failed]
+    for net, segs in result:
+        for s_ in segs:
+            if s_[0] == "via":
+                add_via(net, s_[1], s_[2])
+            else:
+                _, layer, x1, y1, x2, y2 = s_
+                add_track(net, layer, (x1, y1), (x2, y2), width(net))
     if failed:
-        print("ROTEAMENTO FALHOU:", failed)
+        print("ROTEAMENTO FALHOU:", [(n, a[:2], b[:2]) for (n, a, b) in failed])
     print("roteador:", rt.stats(), "ligações:", len(jobs))
 
     # ------------------------------------------------------------ costura de GND

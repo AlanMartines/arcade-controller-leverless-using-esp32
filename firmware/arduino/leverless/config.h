@@ -20,17 +20,22 @@
 //   S1 + S2 + A1         Volta tudo ao padrão de fábrica (e a senha)   *
 //
 // * Ignorados com a trava (modo torneio) ligada. Só as trocas de modo USB
-//   (B1/B2/B3/R2) continuam valendo.
+//   (B1/B2/B3/R2) continuam valendo, e só se segurados por kLockedComboHoldUs
+//   (1,5 s) depois do boot (boot_gate.h).
+// Todo combo que grava ou apaga só vale se os botões forem soltos em até
+// 5 s (boot_gate.h): fio em curto com o GND não grava a cada ligação.
+// Os modos dos minis retrô (4..9) não têm combo: só configurador, menu e Wi-Fi.
 //
 // Com o controle ligado, os atalhos ficam em hotkeys.h.
 // D-pad, SOCD e 4 direções valem para o perfil ativo. Tudo fica salvo na
-// flash (NVS).
+// flash (NVS), com uma cópia A/B na partição spiffs (config_backup.h).
 #pragma once
 
 #include <stddef.h>
 #include <stdint.h>
 
 #include "report.h"
+#include "ruleset.h"
 #include "socd.h"
 
 // Os valores numéricos ficam gravados na flash: não renumere.
@@ -39,12 +44,34 @@ enum class InputMode : uint8_t {
   XInput = 1,    // controle de Xbox 360 (PC)
   Switch = 2,    // Nintendo Switch (HORIPAD/Pokken)
   Keyboard = 3,  // teclado 6KRO (boot protocol), mapa fixo (keyboard.h)
+  // Minis retrô (relatórios iguais aos do GP2040-CE, consoles.h). Sem combo
+  // de boot; VID/PID e descritores em include/descritores.h.
+  AstroCityMini = 4,
+  EgretII = 5,
+  NeoGeoMini = 6,
+  MegaDriveMini = 7,
+  PCEngineMini = 8,
+  PSClassic = 9,
+  // Reservado: XInput composto (XInput + interface de configuração).
+  // Só é aceito se o firmware for compilado com LV_XINPUT_COMPOSITO.
+  XInputComposite = 10,
 };
-constexpr InputMode kLastInputMode = InputMode::Keyboard;
+#if defined(LV_XINPUT_COMPOSITO)
+constexpr InputMode kLastInputMode = InputMode::XInputComposite;
+#else
+constexpr InputMode kLastInputMode = InputMode::PSClassic;
+#endif
+// true nos modos dos minis retrô (4..9).
+constexpr bool isRetroMode(InputMode m) {
+  return static_cast<uint8_t>(m) >= static_cast<uint8_t>(InputMode::AstroCityMini) &&
+         static_cast<uint8_t>(m) <= static_cast<uint8_t>(InputMode::PSClassic);
+}
 
 constexpr uint8_t kProfiles = 4;
 constexpr uint8_t kButtons = 17;       // botões físicos (bits 0..16 de buttons.h)
 constexpr uint8_t kNoButton = 0xFF;    // remap: botão desligado
+constexpr uint8_t kProfileNameSize = 12;  // com o zero final: até 11 letras
+constexpr uint8_t kUsbNameSize = 20;      // com o zero final: até 19 letras
 
 struct Profile {
   SocdMode socd = SocdMode::Neutral;
@@ -55,12 +82,30 @@ struct Profile {
   uint8_t remap[kButtons];
   // Modo 4 direções (filterFourWay em fourway.h): nunca sai diagonal.
   bool fourWay = false;
+  // Perfil desativado: o atalho de troca e o menu pulam. O perfil ativo
+  // nunca fica desativado (isValid recusa).
+  bool enabled = true;
+  // Jogo-alvo (ruleset.h): só muda o aviso SOCD_FORA_DA_REGRA.
+  TargetGame targetGame = TargetGame::Free;
+  // Botões lógicos (bits de buttons.h) em modo "alternar" (toggle.h):
+  // acessibilidade. Ignorado com a trava (aviso TOGGLE_ATIVO). 0 = nenhum.
+  uint32_t toggleMask = 0;
+  // ASCII imprimível (0x20..0x7E), 1 a 11 letras, zero no fim e zeros depois.
+  char name[kProfileNameSize];
 
-  Profile() {
-    for (uint8_t i = 0; i < kButtons; ++i) remap[i] = i;
-  }
+  Profile();
   bool operator==(const Profile& o) const;
 };
+
+// Perfil de fábrica do índice i (0..kProfiles-1): nome "Perfil i+1".
+Profile defaultProfile(uint8_t index);
+
+// Nome válido: 1..(size-1) letras ASCII imprimíveis, zero no fim e só zeros
+// depois dele. `allowEmpty` aceita tudo zero (nome USB vazio = padrão).
+bool isValidName(const char* name, size_t size, bool allowEmpty);
+// Copia `text` (até size-1 letras) para `name`, completando com zeros.
+// false (e `name` intacto) se o resultado não for um nome válido.
+bool setName(char* name, size_t size, const char* text, bool allowEmpty);
 
 // Orientação das direções (0..7). Serve para alavanca montada de lado ou
 // chicote com as cores trocadas. É do controle (montagem), não do perfil.
@@ -90,6 +135,8 @@ constexpr uint8_t kOledSleepDefaultMin = 10;   // 0 = nunca apaga
 constexpr uint8_t kOledSleepMaxMin = 120;
 
 struct Config {
+  Config();
+
   InputMode mode = InputMode::Hid;
   // Trava = modo torneio: S1/S2/A1 fora do jogo, atalhos desligados, combos
   // de boot perigosos ignorados, menu não abre. Ver hotkeys.h.
@@ -103,6 +150,13 @@ struct Config {
   uint8_t oledSleepMin = kOledSleepDefaultMin;  // 0..kOledSleepMaxMin
   OledLayout oledLayout = OledLayout::Leverless;
   XInputSubtype xinputSubtype = XInputSubtype::Gamepad;
+  // iProduct do descritor USB (só depois de reiniciar). Vazio = nome padrão.
+  // ASCII imprimível; o VID/PID não muda.
+  char usbName[kUsbNameSize];
+  // "Sem rádio": o modo configuração por Wi-Fi não sobe (OLED: SEM RADIO).
+  bool wifiDisabled = false;
+  // XInput com as 4 interfaces do controle original (para adaptadores).
+  bool xinputFull = false;
   Profile profiles[kProfiles];
 
   Profile& profile() { return profiles[active]; }
@@ -139,27 +193,53 @@ uint32_t applyRemap(uint32_t physical, const Profile& p);
 // Tira S1/S2/A1 quando a trava está ligada.
 uint32_t applyLock(uint32_t logical, const Config& cfg);
 
+// Máscara do modo "alternar" que vale agora: 0 com a trava ligada.
+inline uint32_t effectiveToggleMask(const Config& cfg) {
+  return cfg.lockMenu ? 0 : cfg.profile().toggleMask;
+}
+
+// Próximo perfil ativado a partir de `from` (exclusive), andando `dir`
+// (+1 ou -1) e dando a volta. Devolve `from` se nenhum outro estiver ativado.
+uint8_t nextEnabledProfile(const Config& cfg, uint8_t from, int dir);
+
 // Aplica a orientação (0..7) às direções; os outros botões passam iguais.
 uint32_t applyOrientation(uint32_t buttons, uint8_t orientation);
 
-// ------------------------------------------------- formato binário (v3) ----
-// Usado na NVS, na página do modo Wi-Fi e no backup. Little endian.
-//   global (13 bytes):
-//     [0] versão=3   [1] modo   [2] trava   [3] perfil ativo   [4] orientação
+// ------------------------------------------------- formato binário (v4) ----
+// Usado na NVS, na cópia A/B, na página do modo Wi-Fi e no backup. Little endian.
+//   global (34 bytes):
+//     [0] versão=4   [1] modo   [2] trava   [3] perfil ativo   [4] orientação
 //     [5..6] debounceUs   [7] confirmação   [8] layout HID   [9] contraste
 //     [10] apagar tela (min)   [11] layout da tela   [12] subtipo XInput
-//   perfil (20 bytes, x4): [socd][dpad][remap x17][4 direções]
-// Lidos também:
+//     [13] opções: bit0 sem rádio (wifiDisabled), bit1 XInput completo
+//          (xinputFull); os outros bits têm de ser 0
+//     [14..33] nome USB (usbName, 20 bytes, zeros = nome padrão)
+//   perfil (38 bytes, x4):
+//     [0] socd  [1] dpad  [2..18] remap x17  [19] 4 direções
+//     [20] ativado 0/1  [21] jogo-alvo (ruleset.h)  [22..25] toggleMask (u32)
+//     [26..37] nome (12 bytes, ASCII, zero no fim)
+// Lidos também (os campos novos ficam no padrão: nome "Perfil N", ativado,
+// jogo Livre, sem alternar, nome USB vazio, com rádio, XInput simples):
+//   v3 (firmware 2.1.x): global de 13 bytes ([0..12] como acima), perfil de
+//      20 bytes ([0..19] como acima).
 //   v2 (firmware 2.1): global [2][modo][trava][ativo][giro], perfil sem o
 //      byte de 4 direções (19 bytes). O giro vira a orientação.
 //   v1 (firmware 2.0): como o v2, sem o giro (orientação 0).
 // Versão maior que kFormatVersion: não é lida e fica "somente leitura"
 // (configIsReadOnly): o firmware sobe com o padrão e não grava por cima.
-constexpr uint8_t kFormatVersion = 3;
-constexpr size_t kGlobalSize = 13;
-constexpr size_t kProfileSize = 3 + kButtons;
-constexpr size_t kConfigSize = kGlobalSize + kProfiles * kProfileSize;
+constexpr uint8_t kFormatVersion = 4;
+constexpr size_t kGlobalSize = 34;
+constexpr size_t kProfileSize = 26 + kProfileNameSize;  // 38
+constexpr size_t kConfigSize = kGlobalSize + kProfiles * kProfileSize;  // 186
 
+constexpr uint8_t kOptWifiDisabled = 1u << 0;
+constexpr uint8_t kOptXInputFull = 1u << 1;
+constexpr uint8_t kOptAll = kOptWifiDisabled | kOptXInputFull;
+
+constexpr uint8_t kFormatVersionV3 = 3;
+constexpr size_t kGlobalSizeV3 = 13;
+constexpr size_t kProfileSizeV3 = 3 + kButtons;  // 20
+constexpr size_t kConfigSizeV3 = kGlobalSizeV3 + kProfiles * kProfileSizeV3;  // 93
 constexpr uint8_t kFormatVersionV2 = 2;
 constexpr size_t kGlobalSizeV2 = 5;
 constexpr size_t kProfileSizeV2 = 2 + kButtons;
@@ -170,13 +250,15 @@ constexpr size_t kConfigSizeV1 = kGlobalSizeV1 + kProfiles * kProfileSizeV2;
 
 // Perfil no formato atual (kProfileSize bytes; também o relatório de feature).
 void encodeProfile(const Profile& p, uint8_t* out);
-// Aceita kProfileSize bytes ou, com len == kProfileSizeV2, o perfil antigo
-// (sem o byte de 4 direções, que fica desligado). false = inválido; `p` não muda.
+// Aceita len >= kProfileSize (v4), len == kProfileSizeV3 (v3: sem os campos
+// novos) ou len == kProfileSizeV2 (sem o byte de 4 direções). Nos formatos
+// antigos os campos que faltam vêm de `p` (chame com defaultProfile(i) para
+// ter o nome certo). false = inválido; `p` não muda.
 bool decodeProfile(const uint8_t* in, size_t len, Profile& p);
 
 size_t encodeConfig(const Config& cfg, uint8_t* out);  // kConfigSize bytes
 
-// Estrito: true só se o bloco (v1, v2 ou v3) estiver inteiro e válido.
+// Estrito: true só se o bloco (v1 a v4) estiver inteiro e válido.
 // Usado no que vem de fora (POST do Wi-Fi). Em falha, `cfg` não muda.
 bool decodeConfig(const uint8_t* in, size_t len, Config& cfg);
 

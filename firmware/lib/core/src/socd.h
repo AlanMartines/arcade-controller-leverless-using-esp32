@@ -8,13 +8,16 @@
 // Os valores numéricos ficam gravados na flash: não renumere.
 //
 // Regulamentos mudam por evento e por ano: nada de "legal em torneio"
-// genérico. A tabela por evento fica em docs/torneio.md. Resumo (2026):
-//   EVO .................. tudo menos Bypass
-//   Tekken (EWC 2026) .... Cima prioritário
-//   2XKO ................. Neutro ou Cima prioritário (Última e Primeira
-//                          vence proibidas)
-//   SNK (SWC 2026) ....... Neutro, Bypass ou Cima prioritário
-//   CPT .................. Neutro (texto de 2026 não conferido)
+// genérico. A tabela por jogo-alvo fica em ruleset.h (a mesma de
+// docs/regras.json e docs/torneio.md). Resumo (dez/2026):
+//   SF6 (CPT 2026 v2.00, Anexo C 4.2.3; vale nas Premiers: EVO, Combo
+//     Breaker, EVO Japan...) .. só Neutro (o Bypass passaria pelo CPT, mas
+//                               a EVO o proíbe); 4 direções proibido
+//   Tekken 8 (TWT/EWC 2026) .... Cima prioritário
+//   2XKO ....................... Neutro ou Cima prioritário
+//   Fatal Fury CotW (SWC 2026) . Neutro ou Bypass (Cima prioritário não)
+//   Outros SNK (SWC 2026) ...... Neutro, Bypass ou Cima prioritário
+//   Outros jogos na EVO ........ tudo menos Bypass
 // Na UI, o rótulo curto é "Neutro (padrão; veja docs/torneio.md)".
 enum class SocdMode : uint8_t {
   // Esq+Dir = neutro, Cima+Baixo = Cima (Hit Box clássico).

@@ -1,9 +1,9 @@
 // Só TinyUSB direto (a que vem no núcleo Arduino-ESP32): nada das classes
-// USBHID/USBHIDGamepad. O XInput é um driver de classe próprio, registrado
-// por usbd_app_driver_get_cb (símbolo fraco da TinyUSB), como no GP2040-CE.
-// Os tud_*_cb que o núcleo já define com símbolo forte (montagem, suspensão)
-// NÃO são redefinidos aqui: as transições são lidas com tud_mounted() e
-// tud_suspended() a cada envio.
+// USBHID/USBHIDGamepad. O XInput (e a 2ª interface do NEOGEO mini) é um
+// driver de classe próprio, registrado por usbd_app_driver_get_cb (símbolo
+// fraco da TinyUSB), como no GP2040-CE. Os tud_*_cb que o núcleo já define
+// com símbolo forte (montagem, suspensão) NÃO são redefinidos aqui: as
+// transições são lidas com tud_mounted() e tud_suspended() a cada envio.
 #include "usb_saida.h"
 
 #include <Arduino.h>
@@ -11,6 +11,7 @@
 
 #include "consoles.h"
 #include "descritores.h"
+#include "device/dcd.h"
 #include "device/usbd_pvt.h"
 #include "esp32-hal-tinyusb.h"
 #include "esp_mac.h"
@@ -18,7 +19,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "keyboard.h"
+#include "pins.h"
 #include "report.h"
+#include "soc/gpio_reg.h"
+#include "usb_timing.h"
 #include "version.h"
 
 static_assert(GAMEPAD_HAT_CENTERED == hat::CENTER && GAMEPAD_HAT_UP == hat::UP &&
@@ -31,11 +35,13 @@ static_assert(GAMEPAD_HAT_CENTERED == hat::CENTER && GAMEPAD_HAT_UP == hat::UP &
               "valores de hat diferentes da TinyUSB");
 static_assert(sizeof(hid_gamepad_report_t) == desc::kHidGamepadReportSize,
               "relatório HID de gamepad inesperado");
+static_assert(pins::kHostReadPin < 0 || pins::kHostReadPin >= 32,
+              "o pino 'lido pelo host' usa os registradores GPIO_OUT1 (pinos 32+)");
 
 // ------------------------------------- descritores x TinyUSB x protocolo --
 // include/descritores.h tem os bytes crus (lidos também pelo CI). Aqui o
 // compilador confere que eles são exatamente o que as macros da TinyUSB e os
-// tamanhos do protocolo 3 (feature.h) geram.
+// tamanhos do protocolo 4 (feature.h) geram.
 namespace {
 
 #define FEATURE_BYTES(id, n)                                              \
@@ -57,6 +63,9 @@ constexpr uint8_t kRefVendor[] = {
     FEATURE_BYTES(feature::kIdProfile0 + 3, kProfileSize),
     FEATURE_BYTES(feature::kIdCommand, feature::kCommandSize),
     FEATURE_BYTES(feature::kIdStats, feature::kStatsSize),
+    FEATURE_BYTES(feature::kIdHistory, feature::kHistorySize),
+    FEATURE_BYTES(feature::kIdDiag, feature::kDiagSize),
+    FEATURE_BYTES(feature::kIdCoreDump, feature::kCoreDumpSize),
     HID_COLLECTION_END,
 };
 constexpr uint8_t kRefKeyboard[] = {TUD_HID_REPORT_DESC_KEYBOARD()};
@@ -73,23 +82,144 @@ static_assert(sizeof(desc::kKeyboardReportDesc) == sizeof(kRefKeyboard) &&
               "descritores.h: teclado diferente de TUD_HID_REPORT_DESC_KEYBOARD");
 static_assert(desc::kHidInfoSize == feature::kInfoSize && desc::kHidProfileSize == kProfileSize &&
                   desc::kHidCommandSize == feature::kCommandSize &&
-                  desc::kHidStatsSize == feature::kStatsSize,
+                  desc::kHidStatsSize == feature::kStatsSize &&
+                  desc::kHidHistorySize == feature::kHistorySize &&
+                  desc::kHidDiagSize == feature::kDiagSize &&
+                  desc::kHidCoreDumpSize == feature::kCoreDumpSize,
               "tamanhos de descritores.h diferentes de feature.h");
 static_assert(desc::kSwitchInputSize == kSwitchReportSize, "relatório do Switch");
 static_assert(desc::kKeyboardInputSize == kKeyboardReportSize, "relatório do teclado");
-static_assert(feature::kIdCommand == 7 && feature::kIdStats == 8, "IDs do protocolo mudaram");
+static_assert(desc::kAstroInputSize == kAstroReportSize && desc::kEgretInputSize == kEgretReportSize &&
+                  desc::kNeoGeoInputSize == kNeoGeoReportSize &&
+                  desc::kMdMiniInputSize == kMdMiniReportSize &&
+                  desc::kPcEngineInputSize == kPcEngineReportSize &&
+                  desc::kPsClassicInputSize == kPsClassicReportSize,
+              "relatórios dos minis retrô (descritores.h x consoles.h)");
+static_assert(sizeof(desc::kAstroReportDesc) == 101 && sizeof(desc::kEgretReportDesc) == 49 &&
+                  sizeof(desc::kNeoGeoReportDesc) == 150 && sizeof(desc::kMdMiniReportDesc) == 101 &&
+                  sizeof(desc::kPcEngineReportDesc) == 94 && sizeof(desc::kPsClassicReportDesc) == 49,
+              "descritores dos minis retrô com tamanho diferente do GP2040-CE");
+static_assert(feature::kIdCommand == 7 && feature::kIdStats == 8 && feature::kIdHistory == 9 &&
+                  feature::kIdDiag == 10 && feature::kIdCoreDump == 11,
+              "IDs do protocolo mudaram");
 // CONFIG_TINYUSB_HID_BUFSIZE = 64, com o byte de ID.
-static_assert(feature::kStatsSize < 64 && feature::kInfoSize < 64, "relatório não cabe no buffer");
+static_assert(feature::kMaxReportSize < 64 && feature::kStatsSize <= feature::kMaxReportSize &&
+                  feature::kInfoSize <= feature::kMaxReportSize &&
+                  feature::kHistorySize <= feature::kMaxReportSize &&
+                  feature::kDiagSize <= feature::kMaxReportSize,
+              "relatório não cabe no buffer");
+
+// Só a coleção de fabricante (configuração), para a 2ª interface do XInput
+// composto: sem o gamepad, para o jogo não ver dois controles.
+constexpr const uint8_t* kVendorOnlyDesc = desc::kHidReportDesc + desc::kHidGamepadDescLen;
+constexpr uint16_t kVendorOnlyDescLen = sizeof(desc::kHidReportDesc) - desc::kHidGamepadDescLen;
 
 InputMode gMode = InputMode::Hid;
 bool gStarted = false;
+bool gXFull = false;  // XInput com as 4 interfaces do controle original
+
+// --------------------------------------------------- textos (strings) ----
+// Espelho da tabela de textos do núcleo: só usado pela tud_descriptor_string_cb
+// própria do XInput composto (o núcleo não responde a string 0xEE).
+constexpr uint8_t kUsbStrMax = 12;
+const char* gUsbStr[kUsbStrMax] = {};
+
+uint8_t usbAddString(const char* s) {
+  const uint8_t i = tinyusb_add_string_descriptor(s);
+  if (i < kUsbStrMax) gUsbStr[i] = s;
+  return i;
+}
+
+// ---------------------------------------------------------- minis retrô --
+// VID/PID, textos e endpoints dos descritores do GP2040-CE (commit 8d1d58a,
+// headers/drivers/*/*Descriptors.h). Intervalo em ms (full speed).
+struct UsbRetroId {
+  InputMode mode;
+  uint16_t vid, pid, bcdDevice, bcdUsb;
+  const char* manufacturer;
+  const char* product;
+  const uint8_t* reportDesc;
+  uint16_t reportDescLen;
+  uint8_t epSize, interval;
+  bool hasOut;
+  bool remoteWakeup;
+};
+
+constexpr UsbRetroId kUsbRetro[] = {
+    {InputMode::AstroCityMini, 0x0CA3, 0x0027, 0x0207, 0x0200, "", "6B Controller",
+     desc::kAstroReportDesc, sizeof(desc::kAstroReportDesc), 64, 10, true, false},
+    {InputMode::EgretII, 0x0AE4, 0x0702, 0x0001, 0x0200, "", "TAITO USB Control Pad",
+     desc::kEgretReportDesc, sizeof(desc::kEgretReportDesc), 64, 10, true, false},
+    {InputMode::NeoGeoMini, 0x20BC, 0x5500, 0x0200, 0x0110, "JJ", "", desc::kNeoGeoReportDesc,
+     sizeof(desc::kNeoGeoReportDesc), 32, 1, true, false},
+    {InputMode::MegaDriveMini, 0x0CA3, 0x0024, 0x0207, 0x0200, "SEGA CORP.", "MEGA DRIVE mini GAMEPAD",
+     desc::kMdMiniReportDesc, sizeof(desc::kMdMiniReportDesc), 64, 10, true, false},
+    {InputMode::PCEngineMini, 0x0F0D, 0x0138, 0x0109, 0x0200, "HORI CO.,LTD.", "PCEngine PAD",
+     desc::kPcEngineReportDesc, sizeof(desc::kPcEngineReportDesc), 64, 5, true, false},
+    {InputMode::PSClassic, 0x054C, 0x0CDA, 0x0100, 0x0200, "Sony Interactive Entertainment",
+     "Controller", desc::kPsClassicReportDesc, sizeof(desc::kPsClassicReportDesc), 64, 10, false, true},
+};
+
+const UsbRetroId* usbRetroFor(InputMode m) {
+  for (const auto& r : kUsbRetro)
+    if (r.mode == m) return &r;
+  return nullptr;
+}
+
+// Interface HID 2 do NEOGEO mini (só IN, nunca usada): atendida pelo driver
+// próprio, porque a TinyUSB do núcleo tem uma instância de HID só.
+uint8_t gNeoAuxItf = 0xFF;
+uint8_t gNeoAuxEp = 0;
+
+uint16_t loadRetroInterface(uint8_t* dst, uint8_t* itf) {
+  const UsbRetroId* r = usbRetroFor(gMode);
+  TU_VERIFY(r != nullptr);
+  const uint8_t epIn = tinyusb_get_free_in_endpoint();
+  TU_VERIFY(epIn != 0);
+  uint16_t n = 0;
+  if (r->hasOut) {
+    const uint8_t epOut = tinyusb_get_free_out_endpoint();
+    TU_VERIFY(epOut != 0);
+    const uint8_t d[TUD_HID_INOUT_DESC_LEN] = {TUD_HID_INOUT_DESCRIPTOR(
+        *itf, 0, HID_ITF_PROTOCOL_NONE, r->reportDescLen, epOut, static_cast<uint8_t>(0x80 | epIn),
+        r->epSize, r->interval)};
+    memcpy(dst, d, sizeof(d));
+    n = sizeof(d);
+  } else {
+    const uint8_t d[TUD_HID_DESC_LEN] = {TUD_HID_DESCRIPTOR(
+        *itf, 0, HID_ITF_PROTOCOL_NONE, r->reportDescLen, static_cast<uint8_t>(0x80 | epIn), r->epSize,
+        r->interval)};
+    memcpy(dst, d, sizeof(d));
+    n = sizeof(d);
+  }
+  *itf += 1;
+  if (gMode == InputMode::NeoGeoMini) {
+    const uint8_t aux = tinyusb_get_free_in_endpoint();
+    TU_VERIFY(aux != 0);
+    gNeoAuxItf = *itf;
+    const uint8_t d[TUD_HID_DESC_LEN] = {TUD_HID_DESCRIPTOR(
+        *itf, 0, HID_ITF_PROTOCOL_NONE, desc::kNeoGeoAuxDescLen, static_cast<uint8_t>(0x80 | aux), 32, 1)};
+    memcpy(dst + n, d, sizeof(d));
+    n += sizeof(d);
+    *itf += 1;
+  }
+  return n;
+}
+
+uint16_t retroDescLen(InputMode m) {
+  const UsbRetroId* r = usbRetroFor(m);
+  if (r == nullptr) return 0;
+  uint16_t n = r->hasOut ? TUD_HID_INOUT_DESC_LEN : TUD_HID_DESC_LEN;
+  if (m == InputMode::NeoGeoMini) n += TUD_HID_DESC_LEN;
+  return n;
+}
 
 uint16_t loadHidInterface(uint8_t* dst, uint8_t* itf) {
   const bool sw = gMode == InputMode::Switch;
   const bool kb = gMode == InputMode::Keyboard;
-  const uint8_t str = tinyusb_add_string_descriptor(sw   ? "Leverless Switch"
-                                                    : kb ? "Leverless Teclado"
-                                                         : "Leverless HID");
+  const uint8_t str = usbAddString(sw   ? "Leverless Switch"
+                                   : kb ? "Leverless Teclado"
+                                        : "Leverless HID");
   const uint8_t epIn = tinyusb_get_free_in_endpoint();
   TU_VERIFY(epIn != 0);
   if (sw) {
@@ -118,20 +248,30 @@ uint16_t loadHidInterface(uint8_t* dst, uint8_t* itf) {
 // Interface de fabricante 0xFF/0x5D/0x01 do controle de Xbox 360. O Windows
 // carrega o driver xusb22 por VID/PID (0x045E:0x028E, usado também pelo
 // GP2040-CE só para compatibilidade); no Linux o xpad reconhece a classe.
+// Com "XInput completo" (R2-P2.7) vêm também as interfaces de áudio,
+// plug-in e segurança do controle original (bytes do XInputDescriptors.h do
+// GP2040-CE, MIT): o driver próprio só as reivindica e responde STALL ao
+// XSM3 (adaptadores que exigem a autenticação continuam sem funcionar).
 constexpr uint16_t kXInputDescLen = 9 + 16 + 7 + 7;
 constexpr size_t kXInputSubtypeOffset = 13;  // 5º byte do descritor de classe
+constexpr uint16_t kXAudioLen = 9 + 27 + 4 * 7;
+constexpr uint16_t kXPluginLen = 9 + 9 + 7;
+constexpr uint16_t kXSecurityLen = 9 + 6;
+constexpr uint16_t kXInputFullLen = kXInputDescLen + kXAudioLen + kXPluginLen + kXSecurityLen;
 uint8_t gXSubtype = 0x01;
 uint8_t xEpIn = 0, xEpOut = 0;
 CFG_TUSB_MEM_ALIGN uint8_t xInBuf[kXInputReportSize];
-CFG_TUSB_MEM_ALIGN uint8_t xOutBuf[32];  // vibração/LED do host: ignorados
+CFG_TUSB_MEM_ALIGN uint8_t xOutBuf[32];  // vibração (ignorada) e LED (jogador)
+volatile uint8_t gXPlayer = 0;
+volatile uint32_t gXPlayerRev = 0;
 
-uint16_t loadXInputInterface(uint8_t* dst, uint8_t* itf) {
+uint16_t writeXInputControl(uint8_t* dst, uint8_t itf) {
   const uint8_t in = tinyusb_get_free_in_endpoint();
   const uint8_t out = tinyusb_get_free_out_endpoint();
   TU_VERIFY(in != 0 && out != 0);
   const uint8_t epIn = static_cast<uint8_t>(0x80 | in);
   uint8_t d[kXInputDescLen] = {
-      9, TUSB_DESC_INTERFACE, *itf, 0, 2, 0xFF, 0x5D, 0x01, 0,
+      9, TUSB_DESC_INTERFACE, itf, 0, 2, 0xFF, 0x5D, 0x01, 0,
       // descritor de classe do XInput (formato do controle original); o
       // 5º byte é o subtipo (0x01 gamepad, 0x03 arcade stick)
       0x10, 0x21, 0x10, 0x01, 0x01, 0x24, epIn, 0x14, 0x03, 0x00, 0x03, 0x13, out,
@@ -141,45 +281,162 @@ uint16_t loadXInputInterface(uint8_t* dst, uint8_t* itf) {
   };
   d[kXInputSubtypeOffset] = gXSubtype;
   memcpy(dst, d, sizeof(d));
-  *itf += 1;
   return sizeof(d);
 }
 
+// Interfaces 1..3 do controle original (áudio, plug-in, segurança).
+uint16_t writeXInputExtras(uint8_t* dst, uint8_t itf, uint8_t secStr) {
+  const uint8_t micIn = tinyusb_get_free_in_endpoint();
+  const uint8_t audOut = tinyusb_get_free_out_endpoint();
+  const uint8_t unkIn = tinyusb_get_free_in_endpoint();
+  const uint8_t unkOut = tinyusb_get_free_out_endpoint();
+  const uint8_t plugIn = tinyusb_get_free_in_endpoint();
+  TU_VERIFY(micIn && audOut && unkIn && unkOut && plugIn);
+  const uint8_t mi = static_cast<uint8_t>(0x80 | micIn), ui = static_cast<uint8_t>(0x80 | unkIn),
+                pi = static_cast<uint8_t>(0x80 | plugIn);
+  const uint8_t d[kXAudioLen + kXPluginLen + kXSecurityLen] = {
+      // áudio
+      9, TUSB_DESC_INTERFACE, itf, 0, 4, 0xFF, 0x5D, 0x03, 0,
+      0x1B, 0x21, 0x00, 0x01, 0x01, 0x01, mi, 0x40, 0x01, audOut, 0x20, 0x16, ui, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x16, unkOut, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      7, TUSB_DESC_ENDPOINT, mi, TUSB_XFER_INTERRUPT, 32, 0, 2,
+      7, TUSB_DESC_ENDPOINT, audOut, TUSB_XFER_INTERRUPT, 32, 0, 4,
+      7, TUSB_DESC_ENDPOINT, ui, TUSB_XFER_INTERRUPT, 32, 0, 64,
+      7, TUSB_DESC_ENDPOINT, unkOut, TUSB_XFER_INTERRUPT, 32, 0, 16,
+      // plug-in
+      9, TUSB_DESC_INTERFACE, static_cast<uint8_t>(itf + 1), 0, 1, 0xFF, 0x5D, 0x02, 0,
+      0x09, 0x21, 0x00, 0x01, 0x01, 0x22, pi, 0x03, 0x00,
+      7, TUSB_DESC_ENDPOINT, pi, TUSB_XFER_INTERRUPT, 32, 0, 16,
+      // segurança (XSM3): sem endpoints
+      9, TUSB_DESC_INTERFACE, static_cast<uint8_t>(itf + 2), 0, 0, 0xFF, 0xFD, 0x13, secStr,
+      0x06, 0x41, 0x00, 0x01, 0x01, 0x03,
+  };
+  memcpy(dst, d, sizeof(d));
+  return sizeof(d);
+}
+
+uint16_t loadXInputInterface(uint8_t* dst, uint8_t* itf) {
+  uint16_t n = writeXInputControl(dst, *itf);
+  TU_VERIFY(n != 0);
+  *itf += 1;
+  if (gXFull) {
+    const uint8_t sec = usbAddString(
+        "Xbox Security Method 3, Version 1.00, \xa9 2005 Microsoft Corporation. All rights reserved.");
+    const uint16_t m = writeXInputExtras(dst + n, *itf, sec);
+    TU_VERIFY(m != 0);
+    n += m;
+    *itf += 3;
+  }
+  return n;
+}
+
+#if defined(LV_XINPUT_COMPOSITO)
+// XInput (interface 0) + HID só com a coleção de configuração (interface 1).
+uint16_t loadXInputComposite(uint8_t* dst, uint8_t* itf) {
+  uint16_t n = writeXInputControl(dst, *itf);
+  TU_VERIFY(n != 0);
+  *itf += 1;
+  const uint8_t epIn = tinyusb_get_free_in_endpoint();
+  TU_VERIFY(epIn != 0);
+  const uint8_t d[TUD_HID_DESC_LEN] = {TUD_HID_DESCRIPTOR(
+      *itf, 0, HID_ITF_PROTOCOL_NONE, kVendorOnlyDescLen, static_cast<uint8_t>(0x80 | epIn), 16, 10)};
+  memcpy(dst + n, d, sizeof(d));
+  *itf += 1;
+  return static_cast<uint16_t>(n + sizeof(d));
+}
+
+// MS OS 1.0 (string 0xEE "MSFT100" + pedido de fabricante): o Windows liga o
+// xusb22 na interface 0 pela compatible ID "XUSB10" e o HID na interface 1
+// pela classe. Mesmo arranjo do GP2040-CE (PR #1691).
+constexpr uint8_t kMsVendorCode = 0x20;
+const uint16_t kMsOsString[] = {(TUSB_DESC_STRING << 8) | 18, 'M', 'S', 'F', 'T', '1', '0', '0',
+                                kMsVendorCode};
+const uint8_t kMsCompatId[40] = {
+    40, 0, 0, 0,  // dwLength
+    0x00, 0x01,   // bcdVersion 1.00
+    0x04, 0x00,   // wIndex 4 (compatible ID)
+    1,            // bCount: só a interface 0 (o HID da 1 entra pela classe)
+    0, 0, 0, 0, 0, 0, 0,
+    // função: bFirstInterface 0, reservado 1, compatibleID (8), subCompatibleID (8), reservado (6)
+    0, 0x01, 'X', 'U', 'S', 'B', '1', '0', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+};
+#endif
+
 void xInit() {}
 bool xDeinit() { return true; }
-void xReset(uint8_t) { xEpIn = xEpOut = 0; }
+void xReset(uint8_t) {
+  xEpIn = xEpOut = 0;
+  gNeoAuxEp = 0;
+}
 
-uint16_t xOpen(uint8_t rhport, tusb_desc_interface_t const* itf, uint16_t maxLen) {
-  TU_VERIFY(itf->bInterfaceClass == 0xFF && itf->bInterfaceSubClass == 0x5D &&
-                itf->bInterfaceProtocol == 0x01,
-            0);
+// Abre os endpoints da interface (até a próxima interface) e devolve o
+// tamanho reivindicado.
+uint16_t xOpenEndpoints(uint8_t rhport, tusb_desc_interface_t const* itf, uint16_t maxLen,
+                        bool control) {
   uint16_t len = sizeof(tusb_desc_interface_t);
   const uint8_t* p = tu_desc_next(itf);
-  uint8_t found = 0;
-  while (found < itf->bNumEndpoints && len < maxLen) {
+  while (len < maxLen && tu_desc_type(p) != TUSB_DESC_INTERFACE &&
+         tu_desc_type(p) != TUSB_DESC_INTERFACE_ASSOCIATION) {
     if (tu_desc_type(p) == TUSB_DESC_ENDPOINT) {
       const auto* ep = reinterpret_cast<const tusb_desc_endpoint_t*>(p);
       TU_ASSERT(usbd_edpt_open(rhport, ep), 0);
-      if (tu_edpt_dir(ep->bEndpointAddress) == TUSB_DIR_IN) {
-        xEpIn = ep->bEndpointAddress;
-      } else {
-        xEpOut = ep->bEndpointAddress;
+      if (control) {
+        if (tu_edpt_dir(ep->bEndpointAddress) == TUSB_DIR_IN) {
+          xEpIn = ep->bEndpointAddress;
+        } else {
+          xEpOut = ep->bEndpointAddress;
+        }
+      } else if (tu_edpt_dir(ep->bEndpointAddress) == TUSB_DIR_IN && gMode == InputMode::NeoGeoMini) {
+        gNeoAuxEp = ep->bEndpointAddress;
       }
-      ++found;
     }
-    len += tu_desc_len(p);
+    len = static_cast<uint16_t>(len + tu_desc_len(p));
     p = tu_desc_next(p);
   }
-  if (xEpOut) usbd_edpt_xfer(rhport, xEpOut, xOutBuf, sizeof(xOutBuf), false);
   return len;
 }
 
-bool xControl(uint8_t, uint8_t, tusb_control_request_t const*) {
-  return false;  // nenhum pedido de controle próprio: STALL
+uint16_t xOpen(uint8_t rhport, tusb_desc_interface_t const* itf, uint16_t maxLen) {
+  const uint8_t cls = itf->bInterfaceClass, sub = itf->bInterfaceSubClass,
+                proto = itf->bInterfaceProtocol;
+  if (gMode == InputMode::NeoGeoMini) {
+    if (cls != TUSB_CLASS_HID || itf->bInterfaceNumber != gNeoAuxItf) return 0;
+    return xOpenEndpoints(rhport, itf, maxLen, false);
+  }
+  if (cls == 0xFF && sub == 0x5D && proto == 0x01) {
+    const uint16_t len = xOpenEndpoints(rhport, itf, maxLen, true);
+    if (len && xEpOut) usbd_edpt_xfer(rhport, xEpOut, xOutBuf, sizeof(xOutBuf), false);
+    return len;
+  }
+  // Áudio, plug-in e segurança do XInput completo: só reivindica.
+  if (gXFull && ((cls == 0xFF && sub == 0x5D) || (cls == 0xFF && sub == 0xFD && proto == 0x13)))
+    return xOpenEndpoints(rhport, itf, maxLen, false);
+  return 0;
 }
 
-bool xXfer(uint8_t rhport, uint8_t ep, xfer_result_t, uint32_t) {
-  if (ep == xEpOut) usbd_edpt_xfer(rhport, xEpOut, xOutBuf, sizeof(xOutBuf), false);
+bool xControl(uint8_t rhport, uint8_t stage, tusb_control_request_t const* req) {
+  if (gMode != InputMode::NeoGeoMini || tu_u16_low(req->wIndex) != gNeoAuxItf) return false;
+  // 2ª interface do NEOGEO mini: só o descritor de relatório e o SET_IDLE.
+  if (stage != CONTROL_STAGE_SETUP) return true;
+  if (req->bmRequestType_bit.type == TUSB_REQ_TYPE_STANDARD &&
+      req->bRequest == TUSB_REQ_GET_DESCRIPTOR && tu_u16_high(req->wValue) == HID_DESC_TYPE_REPORT) {
+    return tud_control_xfer(rhport, req, const_cast<uint8_t*>(desc::kNeoGeoReportDesc),
+                            desc::kNeoGeoAuxDescLen);
+  }
+  if (req->bmRequestType_bit.type == TUSB_REQ_TYPE_CLASS && req->bRequest == HID_REQ_CONTROL_SET_IDLE)
+    return tud_control_status(rhport, req);
+  return false;  // o resto (e o XSM3 do XInput completo): STALL
+}
+
+bool xXfer(uint8_t rhport, uint8_t ep, xfer_result_t, uint32_t xferred) {
+  if (ep == xEpOut && xEpOut != 0) {
+    const uint8_t p = xinputPlayerFromLed(xOutBuf, xferred);
+    if (p != 0) {
+      gXPlayer = p;
+      gXPlayerRev = gXPlayerRev + 1;
+    }
+    usbd_edpt_xfer(rhport, xEpOut, xOutBuf, sizeof(xOutBuf), false);
+  }
   return true;
 }
 
@@ -206,22 +463,42 @@ bool xinputSend(const uint8_t* data) {
   return true;
 }
 
+bool isXInputMode(InputMode m) {
+  return m == InputMode::XInput || m == InputMode::XInputComposite;
+}
+
 // ===================================================== configuração ======
 portMUX_TYPE gCfgMux = portMUX_INITIALIZER_UNLOCKED;
 feature::Endpoint gEp;
 
 // ========================================================== latência ======
-// Varredura -> conclusão da transferência IN (tud_hid_report_complete_cb).
-// Limitação: a TinyUSB do núcleo chama essa callback na tarefa "usbd", não
-// na interrupção (o gancho xfer_isr só existe para drivers de classe
-// próprios; o HID é o da TinyUSB). A medida inclui o atraso até a tarefa
-// usbd rodar (ela tem a maior prioridade, então é pequeno).
+// Varredura -> conclusão da transferência IN, casada por número de sequência
+// (UsbTiming, R2-P1.1): todo relatório aceito ganha um número (onArmed) e
+// toda conclusão também (onComplete, na tarefa usbd).
+// Fim na interrupção (R2-P2.2): tud_event_hook_cb roda dentro da ISR, mas só
+// recebe o tipo do evento, sem o endpoint. No modo HID os únicos eventos de
+// fim de transferência são do EP0 (controle, sempre depois de um SETUP) e
+// do EP IN do gamepad. A amostra "ISR -> usbd" só entra quando, desde a
+// conclusão anterior, houve exatamente um fim de transferência e nenhum
+// SETUP: aí ele é o do gamepad. As outras janelas são descartadas.
 portMUX_TYPE gLatMux = portMUX_INITIALIZER_UNLOCKED;
-Log2Histogram gLatPress, gLatRelease;
+UsbTiming gTiming;
+Log2Histogram gIsrToTask;
 volatile bool gMeasuring = false;
-volatile bool gLatPending = false;  // o relatório em voo leva uma mudança
-volatile bool gLatIsPress = false;
-volatile uint32_t gLatScanUs = 0;
+volatile bool gPollingTest = false;
+bool gPollPhase = false;
+bool gTimingResetPending = false;
+uint32_t gHookXfers = 0, gHookSetups = 0, gHookLastXferUs = 0;  // ISR
+uint32_t gSeenXfers = 0, gSeenSetups = 0;                       // tarefa usbd
+bool gHostReadLevel = false;
+
+void timingResetLocked() {
+  gTiming.reset();
+  gIsrToTask.reset();
+  gSeenXfers = gHookXfers;
+  gSeenSetups = gHookSetups;
+  gTimingResetPending = false;
+}
 
 // ====================================================== estado do envio ==
 bool gWasMounted = false;
@@ -230,6 +507,7 @@ GamepadReport gLastHid;
 SwitchReport gLastSwitch;
 XInputReport gLastX;
 uint8_t gLastKb[kKeyboardReportSize] = {};
+uint8_t gLastRetro[kRetroReportMax] = {};
 uint32_t gLastCleaned = 0;
 bool gWakeAsked = false;
 
@@ -242,13 +520,55 @@ void wakeIfSuspended(bool changed) {
   }
 }
 
+#if defined(USB_INIT_NUCLEO_0)
+// Experimento A/B do R2-P2.1: a interrupção da USB fica no núcleo de quem
+// chama tinyusb_init (o DWC2 aloca com ESP_INTR_FLAG_LOWMED). Uma tarefa
+// presa ao núcleo 0 inicia a pilha, avisa e se apaga. Só adote se o p99 e o
+// máximo do laço e a latência medida melhorarem (docs/latencia.md).
+struct UsbInitJob {
+  tinyusb_device_config_t* cfg;
+  TaskHandle_t caller;
+  esp_err_t result;
+};
+
+void usbInitTask(void* arg) {
+  auto* job = static_cast<UsbInitJob*>(arg);
+  job->result = tinyusb_init(job->cfg);
+  xTaskNotifyGive(job->caller);
+  vTaskDelete(nullptr);
+}
+#endif
+
 }  // namespace
 
 // ---------------------------------------------------- símbolos da TinyUSB --
 
 extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count) {
-  *count = gMode == InputMode::XInput ? 1 : 0;
+  *count = (isXInputMode(gMode) || gMode == InputMode::NeoGeoMini) ? 1 : 0;
   return &kXInputDriver;
+}
+
+// Dentro da interrupção da USB (e às vezes na tarefa): poucas instruções,
+// nenhum log.
+void tud_event_hook_cb(uint8_t rhport, uint32_t eventid, bool in_isr) {
+  (void)rhport;
+  (void)in_isr;
+  if (eventid == DCD_EVENT_XFER_COMPLETE) {
+    const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
+    portENTER_CRITICAL_SAFE(&gLatMux);
+    gHookLastXferUs = now;
+    ++gHookXfers;
+    portEXIT_CRITICAL_SAFE(&gLatMux);
+    if (pins::kHostReadPin >= 0) {
+      gHostReadLevel = !gHostReadLevel;
+      const uint32_t bit = 1u << ((pins::kHostReadPin - 32) & 31);
+      REG_WRITE(gHostReadLevel ? GPIO_OUT1_W1TS_REG : GPIO_OUT1_W1TC_REG, bit);
+    }
+  } else if (eventid == DCD_EVENT_SETUP_RECEIVED) {
+    portENTER_CRITICAL_SAFE(&gLatMux);
+    ++gHookSetups;
+    portEXIT_CRITICAL_SAFE(&gLatMux);
+  }
 }
 
 uint8_t const* tud_hid_descriptor_report_cb(uint8_t) {
@@ -257,25 +577,39 @@ uint8_t const* tud_hid_descriptor_report_cb(uint8_t) {
       return desc::kSwitchReportDesc;
     case InputMode::Keyboard:
       return desc::kKeyboardReportDesc;
-    default:
+    case InputMode::XInputComposite:
+      return kVendorOnlyDesc;
+    case InputMode::Hid:
+    case InputMode::XInput:
       return desc::kHidReportDesc;
+    case InputMode::AstroCityMini:
+    case InputMode::EgretII:
+    case InputMode::NeoGeoMini:
+    case InputMode::MegaDriveMini:
+    case InputMode::PCEngineMini:
+    case InputMode::PSClassic:
+      break;
   }
+  const UsbRetroId* r = usbRetroFor(gMode);
+  return r ? r->reportDesc : desc::kHidReportDesc;
 }
 
-uint16_t tud_hid_get_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t* buf,
-                               uint16_t len) {
-  if (gMode != InputMode::Hid || type != HID_REPORT_TYPE_FEATURE) return 0;
+uint16_t tud_hid_get_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t* buf, uint16_t len) {
+  if (type != HID_REPORT_TYPE_FEATURE) return 0;
+  // ID 0 (PS3, botão PS) só no modo HID; a configuração também no composto.
+  if (gMode != InputMode::Hid && !(gMode == InputMode::XInputComposite && id != feature::kIdPs3))
+    return 0;
   portENTER_CRITICAL(&gCfgMux);
   const uint16_t n = gEp.get(id, buf, len);
   portEXIT_CRITICAL(&gCfgMux);
   return n;
 }
 
-void tud_hid_set_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t const* buf,
-                           uint16_t len) {
-  // No modo Switch chegam relatórios de saída do console e no Teclado os
-  // LEDs (Caps Lock...): ignorados.
-  if (gMode != InputMode::Hid || type != HID_REPORT_TYPE_FEATURE) return;
+void tud_hid_set_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t const* buf, uint16_t len) {
+  // No modo Switch chegam relatórios de saída do console, no Teclado os LEDs
+  // (Caps Lock...) e nos minis retrô o que o console mandar: ignorados.
+  if (type != HID_REPORT_TYPE_FEATURE) return;
+  if (gMode != InputMode::Hid && gMode != InputMode::XInputComposite) return;
   portENTER_CRITICAL(&gCfgMux);
   gEp.set(id, buf, len);
   portEXIT_CRITICAL(&gCfgMux);
@@ -283,21 +617,57 @@ void tud_hid_set_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t 
 
 // O núcleo só define esta callback na biblioteca USBHID, que não é usada.
 void tud_hid_report_complete_cb(uint8_t, uint8_t const*, uint16_t) {
-  if (!gLatPending) return;
-  gLatPending = false;
-  if (!gMeasuring) return;
-  const uint32_t dt = static_cast<uint32_t>(esp_timer_get_time()) - gLatScanUs;
+  if (gMode != InputMode::Hid) return;
+  const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
   portENTER_CRITICAL(&gLatMux);
-  (gLatIsPress ? gLatPress : gLatRelease).add(dt);
+  gTiming.onComplete(now);
+  const bool isrValid = gHookXfers - gSeenXfers == 1 && gHookSetups == gSeenSetups;
+  if (isrValid && gMeasuring) gIsrToTask.add(now - gHookLastXferUs);
+  gSeenXfers = gHookXfers;
+  gSeenSetups = gHookSetups;
   portEXIT_CRITICAL(&gLatMux);
 }
+
+#if defined(LV_XINPUT_COMPOSITO)
+// Texto dos descritores (substitui a do núcleo, que é fraca): a mesma
+// tabela, mais a string 0xEE do MS OS 1.0 no XInput composto.
+uint16_t const* tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
+  (void)langid;
+  static uint16_t out[64];
+  if (index == 0xEE && gMode == InputMode::XInputComposite) return kMsOsString;
+  if (index == 0) {
+    out[0] = (TUSB_DESC_STRING << 8) | 4;
+    out[1] = 0x0409;
+    return out;
+  }
+  if (index >= kUsbStrMax || gUsbStr[index] == nullptr) return nullptr;
+  const char* s = gUsbStr[index];
+  uint8_t n = 0;
+  for (; s[n] && n < 63; ++n) out[1 + n] = static_cast<uint8_t>(s[n]);
+  out[0] = static_cast<uint16_t>((TUSB_DESC_STRING << 8) | (2 * n + 2));
+  return out;
+}
+
+// Pedido de fabricante do MS OS 1.0 (compatible ID). O núcleo declara a
+// versão fraca em C.
+extern "C" bool tinyusb_vendor_control_request_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* request) {
+  if (gMode != InputMode::XInputComposite || request->bRequest != kMsVendorCode ||
+      request->wIndex != 0x0004)
+    return false;
+  if (stage != CONTROL_STAGE_SETUP) return true;
+  return tud_control_xfer(rhport, request, const_cast<uint8_t*>(kMsCompatId),
+                          static_cast<uint16_t>(sizeof(kMsCompatId) < request->wLength ? sizeof(kMsCompatId)
+                                                                                       : request->wLength));
+}
+#endif
 
 // ------------------------------------------------------------ interface ----
 
 void usbBegin(const Config& c) {
   gMode = c.mode;
+  gXFull = c.xinputFull && c.mode == InputMode::XInput;
   gXSubtype = xinputSubtypeByte(static_cast<uint8_t>(c.xinputSubtype));
-  tinyusb_device_config_t cfg = {};
+  static tinyusb_device_config_t cfg = {};
   cfg.vid = kVidHid;
   cfg.pid = kPidHid;
   cfg.product_name = "Leverless ESP32-S3";
@@ -319,9 +689,16 @@ void usbBegin(const Config& c) {
   static char serial[16];
   uint8_t mac[6];
   esp_efuse_mac_get_default(mac);
-  snprintf(serial, sizeof(serial), "%02X%02X%02X%02X%02X%02X%s", mac[0], mac[1], mac[2],
-           mac[3], mac[4], mac[5], c.mode == InputMode::Keyboard ? "K" : "");
+  (void)snprintf(serial, sizeof(serial), "%02X%02X%02X%02X%02X%02X%s", mac[0], mac[1], mac[2],
+                 mac[3], mac[4], mac[5], c.mode == InputMode::Keyboard ? "K" : "");
   cfg.serial_number = serial;
+
+  // Nome do produto (iProduct, R2-P3.8): vale nos modos do projeto; os minis
+  // retrô mandam o texto do controle original.
+  static char usbName[kUsbNameSize];
+  memcpy(usbName, c.usbName, sizeof(usbName));
+  usbName[sizeof(usbName) - 1] = 0;
+  const bool customName = usbName[0] != 0;
 
   switch (c.mode) {
     case InputMode::Hid:
@@ -346,10 +723,61 @@ void usbBegin(const Config& c) {
       cfg.usb_subclass = 0xFF;
       cfg.usb_protocol = 0xFF;
       cfg.product_name = "Leverless XInput";
-      tinyusb_enable_interface(USB_INTERFACE_CUSTOM, kXInputDescLen, loadXInputInterface);
+      tinyusb_enable_interface(USB_INTERFACE_CUSTOM, gXFull ? kXInputFullLen : kXInputDescLen,
+                               loadXInputInterface);
       break;
+    case InputMode::XInputComposite:
+#if defined(LV_XINPUT_COMPOSITO)
+      // Por interface (classe 0): o Windows divide o composto e liga o
+      // xusb22 pela compatible ID; o xpad aceita o VID 0x1209.
+      cfg.vid = kVidXInputComposite;
+      cfg.pid = kPidXInputComposite;
+      cfg.fw_version = 0x0114;
+      cfg.product_name = "Leverless XInput+CFG";
+      tinyusb_enable_interface(USB_INTERFACE_CUSTOM, kXInputDescLen + TUD_HID_DESC_LEN,
+                               loadXInputComposite);
+      break;
+#else
+      // Recusado pela validação sem LV_XINPUT_COMPOSITO: nunca chega aqui.
+      gMode = InputMode::Hid;
+      tinyusb_enable_interface(USB_INTERFACE_HID, TUD_HID_DESC_LEN, loadHidInterface);
+      break;
+#endif
+    case InputMode::AstroCityMini:
+    case InputMode::EgretII:
+    case InputMode::NeoGeoMini:
+    case InputMode::MegaDriveMini:
+    case InputMode::PCEngineMini:
+    case InputMode::PSClassic: {
+      const UsbRetroId* r = usbRetroFor(c.mode);
+      cfg.vid = r->vid;
+      cfg.pid = r->pid;
+      cfg.fw_version = r->bcdDevice;
+      cfg.usb_version = r->bcdUsb;
+      cfg.manufacturer_name = r->manufacturer;
+      cfg.product_name = r->product;
+      cfg.usb_attributes = r->remoteWakeup ? TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP : 0;
+      tinyusb_enable_interface(USB_INTERFACE_HID, retroDescLen(c.mode), loadRetroInterface);
+      break;
+    }
   }
+  if (customName && !isRetroMode(c.mode)) cfg.product_name = usbName;
+  gUsbStr[1] = cfg.manufacturer_name;
+  gUsbStr[2] = cfg.product_name;
+  gUsbStr[3] = cfg.serial_number;
+
+  if (pins::kHostReadPin >= 0) {
+    pinMode(pins::kHostReadPin, OUTPUT);
+    digitalWrite(pins::kHostReadPin, LOW);
+  }
+#if defined(USB_INIT_NUCLEO_0)
+  UsbInitJob job = {&cfg, xTaskGetCurrentTaskHandle(), ESP_FAIL};
+  xTaskCreatePinnedToCore(usbInitTask, "usbinit", 4096, &job, configMAX_PRIORITIES - 2, nullptr, 0);
+  ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  ESP_ERROR_CHECK(job.result);
+#else
   ESP_ERROR_CHECK(tinyusb_init(&cfg));
+#endif
   gStarted = true;
 }
 
@@ -357,12 +785,25 @@ bool usbStarted() { return gStarted; }
 bool usbMounted() { return gStarted && tud_mounted(); }
 bool usbSuspended() { return gStarted && tud_suspended(); }
 
+// Relatório já armado não pode ser trocado (R2-P3.3): a TinyUSB do núcleo
+// só tem dcd_edpt_abort_xfer como símbolo fraco vazio (nm no
+// libarduino_tinyusb.a: "W dcd_edpt_abort_xfer"), e a alternativa (STALL +
+// CLEAR_STALL) aparece no barramento. Por isso uma mudança que chega logo
+// depois de um envio espera a conclusão dele: o pior caso é de 2 intervalos
+// de polling, inerente (docs/latencia.md). Confira com nm a cada troca de
+// plataforma.
 bool usbSend(uint32_t cleaned, const Config& cfg, uint32_t scanUs) {
   if (!gStarted) return false;
   // Nova montagem (cabo, reset do host, reenumeração): o host esqueceu o
-  // estado; o próximo relatório sai mesmo sem mudança.
+  // estado; o próximo relatório sai mesmo sem mudança. Nada fica em voo
+  // depois de um reset do barramento: a sequência da medição zera já.
   const bool mounted = tud_mounted();
-  if (mounted && !gWasMounted) gHaveLast = false;
+  if (mounted && !gWasMounted) {
+    gHaveLast = false;
+    portENTER_CRITICAL(&gLatMux);
+    timingResetLocked();
+    portEXIT_CRITICAL(&gLatMux);
+  }
   gWasMounted = mounted;
   if (!mounted) return false;
   const bool suspended = tud_suspended();
@@ -371,14 +812,17 @@ bool usbSend(uint32_t cleaned, const Config& cfg, uint32_t scanUs) {
 
   switch (gMode) {
     case InputMode::Hid: {
-      const GamepadReport r = buildReport(cleaned, dpad, cfg.hidLayout);
-      const bool changed = !gHaveLast || r != gLastHid;
+      const GamepadReport base = buildReport(cleaned, dpad, cfg.hidLayout);
+      const bool changed = !gHaveLast || base != gLastHid;
       if (suspended) {
         wakeIfSuspended(changed);
         return false;
       }
-      if (!changed && !gMeasuring) return false;
+      const bool polling = gPollingTest;
+      if (!changed && !gMeasuring && !polling) return false;
       if (!tud_hid_ready()) return false;  // envio anterior pendente
+      GamepadReport r = base;
+      if (polling) applyPollingTest(r, gPollPhase);
       hid_gamepad_report_t hid = {};
       hid.x = r.x;
       hid.y = r.y;
@@ -388,20 +832,19 @@ bool usbSend(uint32_t cleaned, const Config& cfg, uint32_t scanUs) {
       hid.ry = r.ry;
       hid.hat = r.hat;
       hid.buttons = r.buttons;
-      // Marca antes de enviar: a conclusão pode chegar antes de a chamada voltar.
       const bool measure = changed && gHaveLast && gMeasuring;
-      if (measure) {
-        gLatScanUs = scanUs;
-        gLatIsPress = (cleaned & ~gLastCleaned) != 0;
-        gLatPending = true;
-      } else {
-        gLatPending = false;
-      }
-      if (!tud_hid_report(feature::kIdGamepad, &hid, sizeof(hid))) {
-        gLatPending = false;
-        return false;
-      }
-      gLastHid = r;
+      const bool isPress = (cleaned & ~gLastCleaned) != 0;
+      portENTER_CRITICAL(&gLatMux);
+      if (gTimingResetPending && gTiming.armSeq() == gTiming.doneSeq()) timingResetLocked();
+      portEXIT_CRITICAL(&gLatMux);
+      if (!tud_hid_report(feature::kIdGamepad, &hid, sizeof(hid))) return false;
+      // Depois de aceito: se a conclusão chegar antes desta marca, a amostra
+      // vira "perdida" (UsbTiming::lost), nunca uma amostra errada.
+      portENTER_CRITICAL(&gLatMux);
+      gTiming.onArmed(scanUs, measure, isPress);
+      portEXIT_CRITICAL(&gLatMux);
+      gPollPhase = !gPollPhase;
+      gLastHid = base;
       gLastCleaned = cleaned;
       gHaveLast = true;
       return true;
@@ -435,7 +878,8 @@ bool usbSend(uint32_t cleaned, const Config& cfg, uint32_t scanUs) {
       gHaveLast = true;
       return true;
     }
-    case InputMode::XInput: {
+    case InputMode::XInput:
+    case InputMode::XInputComposite: {
       const XInputReport r = buildXInputReport(cleaned, dpad);
       const bool changed = !gHaveLast || r != gLastX;
       if (suspended) {
@@ -447,6 +891,26 @@ bool usbSend(uint32_t cleaned, const Config& cfg, uint32_t scanUs) {
       packXInput(r, buf);
       if (!xinputSend(buf)) return false;
       gLastX = r;
+      gHaveLast = true;
+      return true;
+    }
+    case InputMode::AstroCityMini:
+    case InputMode::EgretII:
+    case InputMode::NeoGeoMini:
+    case InputMode::MegaDriveMini:
+    case InputMode::PCEngineMini:
+    case InputMode::PSClassic: {
+      uint8_t buf[kRetroReportMax];
+      const uint8_t n = buildRetroReport(static_cast<uint8_t>(gMode), cleaned, buf);
+      if (n == 0) return false;
+      const bool changed = !gHaveLast || memcmp(buf, gLastRetro, n) != 0;
+      if (suspended) {
+        wakeIfSuspended(changed);
+        return false;
+      }
+      if (!changed || !tud_hid_ready()) return false;
+      if (!tud_hid_report(0, buf, n)) return false;
+      memcpy(gLastRetro, buf, n);
       gHaveLast = true;
       return true;
     }
@@ -484,6 +948,24 @@ void usbSetStats(const feature::Stats& s) {
   portEXIT_CRITICAL(&gCfgMux);
 }
 
+void usbSetHistory(const feature::History& h) {
+  portENTER_CRITICAL(&gCfgMux);
+  gEp.setHistory(h);
+  portEXIT_CRITICAL(&gCfgMux);
+}
+
+void usbSetDiag(const feature::Diag& d) {
+  portENTER_CRITICAL(&gCfgMux);
+  gEp.setDiag(d);
+  portEXIT_CRITICAL(&gCfgMux);
+}
+
+void usbSetCoreDump(const feature::CoreDump& c) {
+  portENTER_CRITICAL(&gCfgMux);
+  gEp.setCoreDump(c);
+  portEXIT_CRITICAL(&gCfgMux);
+}
+
 void usbSetStatus(feature::Status s) {
   portENTER_CRITICAL(&gCfgMux);
   gEp.setStatus(s);
@@ -498,24 +980,45 @@ feature::Command usbTakeCommand(Config& out) {
 }
 
 void usbSetMeasuring(bool on) {
-  gMeasuring = on && gMode == InputMode::Hid;
-  gLatPending = false;
+  const bool next = on && gMode == InputMode::Hid;
+  if (next && !gMeasuring) {
+    portENTER_CRITICAL(&gLatMux);
+    gTimingResetPending = true;  // histogramas limpos para a medição nova
+    portEXIT_CRITICAL(&gLatMux);
+  }
+  gMeasuring = next;
 }
 
 bool usbMeasuring() { return gMeasuring; }
 
-void usbLatency(HistSummary& press, HistSummary& release) {
+void usbSetPollingTest(bool on) { gPollingTest = on && gMode == InputMode::Hid; }
+
+bool usbPollingTest() { return gPollingTest; }
+
+void usbTiming(UsbTimingInfo& out) {
   portENTER_CRITICAL(&gLatMux);
-  press = gLatPress.summary();
-  release = gLatRelease.summary();
+  out.press = gTiming.press().summary();
+  out.release = gTiming.release().summary();
+  out.pollInterval = gTiming.pollInterval().summary();
+  out.isrToTask = gIsrToTask.summary();
+  out.pollsPerSecond = gTiming.pollsPerSecond();
+  out.lost = gTiming.lost();
   portEXIT_CRITICAL(&gLatMux);
 }
 
 void usbLatencyReset() {
   portENTER_CRITICAL(&gLatMux);
-  gLatPress.reset();
-  gLatRelease.reset();
+  if (gTiming.armSeq() == gTiming.doneSeq()) {
+    timingResetLocked();  // nada em voo: zera já
+  } else {
+    gTimingResetPending = true;  // zera no próximo envio, sem nada em voo
+  }
   portEXIT_CRITICAL(&gLatMux);
+}
+
+uint8_t usbXInputPlayer(uint32_t& revision) {
+  revision = gXPlayerRev;
+  return gXPlayer;
 }
 
 uint16_t usbTaskStackFree() {

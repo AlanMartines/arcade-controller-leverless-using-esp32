@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Compila e roda os alvos de fuzzing da lógica do firmware (libFuzzer + ASan + UBSan).
 #
-# Uso: firmware/tools/fuzz.sh [-t SEGUNDOS] [--so-compilar] [--listar] [ALVO...]
+# Uso: firmware/tools/fuzz.sh [-t SEGUNDOS] [--so-compilar] [--listar] [--minimizar] [ALVO...]
 #   -t SEGUNDOS    tempo de cada alvo (padrão: 60; variável FUZZ_SEGUNDOS)
 #   --so-compilar  só compila (para conferir no CI de cada push)
 #   --listar       só lista os alvos encontrados
+#   --minimizar    no fim de cada alvo, reduz o corpus de trabalho com -merge=1
+#                  (mesma cobertura, menos arquivos; é o que o fuzz.yml guarda no cache)
 #   ALVO           nome do arquivo sem .cpp (padrão: todos)
 #
 # Alvos: cada firmware/test/fuzz/*.cpp que define LLVMFuzzerTestOneInput. Cada um
@@ -12,7 +14,8 @@
 # Arduino). Sementes opcionais em firmware/test/fuzz/corpus/<alvo>/ e dicionário
 # opcional em firmware/test/fuzz/<alvo>.dict.
 #
-# Saída em firmware/.pio/fuzz/<alvo>/: binário, corpus de trabalho e os casos
+# Saída em firmware/.pio/fuzz/<alvo>/: binário, corpus de trabalho (que
+# persiste entre execuções: o fuzz.yml o guarda no cache do Actions) e os casos
 # que quebraram (crash-*, leak-*, timeout-*). Sai com código 1 se algum alvo
 # não compilar ou achar um problema.
 #
@@ -27,6 +30,7 @@ SAIDA="$FIRMWARE/.pio/fuzz"
 SEGUNDOS=${FUZZ_SEGUNDOS:-60}
 SO_COMPILAR=0
 LISTAR=0
+MINIMIZAR=0
 PEDIDOS=()
 
 while [ $# -gt 0 ]; do
@@ -34,7 +38,8 @@ while [ $# -gt 0 ]; do
     -t) SEGUNDOS="$2"; shift ;;
     --so-compilar) SO_COMPILAR=1 ;;
     --listar) LISTAR=1 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    --minimizar) MINIMIZAR=1 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     -*) echo "opção desconhecida: $1" >&2; exit 2 ;;
     *) PEDIDOS+=("${1%.cpp}") ;;
   esac
@@ -99,9 +104,22 @@ for alvo in "${ALVOS[@]}"; do
   corpus=("$dir/corpus")
   [ -d "$FONTES_FUZZ/corpus/$alvo" ] && corpus+=("$FONTES_FUZZ/corpus/$alvo")
 
-  echo "== $alvo: rodando por ${SEGUNDOS}s"
+  echo "== $alvo: rodando por ${SEGUNDOS}s ($(find "$dir/corpus" -type f | wc -l) casos no corpus de trabalho)"
   if ! "$dir/$alvo" "${opcoes[@]}" "${corpus[@]}"; then
     FALHAS+=("$alvo (veja $dir/)")
+    continue
+  fi
+  if [ "$MINIMIZAR" = 1 ]; then
+    # -merge=1: copia para corpus.min só os casos que trazem cobertura nova.
+    rm -rf "$dir/corpus.min"
+    mkdir -p "$dir/corpus.min"
+    if "$dir/$alvo" -merge=1 -artifact_prefix="$dir/" "$dir/corpus.min" "${corpus[@]}" >"$dir/merge.log" 2>&1; then
+      rm -rf "$dir/corpus"
+      mv "$dir/corpus.min" "$dir/corpus"
+      echo "== $alvo: corpus minimizado para $(find "$dir/corpus" -type f | wc -l) casos"
+    else
+      echo "aviso: $alvo: -merge=1 falhou (veja $dir/merge.log); corpus mantido" >&2
+    fi
   fi
 done
 

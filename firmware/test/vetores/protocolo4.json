@@ -1,0 +1,2466 @@
+{
+ "descricao": "Vetores fixos do protocolo WebHID 4 e do formato de configuracao 4. Conferidos pelo C++ (firmware/test/test_vetores) e pelo JS (node --test). Gerados por firmware/test/vetores/gerar_vetores4.py a partir da especificacao (lib/core/src/feature.h, config.h, conformity.h, ruleset.h e consoles.h); se mudar algo aqui, os dois lados precisam mudar junto.",
+ "protocolo": 4,
+ "formato_config": 4,
+ "ids": {
+  "ps3": 0,
+  "gamepad": 1,
+  "info": 2,
+  "perfil0": 3,
+  "comando": 7,
+  "estatisticas": 8,
+  "historico": 9,
+  "diagnostico": 10,
+  "travamento": 11
+ },
+ "tamanhos": {
+  "info": 44,
+  "perfil": 38,
+  "perfil_v3": 20,
+  "perfil_v2": 19,
+  "comando": 4,
+  "estatisticas": 63,
+  "historico": 63,
+  "diagnostico": 63,
+  "travamento": 56,
+  "ps3": 8,
+  "max_relatorio": 63,
+  "config": 186,
+  "config_v3": 93,
+  "config_v2": 81,
+  "config_v1": 80,
+  "nome_perfil": 12,
+  "nome_usb": 20,
+  "historico_entradas": 10,
+  "build": 24
+ },
+ "ps3_hex": "2126010700000000",
+ "botoes": [
+  "UP",
+  "DOWN",
+  "LEFT",
+  "RIGHT",
+  "B1",
+  "B2",
+  "B3",
+  "B4",
+  "L1",
+  "R1",
+  "L2",
+  "R2",
+  "S1",
+  "S2",
+  "L3",
+  "R3",
+  "A1"
+ ],
+ "modos": {
+  "0": "hid",
+  "1": "xinput",
+  "2": "switch",
+  "3": "teclado",
+  "4": "astro_city_mini",
+  "5": "egret_ii_mini",
+  "6": "neogeo_mini",
+  "7": "mega_drive_mini",
+  "8": "pc_engine_mini",
+  "9": "ps_classic",
+  "10": "xinput_composto (reservado: recusado)"
+ },
+ "avisos": {
+  "1": "DIRECAO_DUPLICADA",
+  "2": "ATAQUE_DUPLICADO",
+  "4": "DIRECAO_E_ALAVANCA",
+  "8": "MODO_4_DIRECOES",
+  "16": "SOCD_FORA_DA_REGRA",
+  "32": "TOGGLE_ATIVO"
+ },
+ "regras": [
+  {
+   "id": 0,
+   "nome": "Livre",
+   "socd_permitidos": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "quatro_direcoes": true
+  },
+  {
+   "id": 1,
+   "nome": "SF6 (CPT 2026)",
+   "socd_permitidos": [
+    1
+   ],
+   "quatro_direcoes": false
+  },
+  {
+   "id": 2,
+   "nome": "Tekken 8 (TWT/EWC 2026)",
+   "socd_permitidos": [
+    0
+   ],
+   "quatro_direcoes": true
+  },
+  {
+   "id": 3,
+   "nome": "2XKO",
+   "socd_permitidos": [
+    0,
+    1
+   ],
+   "quatro_direcoes": true
+  },
+  {
+   "id": 4,
+   "nome": "Fatal Fury CotW (SWC 2026)",
+   "socd_permitidos": [
+    1,
+    4
+   ],
+   "quatro_direcoes": true
+  },
+  {
+   "id": 5,
+   "nome": "Outros jogos na EVO",
+   "socd_permitidos": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "quatro_direcoes": true
+  },
+  {
+   "id": 6,
+   "nome": "Outros SNK (SWC 2026)",
+   "socd_permitidos": [
+    0,
+    1,
+    4
+   ],
+   "quatro_direcoes": true
+  }
+ ],
+ "config": [
+  {
+   "nome": "golden_v1 (firmware 2.0)",
+   "hex": "010101020100000102030405060708090a0b0c0d0e0f100001000102030504060708090a0b0c0d0e0f100302000102030405060708090a0b0c0d0e0fff0400000102030405060708090a0b0c0d0e0f10",
+   "valido": true,
+   "espera": {
+    "modo": 1,
+    "trava": true,
+    "ativo": 2,
+    "orientacao": 0,
+    "debounce_us": 3000,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "nome_usb": "",
+    "sem_radio": false,
+    "xinput_completo": false,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 1"
+     },
+     {
+      "socd": 0,
+      "dpad": 1,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       5,
+       4,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 2"
+     },
+     {
+      "socd": 3,
+      "dpad": 2,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       255
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 3"
+     },
+     {
+      "socd": 4,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 4"
+     }
+    ]
+   },
+   "reencode_hex": "0401010200b80b00008f0a00000000000000000000000000000000000000000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c2031000000000001000102030504060708090a0b0c0d0e0f100001000000000050657266696c2032000000000302000102030405060708090a0b0c0d0e0fff0001000000000050657266696c2033000000000400000102030405060708090a0b0c0d0e0f100001000000000050657266696c203400000000"
+  },
+  {
+   "nome": "golden_v2 (firmware 2.1): giro vira orientacao",
+   "hex": "02010102030100000102030405060708090a0b0c0d0e0f100001000102030504060708090a0b0c0d0e0f100302000102030405060708090a0b0c0d0e0fff0400000102030405060708090a0b0c0d0e0f10",
+   "valido": true,
+   "espera": {
+    "modo": 1,
+    "trava": true,
+    "ativo": 2,
+    "orientacao": 3,
+    "debounce_us": 3000,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "nome_usb": "",
+    "sem_radio": false,
+    "xinput_completo": false,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 1"
+     },
+     {
+      "socd": 0,
+      "dpad": 1,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       5,
+       4,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 2"
+     },
+     {
+      "socd": 3,
+      "dpad": 2,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       255
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 3"
+     },
+     {
+      "socd": 4,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 4"
+     }
+    ]
+   },
+   "reencode_hex": "0401010203b80b00008f0a00000000000000000000000000000000000000000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c2031000000000001000102030504060708090a0b0c0d0e0f100001000000000050657266696c2032000000000302000102030405060708090a0b0c0d0e0fff0001000000000050657266696c2033000000000400000102030405060708090a0b0c0d0e0f100001000000000050657266696c203400000000"
+  },
+  {
+   "nome": "golden_v3 (firmware 2.1.x): campos novos no padrao",
+   "hex": "0302000106e8030101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000",
+   "valido": true,
+   "espera": {
+    "modo": 2,
+    "trava": false,
+    "ativo": 1,
+    "orientacao": 6,
+    "debounce_us": 1000,
+    "debounce_confirma": true,
+    "layout_hid": 1,
+    "oled_contraste": 64,
+    "oled_apagar_min": 5,
+    "oled_layout": 1,
+    "xinput_subtipo": 1,
+    "nome_usb": "",
+    "sem_radio": false,
+    "xinput_completo": false,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": true,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 1"
+     },
+     {
+      "socd": 0,
+      "dpad": 1,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       5,
+       4,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 2"
+     },
+     {
+      "socd": 3,
+      "dpad": 2,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       255
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 3"
+     },
+     {
+      "socd": 4,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 4"
+     }
+    ]
+   },
+   "reencode_hex": "0402000106e8030101400501010000000000000000000000000000000000000000000100000102030405060708090a0b0c0d0e0f100101000000000050657266696c2031000000000001000102030504060708090a0b0c0d0e0f100001000000000050657266696c2032000000000302000102030405060708090a0b0c0d0e0fff0001000000000050657266696c2033000000000400000102030405060708090a0b0c0d0e0f100001000000000050657266696c203400000000"
+  },
+  {
+   "nome": "golden_v4",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": true,
+   "espera": {
+    "modo": 9,
+    "trava": false,
+    "ativo": 1,
+    "orientacao": 2,
+    "debounce_us": 500,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 2,
+    "xinput_subtipo": 0,
+    "nome_usb": "Meu Leverless 01",
+    "sem_radio": true,
+    "xinput_completo": true,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": true,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 1,
+      "alternar": 0,
+      "nome": "SF6 torneio"
+     },
+     {
+      "socd": 0,
+      "dpad": 1,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       5,
+       4,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 2,
+      "alternar": 16400,
+      "nome": "Tekken"
+     },
+     {
+      "socd": 3,
+      "dpad": 2,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       255
+      ],
+      "ativado": false,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Treino ~#\"\\"
+     },
+     {
+      "socd": 4,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 6,
+      "alternar": 0,
+      "nome": "Z"
+     }
+    ]
+   },
+   "reencode_hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000"
+  },
+  {
+   "nome": "padrao de fabrica",
+   "hex": "0400000000b80b00008f0a00000000000000000000000000000000000000000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c2031000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c2032000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c2033000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c203400000000",
+   "valido": true,
+   "espera": {
+    "modo": 0,
+    "trava": false,
+    "ativo": 0,
+    "orientacao": 0,
+    "debounce_us": 3000,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "nome_usb": "",
+    "sem_radio": false,
+    "xinput_completo": false,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 1"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 2"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 3"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 4"
+     }
+    ]
+   },
+   "reencode_hex": "0400000000b80b00008f0a00000000000000000000000000000000000000000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c2031000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c2032000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c2033000000000100000102030405060708090a0b0c0d0e0f100001000000000050657266696c203400000000"
+  },
+  {
+   "nome": "v4 curto",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a00000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "v3 curto",
+   "hex": "0302000106e8030101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f10",
+   "valido": false
+  },
+  {
+   "nome": "versao 5 (mais nova: somente leitura)",
+   "hex": "0509000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false,
+   "somente_leitura": true
+  },
+  {
+   "nome": "modo 10 (XInput composto reservado) invalido",
+   "hex": "040a000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "modo 11 invalido",
+   "hex": "040b000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "orientacao 8 invalida",
+   "hex": "0409000108f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "debounce 10240 us invalido",
+   "hex": "0409000102f42800008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "opcoes com bit 2 invalido",
+   "hex": "0409000102f40100008f0a0200044d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "nome USB com 0x7F invalido",
+   "hex": "0409000102f40100008f0a0200037f6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "nome USB sem zero no fim invalido",
+   "hex": "0409000102f40100008f0a02000341414141414141414141414141414141414141410100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "v2 com giro 4 invalido",
+   "hex": "02010102040100000102030405060708090a0b0c0d0e0f100001000102030504060708090a0b0c0d0e0f100302000102030405060708090a0b0c0d0e0fff0400000102030405060708090a0b0c0d0e0f10",
+   "valido": false
+  },
+  {
+   "nome": "remap 17 invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100110102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "4 direcoes = 2 invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100201010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "ativado = 2 invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100102010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "perfil ativo (2) desativado invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100000021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "jogo-alvo 7 invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101070000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "alternar com bit 17 invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000020053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "nome de perfil vazio invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f10010101000000000000000000000000000000000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "nome de perfil com 0x1F invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f1001010100000000531f3620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  },
+  {
+   "nome": "nome de perfil com lixo depois do zero invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f000001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000041000000000000",
+   "valido": false
+  },
+  {
+   "nome": "nome de perfil sem zero no fim invalido",
+   "hex": "0409000102f40100008f0a0200034d6575204c657665726c657373203031000000000100000102030405060708090a0b0c0d0e0f100101010000000053463620746f726e65696f410001000102030504060708090a0b0c0d0e0f100001021040000054656b6b656e0000000000000302000102030405060708090a0b0c0d0e0fff00000000000000547265696e6f207e23225c000400000102030405060708090a0b0c0d0e0f10000106000000005a0000000000000000000000",
+   "valido": false
+  }
+ ],
+ "info": [
+  {
+   "nome": "teclado, perfil 3, avisos variados, sem radio, nome USB",
+   "config": {
+    "modo": 3,
+    "trava": false,
+    "ativo": 2,
+    "orientacao": 5,
+    "debounce_us": 2500,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "nome_usb": "Arcade",
+    "sem_radio": true,
+    "xinput_completo": false,
+    "perfis": [
+     {
+      "socd": 2,
+      "dpad": 0,
+      "quatro_direcoes": true,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 1,
+      "alternar": 0,
+      "nome": "Perfil 1"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       0,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 2"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 3"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       14,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 32,
+      "nome": "Perfil 4"
+     }
+    ]
+   },
+   "estado": 164,
+   "situacao": 8,
+   "hex": "040201000300020405c40900008f0a0000a40801180100224172636164650000000000000000000000000000",
+   "ignorar_bytes": [
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "nome": "padrao, modo seguro + somente leitura",
+   "config": {
+    "modo": 0,
+    "trava": false,
+    "ativo": 0,
+    "orientacao": 0,
+    "debounce_us": 3000,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "nome_usb": "",
+    "sem_radio": false,
+    "xinput_completo": false,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 1"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 2"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 3"
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ],
+      "ativado": true,
+      "jogo_alvo": 0,
+      "alternar": 0,
+      "nome": "Perfil 4"
+     }
+    ]
+   },
+   "estado": 3,
+   "situacao": 0,
+   "hex": "040201000000000400b80b00008f0a0000030000000000000000000000000000000000000000000000000000",
+   "ignorar_bytes": [
+    1,
+    2,
+    3
+   ]
+  }
+ ],
+ "perfil": [
+  {
+   "nome": "ultima vence, analogico esq., 4 direcoes, R3 desligado, A1->B1, 2XKO, alternar",
+   "perfil": {
+    "socd": 2,
+    "dpad": 1,
+    "quatro_direcoes": true,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     255,
+     4
+    ],
+    "ativado": true,
+    "jogo_alvo": 3,
+    "alternar": 65552,
+    "nome": "2XKO ranked"
+   },
+   "hex": "0201000102030405060708090a0b0c0d0eff040101031000010032584b4f2072616e6b656400",
+   "avisos": 58
+  }
+ ],
+ "conformidade": [
+  {
+   "nome": "padrao",
+   "perfil": {
+    "socd": 1,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 0,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 0
+  },
+  {
+   "nome": "direcao duplicada",
+   "perfil": {
+    "socd": 1,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     0,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 0,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 1
+  },
+  {
+   "nome": "L3 duplicado (ataque)",
+   "perfil": {
+    "socd": 1,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     14,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 0,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 2
+  },
+  {
+   "nome": "R3 duplicado (ataque)",
+   "perfil": {
+    "socd": 1,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     15,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 0,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 2
+  },
+  {
+   "nome": "4 direcoes",
+   "perfil": {
+    "socd": 1,
+    "dpad": 0,
+    "quatro_direcoes": true,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 0,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 8
+  },
+  {
+   "nome": "SF6 com Bypass",
+   "perfil": {
+    "socd": 4,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 1,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 16
+  },
+  {
+   "nome": "SF6 com Neutro",
+   "perfil": {
+    "socd": 1,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 1,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 0
+  },
+  {
+   "nome": "Tekken com Neutro",
+   "perfil": {
+    "socd": 1,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 2,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 16
+  },
+  {
+   "nome": "Fatal Fury com Cima prioritario",
+   "perfil": {
+    "socd": 0,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 4,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 16
+  },
+  {
+   "nome": "EVO com Bypass",
+   "perfil": {
+    "socd": 4,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 5,
+    "alternar": 0,
+    "nome": "Perfil 1"
+   },
+   "avisos": 16
+  },
+  {
+   "nome": "alternar",
+   "perfil": {
+    "socd": 1,
+    "dpad": 0,
+    "quatro_direcoes": false,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 0,
+    "alternar": 128,
+    "nome": "Perfil 1"
+   },
+   "avisos": 32
+  },
+  {
+   "nome": "tudo junto",
+   "perfil": {
+    "socd": 3,
+    "dpad": 0,
+    "quatro_direcoes": true,
+    "remap": [
+     0,
+     0,
+     2,
+     3,
+     4,
+     4,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "ativado": true,
+    "jogo_alvo": 3,
+    "alternar": 1,
+    "nome": "Perfil 1"
+   },
+   "avisos": 59
+  }
+ ],
+ "comando": [
+  {
+   "comando": 1,
+   "nome": "aplicar",
+   "hex": "4c560401",
+   "bloqueado_pela_trava": false,
+   "precisa_confirmar": false
+  },
+  {
+   "comando": 2,
+   "nome": "salvar_reiniciar",
+   "hex": "4c560402",
+   "bloqueado_pela_trava": true,
+   "precisa_confirmar": false
+  },
+  {
+   "comando": 3,
+   "nome": "fabrica",
+   "hex": "4c560403",
+   "bloqueado_pela_trava": true,
+   "precisa_confirmar": true
+  },
+  {
+   "comando": 4,
+   "nome": "gravador",
+   "hex": "4c560404",
+   "bloqueado_pela_trava": true,
+   "precisa_confirmar": true
+  },
+  {
+   "comando": 5,
+   "nome": "medir_liga",
+   "hex": "4c560405",
+   "bloqueado_pela_trava": false,
+   "precisa_confirmar": false
+  },
+  {
+   "comando": 6,
+   "nome": "medir_desliga",
+   "hex": "4c560406",
+   "bloqueado_pela_trava": false,
+   "precisa_confirmar": false
+  },
+  {
+   "comando": 7,
+   "nome": "zerar_telemetria",
+   "hex": "4c560407",
+   "bloqueado_pela_trava": false,
+   "precisa_confirmar": false
+  },
+  {
+   "comando": 8,
+   "nome": "teste_polling_liga",
+   "hex": "4c560408",
+   "bloqueado_pela_trava": true,
+   "precisa_confirmar": false
+  },
+  {
+   "comando": 9,
+   "nome": "teste_polling_desliga",
+   "hex": "4c560409",
+   "bloqueado_pela_trava": false,
+   "precisa_confirmar": false
+  },
+  {
+   "comando": 10,
+   "nome": "autoteste_curtos",
+   "hex": "4c56040a",
+   "bloqueado_pela_trava": true,
+   "precisa_confirmar": false
+  },
+  {
+   "comando": 11,
+   "nome": "apagar_travamento",
+   "hex": "4c56040b",
+   "bloqueado_pela_trava": true,
+   "precisa_confirmar": false
+  }
+ ],
+ "resposta_comando": [
+  {
+   "situacao": 0,
+   "nome": "ocioso",
+   "hex": "4c560400"
+  },
+  {
+   "situacao": 1,
+   "nome": "aceito",
+   "hex": "4c560401"
+  },
+  {
+   "situacao": 2,
+   "nome": "travado",
+   "hex": "4c560402"
+  },
+  {
+   "situacao": 3,
+   "nome": "aguardando_confirmacao",
+   "hex": "4c560403"
+  },
+  {
+   "situacao": 4,
+   "nome": "confirmacao_expirou",
+   "hex": "4c560404"
+  },
+  {
+   "situacao": 5,
+   "nome": "comando_desconhecido",
+   "hex": "4c560405"
+  },
+  {
+   "situacao": 6,
+   "nome": "magico_ou_protocolo_errado",
+   "hex": "4c560406"
+  },
+  {
+   "situacao": 7,
+   "nome": "invalido",
+   "hex": "4c560407"
+  },
+  {
+   "situacao": 8,
+   "nome": "executado",
+   "hex": "4c560408"
+  }
+ ],
+ "estatisticas": [
+  {
+   "nome": "valores mistos (u16 saturam)",
+   "campos": {
+    "estado": 165,
+    "voltas_s": 16909060,
+    "laco": {
+     "p50": 100,
+     "p99": 70000,
+     "max": 4660,
+     "n": 7
+    },
+    "aperto": {
+     "p50": 900,
+     "p99": 1023,
+     "max": 1500,
+     "n": 1000
+    },
+    "soltura": {
+     "p50": 511,
+     "p99": 1023,
+     "max": 2047,
+     "n": 2864434397
+    },
+    "heap_min": 123456,
+    "pilha_min": [
+     1024,
+     2048,
+     2048,
+     0
+    ],
+    "ligado_s": 3600,
+    "rejeitados": 70000,
+    "pollings_s": 1000,
+    "polling_p99_us": 1023,
+    "isr_usbd_p50_us": 31,
+    "isr_usbd_p99_us": 70000
+   },
+   "hex": "04a5040302016400ffff3412070000008403ff03dc05e8030000ff01ff03ff07ddccbbaa40e201000004000800080000100e0000ffffe803ff031f00ffff00"
+  }
+ ],
+ "historico": [
+  {
+   "nome": "vazio",
+   "campos": {
+    "revisao": 0,
+    "entradas": []
+   },
+   "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "nome": "3 entradas",
+   "campos": {
+    "revisao": 3,
+    "entradas": [
+     {
+      "mascara": 0,
+      "dt_us": 16000
+     },
+     {
+      "mascara": 2,
+      "dt_us": 250
+     },
+     {
+      "mascara": 18,
+      "dt_us": 0
+     }
+    ]
+   },
+   "hex": "030003000000803e00020000fa0000120000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "nome": "cheio, Capture e dt saturado",
+   "campos": {
+    "revisao": 4660,
+    "entradas": [
+     {
+      "mascara": 64,
+      "dt_us": 7
+     },
+     {
+      "mascara": 10,
+      "dt_us": 1007
+     },
+     {
+      "mascara": 64,
+      "dt_us": 2007
+     },
+     {
+      "mascara": 10,
+      "dt_us": 33554432
+     },
+     {
+      "mascara": 64,
+      "dt_us": 4007
+     },
+     {
+      "mascara": 10,
+      "dt_us": 5007
+     },
+     {
+      "mascara": 64,
+      "dt_us": 6007
+     },
+     {
+      "mascara": 10,
+      "dt_us": 7007
+     },
+     {
+      "mascara": 64,
+      "dt_us": 8007
+     },
+     {
+      "mascara": 131082,
+      "dt_us": 9007
+     }
+    ]
+   },
+   "hex": "34120a4000000700000a0000ef0300400000d707000a0000ffffff400000a70f000a00008f13004000007717000a00005f1b00400000471f000a00022f2300"
+  }
+ ],
+ "diagnostico": [
+  {
+   "nome": "tudo preenchido",
+   "campos": {
+    "estado": 11,
+    "presa_mascara": 65538,
+    "presa_motivo": 2,
+    "autoteste": {
+     "estado": 3,
+     "curtos": 48,
+     "nao_testados": 8192,
+     "pares": 1,
+     "par_a": 4,
+     "par_b": 5
+    },
+    "gravacao_max_us": 123456,
+    "gpio_divergencias": 70000,
+    "elf_sha256": "0123456789abcdef",
+    "build": "v2.1.0-12-g1a2b3c4-dirty"
+   },
+   "hex": "040b02000100020330000000002000000104050040e20100701101000123456789abcdef76322e312e302d31322d67316132623363342d6469727479000000"
+  },
+  {
+   "nome": "nada",
+   "campos": {
+    "estado": 0,
+    "presa_mascara": 0,
+    "presa_motivo": 0,
+    "autoteste": {
+     "estado": 0,
+     "curtos": 0,
+     "nao_testados": 0,
+     "pares": 0,
+     "par_a": 255,
+     "par_b": 255
+    },
+    "gravacao_max_us": 0,
+    "gpio_divergencias": 0,
+    "elf_sha256": "0000000000000000",
+    "build": "sem-git"
+   },
+   "hex": "0400000000000000000000000000000000ffff000000000000000000000000000000000073656d2d6769740000000000000000000000000000000000000000"
+  }
+ ],
+ "travamento": [
+  {
+   "nome": "ausente",
+   "campos": {
+    "presente": false,
+    "tarefa": "",
+    "pc": 0,
+    "enderecos": []
+   },
+   "hex": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "nome": "loopTask, 3 enderecos",
+   "campos": {
+    "presente": true,
+    "tarefa": "loopTask",
+    "pc": 1107300916,
+    "enderecos": [
+     1107300916,
+     1107318392,
+     1077385916
+    ]
+   },
+   "hex": "01036c6f6f705461736b0000000000000000341200423412004278560042bc9a374000000000000000000000000000000000000000000000"
+  }
+ ],
+ "retro": [
+  {
+   "modo": 4,
+   "nome": "astro_city_mini",
+   "tamanho": 8,
+   "relatorios": [
+    {
+     "botoes": 0,
+     "hex": "017f7f7f7f0f0000"
+    },
+    {
+     "botoes": 1,
+     "hex": "017f7f7f000f0000"
+    },
+    {
+     "botoes": 9,
+     "hex": "017f7fff000f0000"
+    },
+    {
+     "botoes": 8,
+     "hex": "017f7fff7f0f0000"
+    },
+    {
+     "botoes": 10,
+     "hex": "017f7fffff0f0000"
+    },
+    {
+     "botoes": 2,
+     "hex": "017f7f7fff0f0000"
+    },
+    {
+     "botoes": 6,
+     "hex": "017f7f00ff0f0000"
+    },
+    {
+     "botoes": 4,
+     "hex": "017f7f007f0f0000"
+    },
+    {
+     "botoes": 5,
+     "hex": "017f7f00000f0000"
+    },
+    {
+     "botoes": 12,
+     "hex": "017f7f7f7f0f0000"
+    },
+    {
+     "botoes": 7,
+     "hex": "017f7f7f7f0f0000"
+    },
+    {
+     "botoes": 240,
+     "hex": "017f7f7f7fff0000"
+    },
+    {
+     "botoes": 3840,
+     "hex": "017f7f7f7f0f0300"
+    },
+    {
+     "botoes": 126976,
+     "hex": "017f7f7f7f0f3000"
+    },
+    {
+     "botoes": 131071,
+     "hex": "017f7f7f7fff3300"
+    }
+   ]
+  },
+  {
+   "modo": 5,
+   "nome": "egret_ii_mini",
+   "tamanho": 4,
+   "relatorios": [
+    {
+     "botoes": 0,
+     "hex": "00007f7f"
+    },
+    {
+     "botoes": 1,
+     "hex": "00007f00"
+    },
+    {
+     "botoes": 9,
+     "hex": "0000ff00"
+    },
+    {
+     "botoes": 8,
+     "hex": "0000ff7f"
+    },
+    {
+     "botoes": 10,
+     "hex": "0000ffff"
+    },
+    {
+     "botoes": 2,
+     "hex": "00007fff"
+    },
+    {
+     "botoes": 6,
+     "hex": "000000ff"
+    },
+    {
+     "botoes": 4,
+     "hex": "0000007f"
+    },
+    {
+     "botoes": 5,
+     "hex": "00000000"
+    },
+    {
+     "botoes": 12,
+     "hex": "00007f7f"
+    },
+    {
+     "botoes": 7,
+     "hex": "00007f7f"
+    },
+    {
+     "botoes": 240,
+     "hex": "1c017f7f"
+    },
+    {
+     "botoes": 3840,
+     "hex": "03007f7f"
+    },
+    {
+     "botoes": 126976,
+     "hex": "c0027f7f"
+    },
+    {
+     "botoes": 131071,
+     "hex": "df037f7f"
+    }
+   ]
+  },
+  {
+   "modo": 6,
+   "nome": "neogeo_mini",
+   "tamanho": 21,
+   "relatorios": [
+    {
+     "botoes": 0,
+     "hex": "00000f808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 1,
+     "hex": "000000808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 9,
+     "hex": "000001808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 8,
+     "hex": "000002808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 10,
+     "hex": "000003808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 2,
+     "hex": "000004808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 6,
+     "hex": "000005808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 4,
+     "hex": "000006808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 5,
+     "hex": "000007808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 12,
+     "hex": "00000f808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 7,
+     "hex": "00000f808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 240,
+     "hex": "1b000f808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 3840,
+     "hex": "e4000f808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 126976,
+     "hex": "000e0f808080800000000000000000000000000000"
+    },
+    {
+     "botoes": 131071,
+     "hex": "ff0e0f808080800000000000000000000000000000"
+    }
+   ]
+  },
+  {
+   "modo": 7,
+   "nome": "mega_drive_mini",
+   "tamanho": 8,
+   "relatorios": [
+    {
+     "botoes": 0,
+     "hex": "017f7f7f7f0f0000"
+    },
+    {
+     "botoes": 1,
+     "hex": "017f7f7f000f0000"
+    },
+    {
+     "botoes": 9,
+     "hex": "017f7fff000f0000"
+    },
+    {
+     "botoes": 8,
+     "hex": "017f7fff7f0f0000"
+    },
+    {
+     "botoes": 10,
+     "hex": "017f7fffff0f0000"
+    },
+    {
+     "botoes": 2,
+     "hex": "017f7f7fff0f0000"
+    },
+    {
+     "botoes": 6,
+     "hex": "017f7f00ff0f0000"
+    },
+    {
+     "botoes": 4,
+     "hex": "017f7f007f0f0000"
+    },
+    {
+     "botoes": 5,
+     "hex": "017f7f00000f0000"
+    },
+    {
+     "botoes": 12,
+     "hex": "017f7fff7f0f0000"
+    },
+    {
+     "botoes": 7,
+     "hex": "017f7f00ff0f0000"
+    },
+    {
+     "botoes": 240,
+     "hex": "017f7f7f7fff0000"
+    },
+    {
+     "botoes": 3840,
+     "hex": "017f7f7f7f0f0300"
+    },
+    {
+     "botoes": 126976,
+     "hex": "017f7f7f7f0f3000"
+    },
+    {
+     "botoes": 131071,
+     "hex": "017f7fffffff3300"
+    }
+   ]
+  },
+  {
+   "modo": 8,
+   "nome": "pc_engine_mini",
+   "tamanho": 8,
+   "relatorios": [
+    {
+     "botoes": 0,
+     "hex": "00000f8080808000"
+    },
+    {
+     "botoes": 1,
+     "hex": "0000008080808000"
+    },
+    {
+     "botoes": 9,
+     "hex": "0000018080808000"
+    },
+    {
+     "botoes": 8,
+     "hex": "0000028080808000"
+    },
+    {
+     "botoes": 10,
+     "hex": "0000038080808000"
+    },
+    {
+     "botoes": 2,
+     "hex": "0000048080808000"
+    },
+    {
+     "botoes": 6,
+     "hex": "0000058080808000"
+    },
+    {
+     "botoes": 4,
+     "hex": "0000068080808000"
+    },
+    {
+     "botoes": 5,
+     "hex": "0000078080808000"
+    },
+    {
+     "botoes": 12,
+     "hex": "00000f8080808000"
+    },
+    {
+     "botoes": 7,
+     "hex": "00000f8080808000"
+    },
+    {
+     "botoes": 240,
+     "hex": "06000f8080808000"
+    },
+    {
+     "botoes": 3840,
+     "hex": "00000f8080808000"
+    },
+    {
+     "botoes": 126976,
+     "hex": "00030f8080808000"
+    },
+    {
+     "botoes": 131071,
+     "hex": "06030f8080808000"
+    }
+   ]
+  },
+  {
+   "modo": 9,
+   "nome": "ps_classic",
+   "tamanho": 2,
+   "relatorios": [
+    {
+     "botoes": 0,
+     "hex": "0014"
+    },
+    {
+     "botoes": 1,
+     "hex": "0004"
+    },
+    {
+     "botoes": 9,
+     "hex": "0008"
+    },
+    {
+     "botoes": 8,
+     "hex": "0018"
+    },
+    {
+     "botoes": 10,
+     "hex": "0028"
+    },
+    {
+     "botoes": 2,
+     "hex": "0024"
+    },
+    {
+     "botoes": 6,
+     "hex": "0020"
+    },
+    {
+     "botoes": 4,
+     "hex": "0010"
+    },
+    {
+     "botoes": 5,
+     "hex": "0000"
+    },
+    {
+     "botoes": 12,
+     "hex": "0014"
+    },
+    {
+     "botoes": 7,
+     "hex": "0014"
+    },
+    {
+     "botoes": 240,
+     "hex": "0f14"
+    },
+    {
+     "botoes": 3840,
+     "hex": "f014"
+    },
+    {
+     "botoes": 126976,
+     "hex": "0017"
+    },
+    {
+     "botoes": 131071,
+     "hex": "ff17"
+    }
+   ]
+  }
+ ],
+ "xinput_led": [
+  {
+   "hex": "010302",
+   "jogador": 1
+  },
+  {
+   "hex": "010305",
+   "jogador": 4
+  },
+  {
+   "hex": "010306",
+   "jogador": 1
+  },
+  {
+   "hex": "010309",
+   "jogador": 4
+  },
+  {
+   "hex": "010301",
+   "jogador": 0
+  },
+  {
+   "hex": "01030a",
+   "jogador": 0
+  },
+  {
+   "hex": "010300",
+   "jogador": 0
+  },
+  {
+   "hex": "0103",
+   "jogador": 0
+  },
+  {
+   "hex": "000800000000",
+   "jogador": 0
+  },
+  {
+   "hex": "020302",
+   "jogador": 0
+  }
+ ],
+ "teclado": [
+  {
+   "botoes": 0,
+   "hex": "0000000000000000"
+  },
+  {
+   "botoes": 241,
+   "hex": "0700521d00000000"
+  },
+  {
+   "botoes": 73732,
+   "hex": "0000501e26000000"
+  },
+  {
+   "botoes": 3849,
+   "hex": "0000524f062c191b"
+  },
+  {
+   "botoes": 7961,
+   "hex": "0200010101010101"
+  }
+ ],
+ "hid_layout": {
+  "descricao": "bit HID (0 = botao 1) de cada botao, na ordem de 'botoes' (direcoes = -1)",
+  "dinput": [
+   -1,
+   -1,
+   -1,
+   -1,
+   1,
+   2,
+   0,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "android": [
+   -1,
+   -1,
+   -1,
+   -1,
+   0,
+   1,
+   3,
+   4,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   13,
+   14,
+   12
+  ]
+ }
+}

@@ -9,8 +9,18 @@ h3 { display: flex; align-items: center; gap: 0.5rem; }
 .botao.secundario { background: #fff; color: var(--texto); border: 1px solid var(--borda); }
 .botao.perigo { background: #fff; color: var(--destaque); border: 1px solid var(--destaque); }
 .botao:disabled { opacity: 0.5; cursor: default; }
-.arquivo { display: inline-flex; flex-direction: row; font-weight: 600; }
-.arquivo input { display: none; }
+/* Foco visível em tudo que é clicável (WCAG 2.4.7). */
+.botao:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible,
+pre:focus-visible, .esquema g.botao:focus-visible { outline: 3px solid var(--link, #2b6cb0); outline-offset: 2px; }
+/* Escondido da tela, mas não do leitor de tela nem do foco. */
+.visualmente-oculto { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+[aria-invalid="true"] { border-color: var(--destaque) !important; outline: 2px solid var(--destaque); }
+input[type="text"] { font: inherit; padding: 0.35rem 0.5rem; border-radius: 6px; border: 1px solid var(--borda); }
+fieldset.preset { border: 1px solid var(--borda); border-radius: 8px; margin: 0.8rem 0; padding: 0.4rem 0.8rem; }
+fieldset.preset legend { font-weight: 600; padding: 0 0.3rem; }
+.linha { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.faixa { margin: 0.6rem 0; padding: 0.5rem 0.8rem; border-radius: 8px; border: 2px solid var(--destaque); font-weight: 600; }
 .acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .estado { color: var(--suave); }
 .aviso { color: var(--destaque); font-weight: 600; }
@@ -24,7 +34,9 @@ pre { overflow-x: auto; padding: 0.7em 0.9em; border-radius: 6px; background: rg
 .teste .on { color: #fff; background: var(--destaque); border-radius: 4px; padding: 0 0.3em; }
 input[type="number"] { font: inherit; padding: 0.35rem 0.5rem; border-radius: 6px; border: 1px solid var(--borda); max-width: 12rem; }
 input[type="range"] { width: 100%; max-width: 16rem; }
+/* Linha em conflito: cor e um ⚠ (não só a cor, WCAG 1.4.1) + texto escondido. */
 .remap tr.ruim th, .remap tr.ruim td { color: var(--destaque); font-weight: 600; }
+.remap tr.ruim th::before { content: "⚠ "; }
 .marca { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #fff; background: var(--destaque); border-radius: 999px; padding: 0.1rem 0.55rem; }
 .alertas { margin: 0.4rem 0; padding-left: 1.2rem; color: var(--destaque); font-weight: 600; }
 .alertas:empty { display: none; }
@@ -36,3 +48,16 @@ input[type="range"] { width: 100%; max-width: 16rem; }
 .tele div { border-left: 3px solid var(--borda); padding-left: 0.5rem; }
 .tele dt { font-size: 0.82em; color: var(--suave); }
 .tele dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.controle { width: 100%; max-width: 520px; height: auto; display: block; }
+.controle circle { fill: #fff; stroke: #a0aec0; stroke-width: 1; }
+.controle circle.on, .controle circle.saida { fill: var(--destaque); stroke: var(--destaque); }
+.controle text { font-size: 6.5px; text-anchor: middle; dominant-baseline: central; fill: var(--suave); pointer-events: none; }
+.controle circle.on + text, .controle circle.saida + text { fill: #fff; font-weight: 700; }
+.contagem { max-width: 320px; }
+.esquema svg { width: 100%; height: auto; display: block; }
+.esquema g.botao { cursor: pointer; }
+.esquema g.botao.aceso circle { fill: var(--destaque); }
+.esquema g.botao.aceso text { fill: #fff; }
+.esquema .fio.aceso { stroke: var(--destaque); stroke-width: 5; opacity: 1; }
+.esquema .escolhido circle, .esquema rect.escolhido { stroke: #d69e2e; stroke-width: 5; }
+.esquema line.escolhido { stroke: #d69e2e; stroke-width: 5; opacity: 1; }

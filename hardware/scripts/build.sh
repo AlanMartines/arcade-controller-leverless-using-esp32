@@ -2,7 +2,8 @@
 # Reconstrução completa: footprints -> esquemático -> ERC -> netlist -> placa (posições, rotas, planos) -> DRC.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-TMP=${TMPDIR:-/tmp}/leverless_build; mkdir -p "$TMP"
+TMP=${LEVERLESS_BUILD_TMP:-$(mktemp -d "${TMPDIR:-/tmp}/leverless_build.XXXXXX")}; mkdir -p "$TMP"
+echo "relatórios ERC/DRC em $TMP"
 # o modelo 3D do JST NH só é refeito com o CadQuery (../.venv-cad); sem ele, fica o STEP versionado
 PY_CAD=../.venv-cad/bin/python; [ -x "$PY_CAD" ] || PY_CAD=python3
 "$PY_CAD" scripts/gen_footprints.py

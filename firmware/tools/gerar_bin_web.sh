@@ -10,6 +10,7 @@
 # Uso: firmware/tools/gerar_bin_web.sh [--sem-build] [--dir PASTA] [--manifest ARQ]
 #                                      [--sem-manifest] [--merged ARQ] [--prefixo NOME]
 #                                      [--flash-args ARQ]
+#        firmware/tools/gerar_bin_web.sh --da-release PASTA --versao X.Y.Z [--dir ...] [--manifest ...]
 #   --sem-build     não roda "pio run" (usa o build que já está em .pio/build/esp32s3)
 #   --dir           pasta das partes (padrão: docs/gravar/firmware)
 #   --manifest      manifest do ESP Web Tools (padrão: docs/gravar/manifest.json)
@@ -18,6 +19,10 @@
 #   --prefixo       prefixo dos nomes das partes (padrão: leverless-esp32s3)
 #   --flash-args    escreve "offset arquivo" de cada parte, para o esptool:
 #                   esptool --chip esp32s3 write-flash @ARQ (rodado na pasta das partes)
+#   --da-release    não compila nem chama o PlatformIO: usa as partes já baixadas de
+#                   uma release (PASTA com *-flash_args.txt e os .bin que ele cita).
+#                   É o modo do pages.yml, que só publica binários atestados.
+#   --versao        versão escrita no manifest (padrão: firmware/VERSION)
 #
 # Variáveis opcionais: PIO (comando do PlatformIO), ESPTOOL (comando do esptool).
 #
@@ -39,6 +44,8 @@ FLASH_ARGS=""
 PREFIXO=leverless-esp32s3
 VERSAO_ARQ="$FIRMWARE/VERSION"
 COMPILAR=1
+DA_RELEASE=""
+VERSAO=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -49,7 +56,9 @@ while [ $# -gt 0 ]; do
     --merged) MERGED=$(realpath -m "$2"); shift ;;
     --prefixo) PREFIXO="$2"; shift ;;
     --flash-args) FLASH_ARGS=$(realpath -m "$2"); shift ;;
-    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+    --da-release) DA_RELEASE=$(realpath -m "$2"); COMPILAR=0; shift ;;
+    --versao) VERSAO="$2"; shift ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "opção desconhecida: $1" >&2; exit 2 ;;
   esac
   shift
@@ -58,10 +67,14 @@ done
 [[ "$PREFIXO" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "erro: prefixo inválido: '$PREFIXO'" >&2; exit 2; }
 
 PIO=${PIO:-pio}
-command -v "$PIO" >/dev/null 2>&1 || { echo "erro: PlatformIO ($PIO) não encontrado" >&2; exit 1; }
+if [ -z "$DA_RELEASE" ]; then
+  command -v "$PIO" >/dev/null 2>&1 || { echo "erro: PlatformIO ($PIO) não encontrado" >&2; exit 1; }
+fi
 
-[ -f "$VERSAO_ARQ" ] || { echo "erro: falta $VERSAO_ARQ" >&2; exit 1; }
-VERSAO=$(tr -d ' \t\r\n' <"$VERSAO_ARQ")
+if [ -z "$VERSAO" ]; then
+  [ -f "$VERSAO_ARQ" ] || { echo "erro: falta $VERSAO_ARQ" >&2; exit 1; }
+  VERSAO=$(tr -d ' \t\r\n' <"$VERSAO_ARQ")
+fi
 [[ "$VERSAO" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] \
   || { echo "erro: VERSION inválida: '$VERSAO'" >&2; exit 1; }
 
@@ -72,10 +85,42 @@ fi
 
 TMPDIR_GBW=$(mktemp -d)
 trap 'rm -rf "$TMPDIR_GBW"' EXIT
-"$PIO" project metadata -e "$AMBIENTE" --json-output >"$TMPDIR_GBW/meta.json"
+TABELA="$FIRMWARE/.pio/build/$AMBIENTE/partitions.bin"
+if [ -n "$DA_RELEASE" ]; then
+  # Monta o mesmo meta.json a partir do flash_args da release: "offset arquivo"
+  # por linha; a parte em 0x10000 (ou a última) é a aplicação.
+  [ -d "$DA_RELEASE" ] || { echo "erro: pasta da release não existe: $DA_RELEASE" >&2; exit 1; }
+  FA=$(find "$DA_RELEASE" -maxdepth 1 -name '*-flash_args.txt' | head -n 2)
+  [ "$(printf '%s\n' "$FA" | grep -c .)" = 1 ] \
+    || { echo "erro: esperado um *-flash_args.txt em $DA_RELEASE" >&2; exit 1; }
+  TABELA=$(find "$DA_RELEASE" -maxdepth 1 -name '*-partitions.bin' | head -n 1)
+  python3 - "$FA" "$DA_RELEASE" "$AMBIENTE" >"$TMPDIR_GBW/meta.json" <<'PY'
+import json, pathlib, re, sys
+fa, pasta, amb = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+imagens = []
+for linha in fa.read_text().splitlines():
+    if not linha.strip():
+        continue
+    offset, nome = linha.split()
+    if not re.fullmatch(r"0x[0-9a-fA-F]+", offset) or "/" in nome:
+        sys.exit(f"erro: linha inválida em {fa.name}: {linha!r}")
+    imagens.append((offset, pasta / nome))
+apps = [p for o, p in imagens if p.name.endswith("-app.bin")]
+if len(apps) != 1:
+    sys.exit(f"erro: {fa.name} precisa citar exatamente um *-app.bin")
+app = apps[0]
+outras = [{"offset": o, "path": str(p)} for o, p in imagens if p != app]
+off_app = next(o for o, p in imagens if p == app)
+# prog_path com .elf: o script troca o sufixo por .bin
+print(json.dumps({amb: {"prog_path": str(app.with_suffix(".elf")),
+                        "extra": {"flash_images": outras, "application_offset": off_app}}}))
+PY
+else
+  "$PIO" project metadata -e "$AMBIENTE" --json-output >"$TMPDIR_GBW/meta.json"
+fi
 
 # Lista "offset caminho nome" de cada imagem, na ordem dos offsets, e confere a NVS.
-python3 - "$TMPDIR_GBW/meta.json" "$AMBIENTE" "$FIRMWARE/.pio/build/$AMBIENTE/partitions.bin" \
+python3 - "$TMPDIR_GBW/meta.json" "$AMBIENTE" "$TABELA" \
   "$PREFIXO" >"$TMPDIR_GBW/imagens.txt" <<'PY'
 import json, pathlib, struct, sys
 
@@ -111,12 +156,10 @@ if tabela.is_file():
 
 def nome(offset, caminho):
     base = caminho.name
-    if base == "bootloader.bin":
-        return f"{prefixo}-bootloader.bin"
-    if base == "partitions.bin":
-        return f"{prefixo}-partitions.bin"
-    if base == "boot_app0.bin":
-        return f"{prefixo}-boot_app0.bin"
+    # build local: bootloader.bin...; release: leverless-esp32s3-vX.Y.Z-bootloader.bin...
+    for parte in ("bootloader", "partitions", "boot_app0"):
+        if base == f"{parte}.bin" or base.endswith(f"-{parte}.bin"):
+            return f"{prefixo}-{parte}.bin"
     if caminho == app:
         return f"{prefixo}-app.bin"
     return f"{prefixo}-0x{offset:x}-{base}"
@@ -144,7 +187,7 @@ sed -n 's/^# nvs /  NVS (não é gravada): /p' "$TMPDIR_GBW/imagens.txt"
 grep -v '^#' "$TMPDIR_GBW/imagens.txt" >"$TMPDIR_GBW/partes.txt"
 
 # Aviso: a tabela de partições precisa caber na flash da placa (mínimo seguro: 4 MB).
-python3 - "$FIRMWARE/.pio/build/$AMBIENTE/partitions.bin" <<'PY' || true
+python3 - "$TABELA" <<'PY' || true
 import struct, sys
 dados = open(sys.argv[1], "rb").read()
 fim = 0

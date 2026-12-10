@@ -37,4 +37,26 @@ constexpr int kOledScl = 42;
 // entregue à USB. Para osciloscópio/analisador lógico. -1 desliga.
 constexpr int kLatencyPin = 47;
 
+// Chave física de trava (modo torneio, R2-P2.11): SS12D00 entre o pino e o
+// GND, com o pull-up interno. Fechada (nível baixo) = travado: força a trava
+// e o atalho S1+S2+A1 não destrava. Debounce próprio de 20 ms. Aberta (ou sem
+// chave): vale a trava por software. -1 desliga. Abaixo de 32 (GPIO_IN_REG).
+constexpr int kLockSwitch = 21;
+
+// Buzzer piezo passivo (R2-P2.15), por PWM (LEDC): toca as piscadas de
+// estado em bipes; mudo com a trava. Sugestão: 39. -1 desliga.
+constexpr int kBuzzer = -1;
+
+// Saída serial para o overlay de stream jogando em console (R2-P2.47): só
+// TX, UART1, 921600 baud, 8N1. A cada mudança da saída (depois do SOCD) vai
+// um quadro de 6 bytes: 0xA5, máscara (uint32, little endian, bits de
+// buttons.h) e o XOR dos 4 bytes da máscara. Sugestão: 40. -1 desliga.
+constexpr int kOverlayUartTx = -1;
+
+// Segundo pino de medição (R2-P2.3): inverte o nível na interrupção da USB
+// a cada fim de transferência (o host leu um relatório). Precisa ser >= 32
+// (escrita direta em GPIO_OUT1). Sugestão: 40 — o mesmo da UART do overlay:
+// escolha um dos dois. -1 desliga.
+constexpr int kHostReadPin = -1;
+
 }  // namespace pins

@@ -131,7 +131,7 @@ void test_golden_v2_rotation_becomes_orientation() {
 void test_golden_v3_roundtrip() {
   uint8_t b[kConfigSize];
   const size_t n = fromHex(kGoldenV3, b, sizeof(b));
-  TEST_ASSERT_EQUAL_UINT32(kConfigSize, n);
+  TEST_ASSERT_EQUAL_UINT32(kConfigSizeV3, n);
   Config c;
   TEST_ASSERT_TRUE(decodeConfig(b, n, c));
   TEST_ASSERT_EQUAL(InputMode::Switch, c.mode);
@@ -148,12 +148,26 @@ void test_golden_v3_roundtrip() {
   TEST_ASSERT_TRUE(c.profiles[0].fourWay);
   TEST_ASSERT_FALSE(c.profiles[1].fourWay);
   checkGoldenProfiles(c);
+  // Campos novos do v4 no padrão (migração).
+  TEST_ASSERT_EQUAL_STRING("Perfil 3", c.profiles[2].name);
+  TEST_ASSERT_TRUE(c.profiles[3].enabled);
+  TEST_ASSERT_EQUAL(TargetGame::Free, c.profiles[0].targetGame);
+  TEST_ASSERT_EQUAL_UINT32(0, c.profiles[0].toggleMask);
+  TEST_ASSERT_EQUAL_STRING("", c.usbName);
+  TEST_ASSERT_FALSE(c.wifiDisabled);
+  TEST_ASSERT_FALSE(c.xinputFull);
+  // O v3 lido regrava como v4 (os 13 primeiros bytes iguais, menos a versão).
+  TEST_ASSERT_TRUE(configNeedsWrite(b, n, c));
   uint8_t again[kConfigSize];
   TEST_ASSERT_EQUAL_UINT32(kConfigSize, encodeConfig(c, again));
-  TEST_ASSERT_EQUAL_HEX8_ARRAY(b, again, kConfigSize);
-  TEST_ASSERT_FALSE(configNeedsWrite(b, n, c));  // igual: não grava
+  TEST_ASSERT_EQUAL_HEX8(kFormatVersion, again[0]);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(b + 1, again + 1, kGlobalSizeV3 - 1);
+  for (uint8_t i = 0; i < kProfiles; ++i)
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(b + kGlobalSizeV3 + i * kProfileSizeV3,
+                                 again + kGlobalSize + i * kProfileSize, kProfileSizeV3);
+  TEST_ASSERT_FALSE(configNeedsWrite(again, kConfigSize, c));  // igual: não grava
   c.oledContrast = 0x41;
-  TEST_ASSERT_TRUE(configNeedsWrite(b, n, c));
+  TEST_ASSERT_TRUE(configNeedsWrite(again, kConfigSize, c));
 }
 
 void test_v3_rejects_out_of_range_globals() {
@@ -162,7 +176,7 @@ void test_v3_rejects_out_of_range_globals() {
   struct {
     size_t at;
     uint8_t v;
-  } bad[] = {{1, 4}, {2, 2}, {3, 4}, {4, 8}, {6, 0x28} /* 10240 µs */, {7, 2}, {8, 2},
+  } bad[] = {{1, 11}, {2, 2}, {3, 4}, {4, 8}, {6, 0x28} /* 10240 µs */, {7, 2}, {8, 2},
              {10, kOledSleepMaxMin + 1}, {11, 3}, {12, 2}};
   for (const auto& x : bad) {
     fromHex(kGoldenV3, b, sizeof(b));
@@ -172,23 +186,23 @@ void test_v3_rejects_out_of_range_globals() {
     TEST_ASSERT_TRUE(c == Config{});
   }
   fromHex(kGoldenV3, b, sizeof(b));
-  b[kGlobalSize + 19] = 2;  // byte de 4 direções do perfil 1
+  b[kGlobalSizeV3 + 19] = 2;  // byte de 4 direções do perfil 1
   TEST_ASSERT_FALSE(decodeConfig(b, sizeof(b), c));
-  TEST_ASSERT_FALSE(decodeConfig(b, kConfigSize - 1, c));  // curto
+  TEST_ASSERT_FALSE(decodeConfig(b, kConfigSizeV3 - 1, c));  // curto
 }
 
 void test_load_recovers_profile_by_profile() {
   uint8_t b[kConfigSize];
   fromHex(kGoldenV3, b, sizeof(b));
-  b[kGlobalSize + 2 * kProfileSize] = 9;          // perfil 3: SOCD inválido
-  b[kGlobalSize + 3 * kProfileSize + 5] = 0x40;   // perfil 4: remap inválido
+  b[kGlobalSizeV3 + 2 * kProfileSizeV3] = 9;          // perfil 3: SOCD inválido
+  b[kGlobalSizeV3 + 3 * kProfileSizeV3 + 5] = 0x40;   // perfil 4: remap inválido
   Config c;
   TEST_ASSERT_FALSE(decodeConfig(b, sizeof(b), c));  // o estrito recusa
   const LoadResult r = loadConfig(b, sizeof(b), c);
   TEST_ASSERT_EQUAL(LoadStatus::Recovered, r.status);
   TEST_ASSERT_EQUAL_HEX8(0x0C, r.badProfiles);
-  TEST_ASSERT_TRUE(c.profiles[2] == Profile{});
-  TEST_ASSERT_TRUE(c.profiles[3] == Profile{});
+  TEST_ASSERT_TRUE(c.profiles[2] == defaultProfile(2));
+  TEST_ASSERT_TRUE(c.profiles[3] == defaultProfile(3));
   TEST_ASSERT_TRUE(c.profiles[0].fourWay);  // os bons ficam
   TEST_ASSERT_EQUAL_UINT16(1000, c.debounceUs);
   TEST_ASSERT_TRUE(isValid(c));
@@ -674,7 +688,7 @@ void test_feature_info_roundtrip() {
   uint8_t b[feature::kInfoSize];
   TEST_ASSERT_EQUAL_UINT32(feature::kInfoSize,
                            feature::encodeInfo(c, feature::kFlagOled, feature::Status::Done, b));
-  TEST_ASSERT_EQUAL_HEX8(3, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(4, b[0]);
   TEST_ASSERT_EQUAL_HEX8(3, b[4]);
   TEST_ASSERT_EQUAL_HEX8(4, b[7]);
   TEST_ASSERT_EQUAL_HEX8(5, b[8]);
@@ -686,11 +700,11 @@ void test_feature_info_roundtrip() {
   TEST_ASSERT_EQUAL_HEX8(conformity::kDuplicateDirection, b[21]);
   Config d;
   TEST_ASSERT_EQUAL(feature::Status::Accepted, feature::decodeInfo(b, sizeof(b), Config{}, d));
-  c.profiles[1] = Profile{};  // a info não leva perfis
+  c.profiles[1] = defaultProfile(1);  // a info não leva perfis
   TEST_ASSERT_TRUE(c == d);
-  b[0] = 2;
-  TEST_ASSERT_EQUAL(feature::Status::BadMagic, feature::decodeInfo(b, sizeof(b), Config{}, d));
   b[0] = 3;
+  TEST_ASSERT_EQUAL(feature::Status::BadMagic, feature::decodeInfo(b, sizeof(b), Config{}, d));
+  b[0] = 4;
   b[10] = 0xFF;  // debounce enorme
   TEST_ASSERT_EQUAL(feature::Status::Invalid, feature::decodeInfo(b, sizeof(b), Config{}, d));
   TEST_ASSERT_EQUAL(feature::Status::Invalid, feature::decodeInfo(b, 9, Config{}, d));
@@ -710,7 +724,7 @@ void test_feature_command_parse() {
   TEST_ASSERT_EQUAL(feature::Command::Bootloader, cmd);
   b[3] = 0;
   TEST_ASSERT_EQUAL(feature::Status::BadCommand, feature::parseCommand(b, sizeof(b), cmd));
-  b[3] = 8;
+  b[3] = 12;
   TEST_ASSERT_EQUAL(feature::Status::BadCommand, feature::parseCommand(b, sizeof(b), cmd));
   const uint8_t old[1] = {2};  // protocolo 2: só o número do comando
   TEST_ASSERT_EQUAL(feature::Status::BadMagic, feature::parseCommand(old, 1, cmd));
@@ -724,12 +738,19 @@ void test_feature_command_parse() {
   TEST_ASSERT_TRUE(feature::commandBlockedByLock(feature::Command::SaveReboot));
   TEST_ASSERT_FALSE(feature::commandBlockedByLock(feature::Command::Apply));
   TEST_ASSERT_FALSE(feature::commandBlockedByLock(feature::Command::MeasureOn));
-  TEST_ASSERT_EQUAL(24, feature::reportSize(2));
-  TEST_ASSERT_EQUAL(20, feature::reportSize(6));
+  // Apagar o core dump também é recusado com a trava (modo torneio).
+  TEST_ASSERT_TRUE(feature::commandBlockedByLock(feature::Command::ClearCrash));
+  TEST_ASSERT_FALSE(feature::commandBlockedByLock(feature::Command::PollingTestOff));
+  TEST_ASSERT_EQUAL(44, feature::reportSize(2));
+  TEST_ASSERT_EQUAL(38, feature::reportSize(6));
   TEST_ASSERT_EQUAL(4, feature::reportSize(7));
-  TEST_ASSERT_EQUAL(56, feature::reportSize(8));
+  TEST_ASSERT_EQUAL(63, feature::reportSize(8));
+  TEST_ASSERT_EQUAL(63, feature::reportSize(9));
+  TEST_ASSERT_EQUAL(63, feature::reportSize(10));
+  TEST_ASSERT_EQUAL(56, feature::reportSize(11));
   TEST_ASSERT_EQUAL(0, feature::reportSize(1));
-  TEST_ASSERT_EQUAL(0, feature::reportSize(9));
+  TEST_ASSERT_EQUAL(0, feature::reportSize(0));
+  TEST_ASSERT_EQUAL(0, feature::reportSize(12));
 }
 
 void test_feature_stats_layout() {
@@ -747,8 +768,8 @@ void test_feature_stats_layout() {
   s.uptimeS = 3600;
   s.rejected = 70000;
   uint8_t b[feature::kStatsSize];
-  TEST_ASSERT_EQUAL_UINT32(56, feature::encodeStats(s, b));
-  TEST_ASSERT_EQUAL_HEX8(3, b[0]);
+  TEST_ASSERT_EQUAL_UINT32(63, feature::encodeStats(s, b));
+  TEST_ASSERT_EQUAL_HEX8(4, b[0]);
   TEST_ASSERT_EQUAL_HEX8(0x05, b[1]);
   TEST_ASSERT_EQUAL_HEX8(0x04, b[2]);
   TEST_ASSERT_EQUAL_HEX8(0x01, b[5]);
@@ -773,7 +794,7 @@ void test_feature_endpoint_staging_and_lock() {
   Config cur;
   ep.publish(cur);
   uint8_t b[64];
-  TEST_ASSERT_EQUAL(24, ep.get(feature::kIdInfo, b, sizeof(b)));
+  TEST_ASSERT_EQUAL(44, ep.get(feature::kIdInfo, b, sizeof(b)));
   TEST_ASSERT_EQUAL(0, ep.get(feature::kIdInfo, b, 10));  // buffer curto
   TEST_ASSERT_EQUAL(0, ep.get(1, b, sizeof(b)));
   TEST_ASSERT_EQUAL(0, ep.get(feature::kIdInfo, nullptr, 64));
@@ -847,8 +868,8 @@ void test_feature_endpoint_staging_and_lock() {
   feature::Stats st;
   st.uptimeS = 9;
   ep.setStats(st);
-  TEST_ASSERT_EQUAL(56, ep.get(feature::kIdStats, back + 0, 56));
-  ep.set(feature::kIdStats, b, 56);
+  TEST_ASSERT_EQUAL(63, ep.get(feature::kIdStats, back + 0, 63));
+  ep.set(feature::kIdStats, b, 63);
   ep.set(99, b, 4);
   ep.set(feature::kIdInfo, nullptr, 24);
   // Bypass no info vem do estado efetivo.
@@ -904,7 +925,7 @@ void test_feature_endpoint_factory_and_late_lock() {
   Config cur;
   cur.active = 3;
   ep.publish(cur);
-  uint8_t b[24];
+  uint8_t b[feature::kMaxReportSize];
   feature::encodeCommand(feature::Command::Factory, b);
   ep.set(feature::kIdCommand, b, feature::kCommandSize);
   Config out = cur;
@@ -1047,12 +1068,16 @@ void test_backup_json_roundtrip() {
   const size_t n = formatBackupJson(out, sizeof(out), c, "2.1.0");
   TEST_ASSERT_GREATER_THAN(0, n);
   TEST_ASSERT_EQUAL_UINT32(strlen(out), n);
-  TEST_ASSERT_NOT_NULL(strstr(out, "{\"formato\":3,\"versao\":\"2.1.0\",\"blob\":\"0302000106e803"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "{\"formato\":4,\"versao\":\"2.1.0\",\"blob\":\"0402000106e803"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"nome\":\"Perfil 1\",\"ativado\":true,\"jogo_alvo\":0,\"alternar\":0"));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"nome_usb\":\"\",\"sem_radio\":false,\"xinput_completo\":false"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"orientacao\":6,\"debounce_us\":1000"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"quatro_direcoes\":true"));
   uint8_t back[kConfigSize + 4];
   TEST_ASSERT_EQUAL_UINT32(kConfigSize, parseBackupBlob(out, n, back, sizeof(back)));
-  TEST_ASSERT_EQUAL_HEX8_ARRAY(b, back, kConfigSize);
+  uint8_t v4[kConfigSize];
+  encodeConfig(c, v4);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(v4, back, kConfigSize);
   TEST_ASSERT_EQUAL_UINT32(0, formatBackupJson(out, 100, c, "2.1.0"));
   TEST_ASSERT_EQUAL_UINT32(0, formatBackupJson(nullptr, 100, c, "2.1.0"));
   // Colado com espaços e maiúsculas.
@@ -1129,13 +1154,18 @@ void test_menu_new_value_items() {
   TEST_ASSERT_EQUAL_STRING("4 DIRECOES        NAO", highlighted(m, c));
   t = tap(m, c, RIGHT, t);
   TEST_ASSERT_TRUE(c.profile().fourWay);
+  t = tap(m, c, DOWN, t);  // JOGO
+  t = tap(m, c, DOWN, t);  // ALTERNAR
   t = tap(m, c, DOWN, t);  // ORIENTACAO
   t = tap(m, c, LEFT, t);
   TEST_ASSERT_EQUAL_UINT8(7, c.orientation);
   TEST_ASSERT_EQUAL_STRING("ORIENTACAO      E 270", highlighted(m, c));
   t = tap(m, c, DOWN, t);  // TRAVA
   t = tap(m, c, DOWN, t);  // MODO USB
-  t = tap(m, c, LEFT, t);  // HID -> TECLADO
+  t = tap(m, c, LEFT, t);  // HID -> PS CLASSIC (o último modo)
+  TEST_ASSERT_EQUAL(InputMode::PSClassic, c.mode);
+  TEST_ASSERT_EQUAL_STRING("MODO USB   PS CLASSIC", highlighted(m, c));
+  for (int i = 0; i < 6; ++i) t = tap(m, c, LEFT, t);  // ... -> TECLADO
   TEST_ASSERT_EQUAL(InputMode::Keyboard, c.mode);
   TEST_ASSERT_EQUAL_STRING("MODO USB      TECLADO", highlighted(m, c));
   t = tap(m, c, DOWN, t);  // LAYOUT HID
@@ -1146,6 +1176,7 @@ void test_menu_new_value_items() {
   t = tap(m, c, RIGHT, t);
   TEST_ASSERT_EQUAL(XInputSubtype::ArcadeStick, c.xinputSubtype);
   TEST_ASSERT_EQUAL_STRING("XINPUT          STICK", highlighted(m, c));
+  t = tap(m, c, DOWN, t);  // XINPUT COMPLETO
   t = tap(m, c, DOWN, t);  // DEBOUNCE 3000
   TEST_ASSERT_EQUAL_STRING("DEBOUNCE        3.0MS", highlighted(m, c));
   t = tap(m, c, RIGHT, t);
@@ -1180,8 +1211,9 @@ void test_menu_new_value_items() {
   t = tap(m, c, RIGHT, t);
   TEST_ASSERT_EQUAL_STRING("TELA        HISTORICO", highlighted(m, c));
   TEST_ASSERT_TRUE(isValid(c));
-  // Título avisa a conformidade (modo USB igual ao da abertura).
+  // Título avisa a conformidade (modo USB e subtipo iguais aos da abertura).
   c.mode = InputMode::Hid;
+  c.xinputSubtype = XInputSubtype::Gamepad;
   c.profile().remap[4] = 0;
   MenuView v;
   m.render(c, MenuInfo{}, v);
@@ -1193,7 +1225,7 @@ void test_menu_history_screen() {
   Config c;
   InputHistory h;
   uint32_t t = openMenu(m, c);
-  t = goTo(m, c, 15, t);  // HISTORICO
+  t = goTo(m, c, 20, t);  // HISTORICO
   t = tap(m, c, B1, t);
   TEST_ASSERT_TRUE(m.showsTelemetry());
   MenuInfo info;
@@ -1231,7 +1263,7 @@ void test_menu_every_line_fits() {
   c.oledContrast = 255;
   uint32_t t = openMenu(m, c);
   MenuView v;
-  for (int i = 0; i < 25; ++i) {
+  for (int i = 0; i < 30; ++i) {
     m.render(c, MenuInfo{}, v);
     for (uint8_t r = 0; r < kMenuLines; ++r) TEST_ASSERT_TRUE(strlen(v.line[r]) <= kMenuCols);
     t = tap(m, c, DOWN, t);

@@ -3,8 +3,8 @@
 #include "buttons.h"
 
 namespace {
-constexpr uint32_t kAttacks =
-    btn::B1 | btn::B2 | btn::B3 | btn::B4 | btn::L1 | btn::R1 | btn::L2 | btn::R2;
+constexpr uint32_t kAttacks = btn::B1 | btn::B2 | btn::B3 | btn::B4 | btn::L1 | btn::R1 |
+                              btn::L2 | btn::R2 | btn::L3 | btn::R3;
 }  // namespace
 
 ConformityReport checkConformity(const Profile& p) {
@@ -21,6 +21,9 @@ ConformityReport checkConformity(const Profile& p) {
   r.attacks = twice & kAttacks;
   if (r.directions) r.flags |= conformity::kDuplicateDirection;
   if (r.attacks) r.flags |= conformity::kDuplicateAttack;
+  if (p.fourWay) r.flags |= conformity::kFourWay;
+  if (!socdAllowedBy(p.targetGame, p.socd)) r.flags |= conformity::kSocdOutOfRule;
+  if (p.toggleMask != 0) r.flags |= conformity::kToggleActive;
   return r;
 }
 
@@ -29,13 +32,19 @@ const char* conformityCode(uint8_t bit) {
     case conformity::kDuplicateDirection: return "DIRECAO_DUPLICADA";
     case conformity::kDuplicateAttack: return "ATAQUE_DUPLICADO";
     case conformity::kDirectionAndLever: return "DIRECAO_E_ALAVANCA";
+    case conformity::kFourWay: return "MODO_4_DIRECOES";
+    case conformity::kSocdOutOfRule: return "SOCD_FORA_DA_REGRA";
+    case conformity::kToggleActive: return "TOGGLE_ATIVO";
     default: return nullptr;
   }
 }
 
 const char* conformityShortText(uint8_t flags) {
+  if (flags & conformity::kSocdOutOfRule) return "SOCD x REGRA";
   if (flags & conformity::kDuplicateDirection) return "DIR DUPLICADA";
   if (flags & conformity::kDuplicateAttack) return "ATQ DUPLICADO";
+  if (flags & conformity::kFourWay) return "4 DIRECOES";
+  if (flags & conformity::kToggleActive) return "ALTERNAR";
   if (flags & conformity::kDirectionAndLever) return "DIR+ALAVANCA";
   return "";
 }

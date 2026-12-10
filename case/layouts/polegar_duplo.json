@@ -1,0 +1,25 @@
+{
+  "nome": "polegar_duplo",
+  "descricao": "Hitbox com dois botões de polegar: o UP (30 mm) para o polegar esquerdo, como no hitbox, e o R3 (24 mm) desce da fileira dos auxiliares para o polegar direito, ao lado do UP. Remapeie o R3 no configurador (por exemplo, para um segundo UP ou para um ataque). O firmware não muda. Escolha de projeto: confira o alcance antes de imprimir.",
+  "contorno_mm": [-37.5, 210.5, -126.0, 74.0],
+  "botoes": {
+    "LEFT": [0.0, 0.0, 24],
+    "DOWN": [29.0, 0.0, 24],
+    "RIGHT": [55.5, -11.5, 24],
+    "B3": [90.5, 0.0, 24],
+    "B4": [117.0, 11.5, 24],
+    "R1": [146.0, 11.5, 24],
+    "L1": [175.0, 11.5, 24],
+    "B1": [85.0, -31.0, 24],
+    "B2": [111.5, -19.5, 24],
+    "R2": [140.5, -19.5, 24],
+    "L2": [169.5, -19.5, 24],
+    "UP": [73.0, -64.5, 30],
+    "R3": [108.0, -62.0, 24],
+    "S1": [56.0, 48.0, 24],
+    "S2": [88.0, 48.0, 24],
+    "A1": [120.0, 48.0, 24],
+    "L3": [152.0, 48.0, 24]
+  },
+  "oled": [-5.0, 44.0]
+}

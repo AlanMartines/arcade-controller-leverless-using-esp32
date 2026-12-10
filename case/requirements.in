@@ -1,0 +1,10 @@
+# Dependências diretas do gerador do case (case/gerar_case.py).
+# Lock com hashes em requirements.txt:
+#   uv pip compile --generate-hashes --python-version 3.12 \
+#     --python-platform x86_64-manylinux_2_39 \
+#     case/requirements.in -o case/requirements.txt
+# Instale com: pip install --require-hashes -r case/requirements.txt
+cadquery==2.8.0
+trimesh==5.2.2
+numpy==2.4.6
+pillow==13.0.0

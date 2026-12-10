@@ -4,6 +4,12 @@
   "type": "module",
   "description": "Páginas do configurador (Wi-Fi e WebHID). Testes: node --test (de dentro desta pasta).",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "test:e2e": "playwright test --project=paginas",
+    "videos": "playwright test --project=videos"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2"
   }
 }

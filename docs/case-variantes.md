@@ -1,6 +1,6 @@
-# Case: melhorias P3 e variantes
+# Case: melhorias e variantes
 
-Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) implementadas no gerador [case/gerar_case.py](../case/gerar_case.py). A origem de cada valor está na Parte 5 de [pesquisa-case.md](pesquisa-case.md). Todos os números abaixo saem do gerador e das verificações automáticas. **Nada foi impresso nem montado. Nenhum item foi validado fisicamente.**
+Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) e da rodada 2 ([pesquisa-melhorias-2026-12-r2.md](pesquisa-melhorias-2026-12-r2.md)) implementadas no gerador [case/gerar_case.py](../case/gerar_case.py). A origem de cada valor está nas Partes 5 e 6 de [pesquisa-case.md](pesquisa-case.md). Todos os números abaixo saem do gerador e das verificações automáticas. **Nada foi impresso nem montado. Nenhum item foi validado fisicamente.**
 
 ## O que entrou no case padrão
 
@@ -8,8 +8,12 @@ Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) implementadas no 
 |---|---|
 | Nervuras sob o tampo | Grade de nervuras de 2 × 6 mm: 4 linhas em y com passo de 51,5 mm e 5 linhas em x com passo de 52,5 mm, cerca de 1,29 m de nervura no total. O gerador escolhe o passo, dentro da faixa `NERVURA_PASSO` (50–60 mm), que deixa as nervuras mais compridas. Cada nervura para a 0,5 mm do envelope do botão, que é o maior entre o rebaixo, a aba (limite das travas abertas) e o corpo. Também desvia dos ressaltos e do tubo da guia de luz. Trechos com menos de 10 mm são descartados |
 | Rebaixo | Não mudou. A chapa na trava continua com 2,5 mm (o "piso de 1,5 mm" do P3 é a profundidade do rebaixo; ver a seção 24 da pesquisa). Como as nervuras couberam fora do envelope, não foi preciso reduzir o rebaixo |
-| Lastro | Moldura de 2 mm de parede e 3,5 mm de altura sobre o fundo, à direita e na frente, numa área sem botão em cima (não ocupa o espaço dos fios). O fundo de 2,4 mm fica inteiro. Aceita chapa de aço de até 89 × 69 × 3 mm, ou moedas. Prenda com fita dupla-face ou cola |
-| Pés de TPU 95A | Peça separada [pes_tpu.stl](../case/saida/pes_tpu.stl) / `.3mf`: 4 pés com sapata de Ø16 × 3 mm e pino de Ø11,7 × 0,7 mm, que entra no rebaixo de Ø12 × 1 mm dos cantos da base. Os mesmos rebaixos ainda aceitam pé de borracha de 10–12 mm. Imprima com a sapata na mesa. Se o pino ficar folgado, cole com cola de cianoacrilato |
+| Lastro | Até três molduras de 2 mm de parede e 5,5 mm de altura sobre o fundo, em áreas sem botão em cima (não ocupam o espaço dos fios) e a 15 mm ou mais da antena da DevKit. No padrão cabem duas: chapa de aço de até **89 × 69 × 5 mm** (à direita, na frente) e de até **39 × 50 × 5 mm** (atrás, à esquerda). O fundo de 2,4 mm fica inteiro. Aceita também moedas ou esferas de aço coladas com epóxi. Com as duas chapas, o case vai de ~735 g para ~1050 g |
+| Pés de TPU 95A | Peça separada [pes_tpu.stl](../case/saida/pes_tpu.stl) / `.3mf`: 4 pés com sapata de Ø16 × 3,6 mm (3 mm abaixo do fundo) e **haste em cogumelo**: haste de Ø3,3 mm no furo de 3,6 mm do fundo e cabeça de Ø4,8 mm com fenda de 1,2 mm, que trava 0,6 mm por lado sobre um ressalto de Ø8 × 1,6 mm por dentro. Não precisa de cola. O rebaixo raso da sapata (Ø16,6 × 0,6 mm) aceita pé adesivo de poliuretano de 10–16 mm. Os pés deslizam para longe das colunas dos fios dos botões quando preciso. Imprima com a sapata na mesa e 100 % de preenchimento. Calibre o furo no `teste_fixacao` |
+| Peça de teste de fixação | [teste_fixacao.stl](../case/saida/teste_fixacao.stl) e [teste_fixacao_macho.stl](../case/saida/teste_fixacao_macho.stl): insertos M3 em 4,0 / 4,1 / 4,2 mm, furos-guia de M2 (1,6 / 1,7 / 1,8) e de M3 (2,4 / 2,5 / 2,6), alojamentos de ímã com +0,1 / +0,2 / +0,3 mm, furo do pé, furo de M3 passante com rebaixo da cabeça e caudas de andorinha com 0,15 / 0,20 / 0,25 mm de folga. Cada medida vai gravada em relevo. Roteiro no [case/README.md](../case/README.md#antes-de-imprimir-o-tampo) |
+| Tampões | [tampao_24.stl](../case/saida/tampao_24.stl) e [tampao_30.stl](../case/saida/tampao_30.stl): disco de 27 / 34 mm sobre a face de cima e tubo de 24 / 30 mm com trava de 0,5 mm além do furo, que cabe no rebaixo das travas. Fecham um furo de botão sem uso (por exemplo, o UP de polegar no mixbox sem display) |
+| Furos horizontais em gota | Todo furo redondo em parede vertical (parafusos do USB de painel, jacks, ímãs do apoio de palma) sai em gota, com ponta de 45° para cima. O relatório lista cada furo horizontal com a forma (`furos_horizontais`) |
+| Antena | Verificação em planta: lastro a 15 mm ou mais da antena da DevKit; insertos, ímãs, jacks e chave a 10 mm ou mais (`antena` no relatório; no padrão, 57,4 e 62,8 mm) |
 | 3MF | Agora o gerador grava o 3MF a partir da malha do STL, com vértices compartilhados e sem data dentro do arquivo. O 3MF antigo da peça de teste tinha 24 bordas abertas no texto em relevo |
 | Guia de luz do LED de status | Tubo de Ø8,5 mm na face de baixo do tampo, até 3 mm acima da eletrônica, e bastão de Ø5 mm em PETG natural ([guia_luz.stl](../case/saida/guia_luz.stl)) com cabeça de Ø7 × 1 mm embutida na face de cima. A ponta fica 1 mm acima do LED RGB da DevKit. Detalhes abaixo |
 | Massa e centro de gravidade | Bloco `massa` em todo `relatorio.json`. Detalhes abaixo |
@@ -22,7 +26,7 @@ Melhorias P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) implementadas no 
 ```bash
 cd case
 ../.venv-cad/bin/python gerar_case.py                  # case padrão
-../.venv-cad/bin/python gerar_case.py --variantes      # as 10 variantes, uma por vez, as combinações e os layouts abaixo
+../.venv-cad/bin/python gerar_case.py --variantes      # as 15 flags, uma por vez, as combinações e os layouts abaixo (38 gerações)
 ../.venv-cad/bin/python gerar_case.py --duas-metades --acrilico --oled   # dá para combinar
 ```
 
@@ -47,12 +51,14 @@ Todo `relatorio.json` tem o bloco `massa`, com cada item em gramas, o total com 
 
 | Versão | Sem lastro | Com lastro | Centro de gravidade com lastro (x, y, z) |
 |---|---|---|---|
-| Padrão | 730 g | 874 g | 90,4; −35,1; 24,5 mm (centro do contorno: 86,5; −26) |
-| `--terminal-bandeira` | 708 g | 852 g | 90,5; −35,3; 20,2 mm |
-| `--alavanca` | 968 g | 1113 g | 78,9; −33,2; 26,3 mm (centro do contorno: 86,5; −32) |
-| `--carrier-v2` | 857 g | 977 g | 92,4; −62,0; 25,7 mm (centro do contorno: 86,5; −50,5) |
+| Padrão | 735 g | 1053 g | 88,8; −33,4; 20,9 mm (centro do contorno: 86,5; −26) |
+| `--terminal-bandeira` | 713 g | 1031 g | 88,9; −33,5; 17,3 mm |
+| `--alavanca` | 973 g | 1266 g | 83,9; −39,8; 23,6 mm (centro do contorno: 86,5; −32) |
+| `--carrier-v2` | 862 g | 1126 g | 89,6; −58,4; 22,8 mm (centro do contorno: 86,5; −50,5) |
+| `--tapete` | 801 g | 1119 g | 88,7; −33,0; 19,5 mm |
+| `--layout compacto` | 679 g | 945 g | — |
 
-Ou seja, o leverless fica bem mais leve que um Hit Box comercial (de chapa de aço ou alumínio). Para chegar perto de 1,7 kg, seria preciso uns 830 g a mais de lastro, que não cabem na moldura de 3 mm.
+O lastro é a soma das chapas de aço de 5 mm que cabem nas molduras. Mesmo com elas, o leverless fica mais leve que um Hit Box comercial (1,7 kg): faltariam uns 650 g, que não cabem no fundo sem engrossar o case. O bloco `apoio_na_mesa` dá a área de contato (804 mm² com os 4 pés; ~48 000 mm² com `--tapete`), a distância do centro de gravidade a cada pé e a margem até a borda do polígono de apoio (78,6 mm no padrão).
 
 ### Gabarito da arte do tampo
 
@@ -86,9 +92,9 @@ O gerador para com erro se um furo de botão, LED, haste, ímã ou janela sair d
 - **Verificação de distância:** o anel fica a pelo menos `FOLGA_ABAS_MIN` (1 mm) da aba de qualquer outro botão (menor: 1,75 mm, entre A1 e L3) e a 1 mm ou mais das cabeças dos parafusos e da borda da face de cima. O êmbolo não pode ficar abaixo do anel em nenhum modelo. A peça não pega o tampo nem os botões.
 - Sai em STL e 3MF: `tampo` e `protecao_aux`. Combina com `--oled`, `--terminal-bandeira` e `--duas-metades`. **Não combina com `--alavanca`:** no arcade stick, a fileira dos auxiliares fica a ~13 mm da borda de trás, e o anel sairia da face de cima. **Nem com `--acrilico`:** os anéis juntos pediriam um recorte único no acrílico. No layout compacto (31 mm entre os auxiliares), o anel do A1 ficaria a 0,75 mm do L3, e o gerador para com erro.
 
-### Apoio de palma e inclinação: não feitos
+### Inclinação: não feita
 
-Ficaram de fora. O padrão de torneio é plano (0°). Inclinar o case inteiro pede uma base em cunha, e com isso mudam a altura interna, a altura das USB-C, o lastro e quase todas as verificações. Inclinar só com pés mais altos atrás também não serve: 5° em 200 mm de profundidade dão 17,5 mm a mais nos pés de trás, que ficariam instáveis em TPU de Ø16 mm. Um apoio de palma separado não cabe na mesa de 256 mm junto do case. Se for preciso, o caminho mais simples é uma peça de apoio à parte, presa por baixo.
+O padrão de torneio é plano (0°). Inclinar o case inteiro pede uma base em cunha, e com isso mudam a altura interna, a altura das USB-C, o lastro e quase todas as verificações. Inclinar só com pés mais altos atrás também não serve: 5° em 200 mm de profundidade dão 17,5 mm a mais nos pés de trás, que ficariam instáveis em TPU de Ø16 mm. O apoio de palma ficou como peça à parte (`--apoio-palma`, abaixo).
 
 ### `--layout <nome>`: hitbox, espelhado e compacto
 
@@ -132,7 +138,7 @@ As posições dos botões ficam em [case/layouts/](../case/layouts/), um JSON po
 - Todo o layout é escalado a partir do LEFT, de 29 para 31 mm entre LEFT e DOWN (`PASSO_VARIANTE`; aceita de 30 a 31). O contorno do case e o layout padrão não mudam. Com `--carrier-v2`, a escala parte do ponto (x do LEFT, y do UP), para os botões não descerem sobre a placa da frente.
 - A base também sai de novo, porque as posições dos ressaltos e a cavidade do lastro dependem da posição dos botões.
 - Resultados completos em `case/saida/variantes/espacamento_31/relatorio.json`.
-- Menor folga entre abas: 3,13 mm (era 1,16 mm). Nervuras com passo de 50 mm nas duas direções. Os ressaltos ficaram nos mesmos lugares. A cavidade do lastro cai para 89 × 64,1 mm, porque o B1 desceu.
+- Menor folga entre abas: 3,13 mm (era 1,16 mm). Nervuras com passo de 50 mm nas duas direções. Os ressaltos ficaram nos mesmos lugares. A moldura maior do lastro cai para 89 × 64,1 mm, porque o B1 desceu.
 
 ### `--lados-inclinados`: grupos das mãos girados em sentidos opostos
 
@@ -151,7 +157,7 @@ O padrão usa a placa de bornes pronta, sem solda. Esta flag troca essa placa pe
 - **Fixação:** 4 suportes de Ø7 × 7 mm com parafuso M3 × 8 auto-atarraxante (furo-guia de 2,5 mm), com 15 mm livres de cada lado para os fios dos bornes.
 - **USB:** abertura de 13 × 9 mm na parede da frente; a boca do USB-C fica a 3,2 mm da face externa (centro a 10,2 mm do fundo). A DevKitC-1, que passa 1 mm da borda da placa, também cabe (portas a 0,38 mm da parede).
 - **LED de status:** a guia de luz vai junto com a DevKit (x = 40,5, y = −140,6 mm no leverless).
-- **Lastro:** a moldura fica menor (chapa de até 74 × 69 × 3 mm; 74 × 41 no arcade stick), por causa da placa.
+- **Lastro:** a moldura da frente fica menor (chapa de até 69 × 69 × 5 mm, mais a de 39 × 50 × 5 mm atrás; no arcade stick, só uma de 69 × 41 × 5 mm), por causa da placa.
 - **Arcade stick (`alavanca_carrier_v2`):** 984 g sem lastro e 1056 g com lastro; 6 parafusos no tampo (um a mais que no stick padrão); LED em x = 40,5, y = −109,5 mm.
 - **Verificações extras:** nenhum botão, com o espaço dos fios embaixo, sobre a placa e a faixa dos fios; USB-C na abertura da parede; portas da DevKitC-1 a 0,2 mm ou mais da parede.
 - **Esquema de ligação:** sai em `saida/variantes/carrier_v2/esquema_ligacao.svg` (o [esquema_ligacao.svg](esquema_ligacao.svg) do padrão é o da placa pronta).
@@ -218,6 +224,54 @@ O padrão usa a placa de bornes pronta, sem solda. Esta flag troca essa placa pe
 - Verificações extras: o espaço do módulo não pode tocar a base, o tampo, a placa de expansão e os fios, o espaço sob os botões, os botões e a alavanca.
 - Resultados em `case/saida/variantes/oled/relatorio.json` e `case/saida/variantes/alavanca_oled/relatorio.json`. Os modelos do [visualizador 3D](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/) mostram o display.
 
+### `--parafusos-por-baixo`: face de cima lisa
+
+- **Como é:** cada fixação vira um pilar de Ø8 mm impresso junto com o tampo, com o inserto M3 na ponta. O pilar desce até um ressalto baixo da base (Ø10 × 6,2 mm, 0,4 mm de folga na junta), e um parafuso **M3 × 12 de cabeça abaulada (ISO 7380)** entra por baixo, por um furo passante com rebaixo de 6,5 × 2 mm no fundo. O engate no inserto é de 5 mm (mínimo de 4 mm, verificado). O tampo não tem furo nenhum em cima, e o gabarito da arte sai sem os furos dos parafusos.
+- **Seis fixações (o padrão tem sete).** O pilar fica 0,5 mm longe da parede (no padrão, o ressalto encosta nela), e no canto da frente à esquerda ele cairia na faixa dos fios da placa de expansão. Os pilares dos cantos deslizam ao longo da parede lateral até o rebaixo da cabeça ficar a 1,4 mm ou mais do rebaixo dos pés.
+- **Por que é flag e não padrão:** o pilar de ~43 mm em PETG ainda não foi impresso, e acertar 6 pilares nos ressaltos às cegas é mais difícil que o padrão. A BOM, o guia de montagem e o visualizador descrevem os 7 M3 × 8 por cima. Vale virar padrão depois de uma unidade impressa e montada. Referência: o Hit Box abre pelo fundo.
+- Sai em STL e 3MF: `base` e `tampo`, com prévias do fundo e da face de baixo do tampo. Combina com `--oled`, `--alavanca`, `--acrilico`, `--duas-metades`, `--carrier-v2` e `--terminal-bandeira` (todas geradas no `--variantes`).
+- Verificações extras: pilares sem tocar o espaço dos botões, a placa com a faixa dos fios, a eletrônica e a base; engate mínimo; distância aos pés e ao lastro.
+
+### `--tapete`: tapete antiderrapante de TPU
+
+- Tapete de **TPU 85A** de 1,2 mm com o contorno do fundo ([tapete_tpu.stl](../case/saida/variantes/tapete/tapete_tpu.stl)), no lugar dos pés: ele já tem as 4 hastes em cogumelo, que entram nos mesmos furos do fundo. A área de contato vai de 804 para ~48 000 mm². O case pesa ~66 g a mais (801 / 1119 g).
+- Com `--parafusos-por-baixo`, o tapete tem furos para as cabeças dos parafusos (dá para abrir o case sem tirá-lo). Imprima com a face lisa na mesa, a 100 %.
+- **Não combina com `--alavanca`:** as cabeças dos parafusos do alçapão ficam abaixo do fundo. O gerador para com erro.
+
+### `--chave-trava`: chave física de trava (LOCK)
+
+- Berço para uma chave deslizante **SS12D00** (SPDT, 2 mm de curso) na parede de trás, no primeiro lugar livre a partir da esquerda (padrão: x = −19,4 mm, centro a 35 mm do fundo). Rasgo de 4,1 × 2,1 mm para a alavanca e **"LOCK"** gravado 0,6 mm por fora, do lado em que a chave trava.
+- **Ligação:** comum no GND, pino do lado do rótulo no **IO21** (pull-up interno). A tabela de pinos está em [pinout.md](pinout.md).
+- **Medidas da chave são estimativa** (corpo de 8,6 × 3,6 × 3,5 mm e alavanca de 1,5 × 1,5 × 4 mm, de distribuidores): confira na chave comprada e ajuste `CHAVE_CORPO` e `CHAVE_ALAVANCA`.
+- Sai em STL e 3MF: `base`, com a prévia das paredes. Verificado contra tampo, base, botões, eletrônica, faixa dos fios e espaço dos botões (0 mm³).
+
+### `--jacks N`: entradas P2 para acessibilidade
+
+- De 1 a 8 jacks P2 (3,5 mm) de painel, para chaves de contato seco (como no Xbox Adaptive Controller). Cada jack fica **em paralelo** com um botão, na ordem B1, B2, B3, B4, R1, R2, L1 e L2: a ponta (tip) vai no fio do GPIO do botão e a manga (sleeve) no GND.
+- Furos de 6,2 mm em gota (rosca M6 dos jacks de painel comuns, **estimativa**), passo de 15 mm, centro a 35 mm do fundo, com espaço de 12 × 18 × 12 mm reservado para o corpo. Ocupa a parede da direita, depois a de trás e depois a da esquerda, desviando do USB, do display e da chave de trava. O número de cada jack vai gravado por fora.
+- `--jacks 4`: parede da direita em y = −109, −94, −79 e −64 mm. A tabela completa (jack, botão, GPIO, parede, posição) sai em `jacks` no `relatorio.json` de [jacks_4/](../case/saida/variantes/jacks_4/) e [jacks_8_chave_trava/](../case/saida/variantes/jacks_8_chave_trava/).
+- Em torneio, uma entrada a mais em paralelo pode contar como "dois mecanismos para o mesmo input": veja [acessibilidade.md](acessibilidade.md).
+
+### `--bisel-frente`: borda da frente chanfrada
+
+- Chanfro de **6 × 2,8 mm (~25°)** na borda da frente do tampo, onde os pulsos apoiam, com transição de 40 mm nas laterais e quinas da frente com raio de 12 mm (os cantos de trás continuam R6). Deixa 1,2 mm de borda sobre a parede da frente.
+- **Não é 45°:** um bisel de 45° com 6 a 10 mm não cabe num tampo de 4 mm sem engrossar a parede. 25° é o maior que deixa a borda inteira.
+- O ressalto do canto da frente acompanha a quina maior. O botão mais perto do bisel (UP) fica a 38,2 mm dele. O gabarito da arte usa a linha de corte nova (244 × 192 mm, com os cantos da frente arredondados).
+- Sai em STL e 3MF: `base` e `tampo`.
+
+### `--apoio-palma`: apoio de palma separado
+
+- Duas metades ocas de **123,8 × 80 × 56,4 mm** (cabem na mesa), com nervuras por dentro e 4 pés de TPU cada (os mesmos do case). A face de cima fica no nível do tampo encostado no case e cai 2,5° para quem joga (54 mm atrás, 50,5 mm na frente).
+- Presas por **8 ímãs de 10 × 3 mm**: 4 em bossas na parede da frente da base (alojamentos de Ø10,2 mm em gota, abertos por dentro) e 2 em cada metade, de frente para eles, com 0,5 mm de folga ao case. As metades não se prendem uma na outra.
+- Imprima cada metade com a face de cima na mesa: o STL já sai girado 177,5°, com a face inclinada apoiada. ~347 g de PETG no par.
+- Sai em STL e 3MF: `base`, `apoio_palma_esq` e `apoio_palma_dir`. **Não combina com `--duas-metades`.** Combina com `--bisel-frente` (gerado no `--variantes`).
+
+### Layouts `mixbox` e `polegar_duplo`
+
+- **`--layout mixbox`:** WASD na mão esquerda: LEFT, DOWN e RIGHT numa fileira reta (0, 29 e 58 mm) e o UP acima, entre LEFT e DOWN (14,5; 29). A fileira dos auxiliares sobe para y = 51. O lugar do UP de polegar fica livre e recebe o display com `--oled` (x = 73, y = −66). O lastro de trás muda de lugar (33,9 × 31 × 5 mm, a 19,1 mm da antena).
+- **`--layout polegar_duplo`:** o R3 desce para a frente (108; −62), como segundo botão de polegar ao lado do UP, e a fileira dos auxiliares fica com S1, S2, A1 e L3. A moldura maior do lastro fica com 64,2 × 69 mm.
+- O firmware não muda: cada nome continua no mesmo GPIO. As posições são escolha de projeto; confira o alcance com a peça de teste. O formato do JSON está em [case/README.md](../case/README.md#layouts).
+
 ## Combinações
 
 O `--variantes` gera, além de cada flag sozinha, as combinações abaixo. As outras também funcionam pela linha de comando, menos as recusadas na seção `--alavanca`.
@@ -234,6 +288,12 @@ O `--variantes` gera, além de cada flag sozinha, as combinações abaixo. As ou
 | `oled_terminal_bandeira_protecao_aux` | `--terminal-bandeira --protecao-aux --oled` | Leverless baixo, com anéis e display |
 | `layout_espelhado`, `layout_compacto` | `--layout espelhado`, `--layout compacto` | Os outros dois layouts |
 | `layout_espelhado_oled` | `--layout espelhado --oled` | Canhoto com o display no canto de trás à direita |
+| `layout_mixbox`, `layout_polegar_duplo`, `layout_mixbox_oled` | `--layout mixbox`, `--layout polegar_duplo`, `--layout mixbox --oled` | Os layouts novos; no mixbox, o display vai no lugar do UP de polegar |
+| `jacks_4` | `--jacks 4` | 4 jacks na parede da direita |
+| `jacks_8_chave_trava` | `--jacks 8 --chave-trava` | 8 jacks na parede da direita e a chave de trava na de trás |
+| `alavanca_oled_chave_trava` | `--alavanca --chave-trava --oled` | Arcade stick com trava |
+| `oled_parafusos_por_baixo`, `alavanca_oled_parafusos_por_baixo`, `acrilico_parafusos_por_baixo`, `duas_metades_parafusos_por_baixo`, `carrier_v2_parafusos_por_baixo`, `terminal_bandeira_parafusos_por_baixo` | `--parafusos-por-baixo` com `--oled`, `--alavanca --oled`, `--acrilico`, `--duas-metades`, `--carrier-v2` e `--terminal-bandeira` | Parafusos por baixo em cada família de case |
+| `bisel_frente_apoio_palma` | `--bisel-frente --apoio-palma` | Borda chanfrada com o apoio de palma |
 
 **Display sob o acrílico.** O acrílico fica inteiro sobre o display, que aparece através dele e fica protegido. Se houver arte impressa entre o tampo e o acrílico, recorte nela a área visível: ela está no gabarito, na camada `MARCACAO_DISPLAY` do DXF e no retângulo verde tracejado do SVG (não é para cortar o acrílico). Os ímãs desviam da placa do módulo.
 
@@ -260,14 +320,19 @@ Rodam a cada geração, no padrão e em cada variante. Todas passaram:
 - guia de luz: não toca a eletrônica, o tampo nem os botões, e o tubo fica fora do espaço dos botões;
 - terminal bandeira: cabe na vertical e tem direção livre em cada botão; proteção dos auxiliares: distância às outras abas, aos parafusos e à borda, e êmbolo acima do anel;
 - alçapão: distância ao lastro, pés, ressaltos, suportes e paredes; ressaltos abaixo da alavanca; tampa sem interferência;
-- gabarito da arte: furos dentro da linha de corte. A altura de montagem da alavanca só gera aviso.
+- gabarito da arte: furos dentro da linha de corte. A altura de montagem da alavanca só gera aviso;
+- antena: lastro a 15 mm ou mais e peças pequenas de metal a 10 mm ou mais, em planta;
+- furos horizontais: nenhum redondo (todos em gota ou retangulares, de ponte curta);
+- pés: haste do comprimento do furo, sapata abaixo do fundo, longe das colunas dos fios e, com `--parafusos-por-baixo`, longe do rebaixo das cabeças;
+- parafusos por baixo, bisel, chave, jacks e apoio de palma: interferência zero e distâncias mínimas de cada um (ver as seções acima).
 
 ## Recomendações de impressão
 
-- **Material: PETG** no tampo, na base e nas metades. PLA não é recomendado, porque amolece a cerca de 59 °C. TPU 95A só nos pés.
+- **Material: PETG** no tampo, na base e nas metades; **ASA ou ABS** (em impressora fechada) se o controle for ficar no carro ou no sol. PLA não é recomendado, porque amolece a cerca de 59 °C. TPU 95A nos pés e TPU 85A no tapete. Ver a [seção 25 da pesquisa](pesquisa-case.md#25-material-por-uso-e-temperatura-do-inserto-r2-p233).
+- **Insertos:** ferro de solda a +10 °C acima da temperatura de impressão do material.
 - **Contra empenamento:** use brim de 5–8 mm na base e no tampo, que são peças grandes e planas. Os cantos do case já são arredondados (R6). Também ajudam a mesa limpa, sem ventilação forte nas primeiras camadas, e não tirar a peça da mesa enquanto estiver quente.
 - **Tampo:** com a face de cima na mesa (nervuras para cima), sem suporte. Use 4 a 5 perímetros e 25 % ou mais de preenchimento.
 - **Base:** com o fundo na mesa, sem suporte.
 - **Pés:** com a sapata na mesa e 100 % de preenchimento.
 - **Metades:** imprima uma peça de cada vez. Teste o encaixe das caudas antes de colar.
-- Imprima primeiro a peça de teste ([teste_encaixe.stl](../case/saida/teste_encaixe.stl)). O furo de 24,3 com chapa de 3,0 também serve para conferir a trava em chapa mais grossa.
+- Imprima primeiro a peça de teste ([teste_encaixe.stl](../case/saida/teste_encaixe.stl)) e a de fixação ([teste_fixacao.stl](../case/saida/teste_fixacao.stl)). O furo de 24,3 com chapa de 3,0 também serve para conferir a trava em chapa mais grossa.

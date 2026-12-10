@@ -18,8 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HW = os.path.dirname(HERE)
 REPO = os.path.dirname(HW)
 PROJ = "leverless_carrier"
-TITLE = "Leverless ESP32-S3 Carrier v2.0"
-REV = "2.0"
+TITLE = "Leverless ESP32-S3 Carrier v2.1"
+REV = "2.1"
 DATE = "2026-12-09"
 SYMDIR = "/usr/share/kicad/symbols"
 NS = uuid.UUID("6c1f6a52-5b0e-4f0e-9d7c-1e2a3b4c5d6e")
@@ -55,6 +55,26 @@ FP_SOT6 = "Package_TO_SOT_SMD:SOT-23-6"
 FP_TB = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal"
 FP_NH = f"{PROJ}:JST_NH_B5P-SHF-1AA_1x05_P2.50mm_Vertical"
 FP_USBC = f"{PROJ}:USB_C_Receptacle_HRO_TYPE-C-31-M-12_Borda"
+FP_R0805 = "Resistor_SMD:R_0805_2012Metric"
+FP_C0805 = "Capacitor_SMD:C_0805_2012Metric"
+FP_BROOK = "Connector_PinHeader_2.54mm:PinHeader_2x10_P2.54mm_Vertical"
+FP_PH4 = "Connector_JST:JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal"
+FP_PH2 = "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical"
+FP_JACK = "Connector_Audio:Jack_3.5mm_Switronic_ST-005-G_horizontal"
+
+# Header "Brook" de 20 vias (2x10, 2,54 mm), na numeração do footprint da placa oficial GP2040-CE
+# "RP2040 Basic Breakout Board" v5.3E (OpenStickCommunity/Hardware, arquivo EasyEDA "PCB - RP2040
+# Baisc Breakout Board v5.3E.json", conector H1 = PZ254V-12-20P, LCSC C492427). Lá os pinos 1 e 2 são
+# VCC (+5V): aqui ficam SEM ligação (o padrão Brook manda não usar o VCC). Nomes Brook: 1P = B3,
+# 2P = B4, 3P = R1, 4P = L1, 1K = B1, 2K = B2, 3K = R2, 4K = L2.
+BROOK_PINS = {"1": None, "2": None, "3": "GND", "4": "GND", "5": "L2", "6": "R2", "7": "B2", "8": "B1",
+              "9": "GND", "10": "L1", "11": "R1", "12": "B4", "13": "B3", "14": "S2", "15": "A1", "16": "S1",
+              "17": "LEFT", "18": "RIGHT", "19": "DOWN", "20": "UP"}
+# JST PH de 4 vias do chicote Brook (mesma placa: CN12 = S4B-PH-K-S, LCSC C157926): 1 = A2, 2 = L3,
+# 3 = R3, 4 = GND. Não há A2 neste controle: o pino 1 fica sem ligação.
+PH4_PINS = {"1": None, "2": "L3", "3": "R3", "4": "GND"}
+# Jacks de 3,5 mm para chaves assistivas (contato seco: ponta = sinal, corpo = GND), opcionais
+JACKS = [("J30", "B1"), ("J31", "B2"), ("J32", "B3")]   # J10..J26 são os bornes
 
 
 def uid(name):
@@ -142,7 +162,8 @@ def connectivity():
         tb = f"J{10 + k}"
         nets[(tb, "1")] = ext
         nets[(tb, "2")] = "GND"
-        part(tb, "Connector_Generic:Conn_01x02", "Borne_2P_3.5mm", FP_TB, button=name, gpio=b["gpio"])
+        part(tb, "Connector_Generic:Conn_01x02", "Borne_2P_3.5mm", FP_TB,
+             button=name, gpio=b["gpio"])
         rs, rp, cf = f"R{1 + k}", f"R{21 + k}", f"C{1 + k}"
         nets[(rs, "1")], nets[(rs, "2")] = ext, sig
         nets[(rp, "1")], nets[(rp, "2")] = sig, "+3V3"
@@ -151,25 +172,63 @@ def connectivity():
         part(rp, "Device:R", R_PULLUP, FP_R, dnp=True, lcsc="C25804", chan=name)
         part(cf, "Device:C", C_FILTER, FP_C, dnp=True, lcsc="C1588", chan=name)
 
-    # ---- ESD: SRV05-4 com VCC no 3V3, cada um com 100 nF local
+    # ---- ESD: SRV05-4; pino 5 (referência) no 3V3 por 100 k (R2-P2.27), com 100 nF local no pino 5.
+    # Sem o resistor, um surto positivo despejaria corrente direto no trilho de 3V3 do ESP32-S3 e do OLED.
+    # Com ele, a referência flutua (até ~6 V num surto) e os 330 R em série limitam a ~7 mA a corrente
+    # que sobra para os diodos do GPIO. O footprint aceita 0 R para voltar à ligação direta.
     for gi, (ref, chans) in enumerate(ESD_GROUPS):
         for pin, name in zip(SRV_IO_PINS, chans):
             nets[(ref, pin)] = f"BTN_{name}_EXT"
-        nets[(ref, "5")] = "+3V3"
+        refnet = f"ESD_REF_{ref}"
+        nets[(ref, "5")] = refnet
         nets[(ref, "2")] = "GND"
         part(ref, "Power_Protection:SRV05-4", "SRV05-4", FP_SOT6, lcsc="C2687126", chans=chans)
         cref = f"C{21 + gi}"
-        nets[(cref, "1")], nets[(cref, "2")] = "+3V3", "GND"
+        nets[(cref, "1")], nets[(cref, "2")] = refnet, "GND"
         part(cref, "Device:C", "100nF", FP_C, lcsc="C14663", near=ref)
+        rref = f"R{50 + gi}"
+        nets[(rref, "1")], nets[(rref, "2")] = refnet, "+3V3"
+        part(rref, "Device:R", "100k", FP_R, lcsc="C25803", near=ref)
+    # o canal livre do U5 protege a chave de trava (R2-P2.11)
+    nets[("U5", SRV_IO_PINS[2])] = "LOCK_EXT"
 
     # ---- alavanca JLF (JST NH 5 vias), em paralelo com os bornes dos direcionais (lado protegido)
     for pin, n in JLF_PINS.items():
         nets[("J4", pin)] = "GND" if n == "GND" else f"BTN_{n}_EXT"
     part("J4", "Connector_Generic:Conn_01x05", "JLF_JST_NH_5P", FP_NH)
 
+    # ---- chave física de trava (R2-P2.11): JST PH 2 vias -> SRV05-4 (U5) -> 330 R -> GPIO21 (J3-18)
+    assert OFFICIAL_J3[17] == "21"
+    nets[("J7", "1")], nets[("J7", "2")] = "LOCK_EXT", "GND"
+    part("J7", "Connector_Generic:Conn_01x02", "LOCK_JST_PH_2P", FP_PH2, dnp=True, lcsc="C131337")
+    nets[("R44", "1")], nets[("R44", "2")] = "LOCK_EXT", "LOCK"
+    part("R44", "Device:R", R_SERIES, FP_R, lcsc="C23138")
+    dk("J3", 18, "LOCK")
+
+    # ---- chicotes Brook (R2-P2.28): 2x10 e JST PH 4 vias em paralelo com os bornes (lado protegido)
+    for pin, n in BROOK_PINS.items():
+        if n:
+            nets[("J6", pin)] = "GND" if n == "GND" else f"BTN_{n}_EXT"
+    part("J6", "Connector_Generic:Conn_02x10_Odd_Even", "BROOK_2x10", FP_BROOK, dnp=True, lcsc="C492427")
+    for pin, n in PH4_PINS.items():
+        if n:
+            nets[("J8", pin)] = "GND" if n == "GND" else f"BTN_{n}_EXT"
+    part("J8", "Connector_Generic:Conn_01x04", "BROOK_JST_PH_4P", FP_PH4, dnp=True, lcsc="C157926")
+
+    # ---- entradas assistivas (R2-P2.49): jack 3,5 mm, ponta no canal do botão, corpo no GND (anel livre)
+    for ref, name in JACKS:
+        nets[(ref, "T")], nets[(ref, "S")] = f"BTN_{name}_EXT", "GND"
+        part(ref, "Connector_Audio:AudioJack3", "Jack_3.5mm", FP_JACK, dnp=True, jack=name)
+
     # ---- USB-C na carrier -> USBLC6-2SC6 -> 0 ohm -> GPIO19/20 da DevKit; VBUS -> Schottky -> 5V
-    for p in ("A1", "A12", "B1", "B12", "S1"):
+    for p in ("A1", "A12", "B1", "B12"):
         nets[("J5", p)] = "GND"
+    # blindagem (R2-P3.19): 0 R montado para o GND; 1 M e 4,7 nF/200 V em paralelo, não montados
+    nets[("J5", "S1")] = "USB_SHIELD"
+    for ref, val, fp, lcsc, dnp in (("R48", "0", FP_R0805, "C17477", False), ("R49", "1M", FP_R0805, "C17514", True),
+                                    ("C31", "4.7nF_200V", FP_C0805, "", True)):
+        nets[(ref, "1")], nets[(ref, "2")] = "USB_SHIELD", "GND"
+        part(ref, "Device:C" if ref.startswith("C") else "Device:R", val, fp, lcsc=lcsc, dnp=dnp)
     for p in ("A4", "A9", "B4", "B9"):
         nets[("J5", p)] = "VBUS"
     nets[("J5", "A5")], nets[("J5", "B5")] = "USB_CC1", "USB_CC2"
@@ -190,11 +249,23 @@ def connectivity():
     part("R43", "Device:R", "0", FP_R, lcsc="C21189")
     nets[("C20", "1")], nets[("C20", "2")] = "VBUS", "GND"
     part("C20", "Device:C", "100nF", FP_C, lcsc="C14663")
-    nets[("D1", "1")], nets[("D1", "2")] = "+5V", "VBUS"   # 1 = catodo, 2 = anodo
+    # VBUS (R2-P2.26): TVS unidirecional no conector; F1 = 0 R (ou PTC de 500 mA); 4,7 uF com 2,2 R em
+    # série depois dele (bulk amortecido, < 10 uF no total)
+    nets[("D2", "1")], nets[("D2", "2")] = "VBUS", "GND"    # 1 = catodo
+    part("D2", "Device:D_Zener", "SMAJ5.0A", "Diode_SMD:D_SMA", lcsc="C113952")
+    nets[("F1", "1")], nets[("F1", "2")] = "VBUS", "VBUS_F"
+    part("F1", "Device:Fuse", "0_ou_PTC_500mA", "Fuse:Fuse_0805_2012Metric", lcsc="C17477")
+    nets[("R45", "1")], nets[("R45", "2")] = "VBUS_F", "VBUS_RC"
+    part("R45", "Device:R", "2.2", FP_R, lcsc="C20686")
+    nets[("C30", "1")], nets[("C30", "2")] = "VBUS_RC", "GND"
+    part("C30", "Device:C", "4.7uF", FP_C0805, lcsc="C1779")
+    nets[("D1", "1")], nets[("D1", "2")] = "+5V", "VBUS_F"   # 1 = catodo, 2 = anodo
     part("D1", "Device:D_Schottky", "SS14", "Diode_SMD:D_SMA", lcsc="C2480")
 
     for i in range(1, 5):
         part(f"H{i}", "Mechanical:MountingHole", "MountingHole_M3", "MountingHole:MountingHole_3.2mm_M3")
+    refs = [p["ref"] for p in parts]
+    assert len(refs) == len(set(refs)), sorted(r for r in refs if refs.count(r) > 1)
     return parts, nets
 
 
@@ -293,6 +364,21 @@ def sch_place(parts):
     place["D1"] = (533.4, 368.3)
     for i in range(1, 5):
         place[f"H{i}"] = (254.0 + (i - 1) * 20.32, 393.7)
+    for gi in range(len(ESD_GROUPS)):
+        place[f"R{50 + gi}"] = (304.8, 50.8 + gi * 50.8)
+    for i, (ref, _) in enumerate(JACKS):
+        place[ref] = (215.9 + i * 38.1, 317.5)
+    place["J6"] = (546.1, 101.6)
+    place["J8"] = (546.1, 165.1)
+    place["J7"] = (546.1, 203.2)
+    place["R44"] = (571.5, 228.6)
+    place["D2"] = (482.6, 342.9)
+    place["F1"] = (558.8, 279.4)
+    place["R45"] = (558.8, 317.5)
+    place["C30"] = (558.8, 355.6)
+    place["R48"] = (342.9, 381.0)
+    place["R49"] = (355.6, 381.0)
+    place["C31"] = (368.3, 381.0)
     missing = [r for r in by if r not in place]
     assert not missing, missing
     return place
@@ -371,12 +457,19 @@ def build_schematic(parts, nets):
     notes = [
         (25.4, 15.24, "Canal de botão: borne (1 = sinal, 2 = GND) -> SRV05-4 (VCC no 3V3) -> R série 330 R -> GPIO."),
         (25.4, 19.05, "Pull-up 10k e 1 nF: footprints NÃO montados (DNP). O firmware usa o pull-up interno."),
+        (25.4, 22.86, "SRV05-4: pino 5 no 3V3 por 100 k (aceita 0 R), 100 nF no pino 5. Canal livre do U5 = trava (LOCK)."),
+        (190.5, 304.8, "Jacks 3,5 mm opcionais (chaves assistivas): ponta = canal do botão, corpo = GND. Ver docs/acessibilidade.md."),
+        (520.7, 76.2, "BROOK 2x10 (opcional, numeração da placa GP2040-CE Basic): 1 e 2 = VCC no padrão, SEM ligação aqui."),
+        (520.7, 80.01, "JST PH 4 vias (opcional): 1 = A2 (sem ligação), 2 = L3, 3 = R3, 4 = GND."),
+        (520.7, 190.5, "LOCK: chave de trava (opcional), fechada para o GND = travado. GPIO21 (J3-18), pull-up interno."),
         (330.2, 30.48, "J1 + J3: DevKitC-1 (fileiras a 22,86 mm, J3 pinos pares) ou YD-ESP32-S3 (25,4 mm, J3 ímpares)."),
         (330.2, 34.29, "Números = pinos da DevKit (pino 1 no lado da antena). J3 2x22: pino n da DevKit = 2n-1 e 2n."),
         (330.2, 215.9, "JLF: JST NH B5P-SHF-1AA. 1 = GND, 2 = Baixo, 3 = Cima, 4 = Direita, 5 = Esquerda (conferir)."),
         (381.0, 273.05, "USB-C da carrier -> USBLC6-2SC6 -> 0 R (DNP-able) -> GPIO20/19 (D+/D-) pelos pinos J3-19/20."),
         (381.0, 276.86, "VBUS -> SS14 -> 5V da DevKit (J1-21): impede retorno se a USB da própria DevKit também for ligada."),
         (381.0, 280.67, "Não ligue a USB nativa da DevKit e a USB-C da carrier ao mesmo tempo (as duas vão no mesmo par D+/D-)."),
+        (381.0, 284.48, "VBUS: TVS SMAJ5.0A no conector; F1 = 0 R (ou PTC 500 mA); 4,7 uF + 2,2 R depois dele (bulk amortecido)."),
+        (330.2, 368.3, "Blindagem do USB-C: 0 R (R48) para o GND; 1 M (R49) e 4,7 nF/200 V (C31) não montados, para a opção RC."),
     ]
     for (x, y, t) in notes:
         out.append(f'  (text "{t}" (exclude_from_sim no) (at {fmt(x)} {fmt(y)} 0)'
@@ -388,9 +481,10 @@ def build_schematic(parts, nets):
         f.write("\n".join(out) + "\n")
 
 
-SYM_LIBS = ("Connector_Generic", "Connector", "Device", "Power_Protection", "Mechanical")
-FP_LIBS = ("Connector_PinSocket_2.54mm", "Connector_PinHeader_2.54mm", "Connector_USB", "TerminalBlock_Phoenix",
-           "Resistor_SMD", "Capacitor_SMD", "Package_TO_SOT_SMD", "Diode_SMD", "MountingHole")
+SYM_LIBS = ("Connector_Generic", "Connector", "Connector_Audio", "Device", "Power_Protection", "Mechanical")
+FP_LIBS = ("Connector_PinSocket_2.54mm", "Connector_PinHeader_2.54mm", "Connector_USB", "Connector_JST",
+           "Connector_Audio", "TerminalBlock_Phoenix", "Resistor_SMD", "Capacitor_SMD", "Package_TO_SOT_SMD",
+           "Diode_SMD", "Fuse", "MountingHole")
 
 
 def write_tables():
@@ -436,7 +530,7 @@ def write_project():
         "net_settings": {
             "classes": [nc("Default", 0.25), nc("Power", 0.6)],
             "meta": {"version": 4},
-            "netclass_patterns": [{"netclass": "Power", "pattern": p} for p in ("+3V3", "+5V", "VBUS", "GND")],
+            "netclass_patterns": [{"netclass": "Power", "pattern": p} for p in ("+3V3", "+5V", "VBUS", "VBUS_F", "GND")],
         },
         "meta": {"filename": PROJ + ".kicad_pro", "version": 3},
         "pcbnew": {"page_layout_descr_file": ""},
@@ -445,6 +539,15 @@ def write_project():
     }
     with open(os.path.join(HW, PROJ + ".kicad_pro"), "w") as f:
         json.dump(pro, f, indent=2)
+    write_dru(HW, PROJ)
+
+
+def write_dru(destdir, proj):
+    """Regras da JLCPCB (R2-P2.25): o kicad-cli lê <projeto>.kicad_dru junto do .kicad_pro."""
+    with open(os.path.join(HERE, "jlcpcb-2l-1oz.kicad_dru"), encoding="utf-8") as f:
+        rules = f.read()
+    with open(os.path.join(destdir, proj + ".kicad_dru"), "w", encoding="utf-8") as f:
+        f.write(rules)
 
 
 if __name__ == "__main__":

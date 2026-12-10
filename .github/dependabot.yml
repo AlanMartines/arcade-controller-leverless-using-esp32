@@ -1,5 +1,9 @@
-# Atualizações das actions (fixadas por SHA) e das ferramentas Python com
-# versão exata. Uma PR por grupo, uma vez por semana.
+# Atualizações das actions (fixadas por SHA), das ferramentas Python (locks
+# com hash: o Dependabot atualiza o .txt; confira se o .in continua batendo e,
+# na dúvida, regere com o comando do cabeçalho do .in) e das dependências de
+# desenvolvimento das páginas (Playwright e cia.). Uma PR por grupo, uma vez por
+# semana. As bibliotecas copiadas em docs/ (ESP Web Tools, three.js) não são
+# pacotes npm do repositório: atualize com firmware/tools/atualizar_vendor.sh.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -32,3 +36,12 @@ updates:
     commit-message:
       prefix: "Case"
 
+  - package-ecosystem: npm
+    directory: /firmware/web
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Web"

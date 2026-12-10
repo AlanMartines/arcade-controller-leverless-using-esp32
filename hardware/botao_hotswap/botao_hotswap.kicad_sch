@@ -1,0 +1,308 @@
+(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0")
+  (uuid "2911f2ed-9458-5bd1-af4a-192ce81d13e9") (paper "A4")
+  (title_block (title "Leverless - botão hot-swap MX v1.0") (date "2026-12-09") (rev "1.0") (comment 1 "Chave MX + soquete Kailh por baixo + 2 abas de 2,8 x 0,5 mm (SINAL e GND)") (comment 2 "Gerado por hardware/botao_hotswap/scripts/gerar.py - não edite à mão"))
+  (lib_symbols
+(symbol "Switch:SW_Push"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(property "Reference" "SW"
+			(at 1.27 2.54 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "SW_Push"
+			(at 0 -1.524 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 5.08 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 0 5.08 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Push button switch, generic, two pins"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "ki_keywords" "switch normally-open pushbutton push-button"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(symbol "SW_Push_0_1"
+			(circle
+				(center -2.032 0)
+				(radius 0.508)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0 1.27) (xy 0 3.048)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(circle
+				(center 2.032 0)
+				(radius 0.508)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.54 1.27) (xy -2.54 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(pin passive line
+				(at -5.08 0 0)
+				(length 2.54)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 5.08 0 180)
+				(length 2.54)
+				(name "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Connector_Generic:Conn_01x01"
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(property "Reference" "J"
+			(at 0 2.54 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "Conn_01x01"
+			(at 0 -2.54 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "ki_keywords" "connector"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "ki_fp_filters" "Connector*:*_1x??_*"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(symbol "Conn_01x01_1_1"
+			(rectangle
+				(start -1.27 1.27)
+				(end 1.27 -1.27)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(rectangle
+				(start -1.27 0.127)
+				(end 0 -0.127)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(pin passive line
+				(at -5.08 0 0)
+				(length 3.81)
+				(name "Pin_1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+  )
+  (symbol (lib_id "Switch:SW_Push") (at 101.6 76.2 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes) (uuid "058e18ad-bb2a-5c15-af4a-bda8cfb10dea")
+    (property "Reference" "SW1" (at 101.6 68.58 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "MX_hotswap" (at 101.6 71.12 0) (effects (font (size 1.27 1.27))))
+    (property "Footprint" "botao_hotswap:Kailh_MX_Hotswap_CPG151101S11" (at 101.6 76.2 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "~" (at 101.6 76.2 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "LCSC" "C2803348" (at 101.6 76.2 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (pin "1" (uuid "c61496e5-090e-55d1-82fb-4b247c13e769"))
+    (pin "2" (uuid "090b56a8-5b42-5f76-b37f-39c84f2b063b"))
+    (instances (project "botao_hotswap" (path "/2911f2ed-9458-5bd1-af4a-192ce81d13e9" (reference "SW1") (unit 1))))
+  )
+  (wire (pts (xy 96.52 76.2) (xy 91.44 76.2)) (stroke (width 0) (type default)) (uuid "1222d487-c185-5272-8b79-4e3129b2443b"))
+  (global_label "SINAL" (shape passive) (at 91.44 76.2 180) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a8a18e36-1c9b-5882-90b4-3edf49a51511") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 91.44 76.2 0) (effects (font (size 1.27 1.27)) (hide yes))))
+  (wire (pts (xy 106.68 76.2) (xy 111.76 76.2)) (stroke (width 0) (type default)) (uuid "aba136e4-3f4d-58fb-93c3-1ff37f84db81"))
+  (global_label "GND" (shape passive) (at 111.76 76.2 0) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify left)) (uuid "61b9846f-fd94-5c50-9798-be5895e6a3c5") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 111.76 76.2 0) (effects (font (size 1.27 1.27)) (hide yes))))
+  (symbol (lib_id "Connector_Generic:Conn_01x01") (at 76.2 101.6 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes) (uuid "10b28b80-4d43-5802-b453-547ace46a732")
+    (property "Reference" "J1" (at 76.2 93.98 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "Aba_2.8mm_SINAL" (at 76.2 96.52 0) (effects (font (size 1.27 1.27))))
+    (property "Footprint" "botao_hotswap:Aba_2.8x0.5mm_Fenda" (at 76.2 101.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "~" (at 76.2 101.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "LCSC" "" (at 76.2 101.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (pin "1" (uuid "88195cb5-1fc2-5e7d-9011-2107cf3c33cb"))
+    (instances (project "botao_hotswap" (path "/2911f2ed-9458-5bd1-af4a-192ce81d13e9" (reference "J1") (unit 1))))
+  )
+  (wire (pts (xy 71.12 101.6) (xy 66.04 101.6)) (stroke (width 0) (type default)) (uuid "c381d43f-b753-5d45-b9aa-266a8ef8ced9"))
+  (global_label "SINAL" (shape passive) (at 66.04 101.6 180) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify right)) (uuid "b9ef47f8-f4da-5c9c-95bd-c693a4649965") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 66.04 101.6 0) (effects (font (size 1.27 1.27)) (hide yes))))
+  (symbol (lib_id "Connector_Generic:Conn_01x01") (at 127 101.6 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes) (uuid "84925540-6ce3-5041-a573-2db13f6f8fe4")
+    (property "Reference" "J2" (at 127 93.98 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "Aba_2.8mm_GND" (at 127 96.52 0) (effects (font (size 1.27 1.27))))
+    (property "Footprint" "botao_hotswap:Aba_2.8x0.5mm_Fenda" (at 127 101.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "~" (at 127 101.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "LCSC" "" (at 127 101.6 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (pin "1" (uuid "b6074d43-0a54-57f0-84ca-052d2ccb6798"))
+    (instances (project "botao_hotswap" (path "/2911f2ed-9458-5bd1-af4a-192ce81d13e9" (reference "J2") (unit 1))))
+  )
+  (wire (pts (xy 121.92 101.6) (xy 116.84 101.6)) (stroke (width 0) (type default)) (uuid "7aa3e626-9adf-5125-b10a-3401c3be81df"))
+  (global_label "GND" (shape passive) (at 116.84 101.6 180) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify right)) (uuid "3c01efc2-316f-59d0-bb62-34a888aab7b3") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 116.84 101.6 0) (effects (font (size 1.27 1.27)) (hide yes))))
+  (text "Placa redonda de 22 mm, 1.2 mm de espessura. Abas por baixo: SINAL vai ao borne do botão na carrier (pino 1), GND ao pino 2." (exclude_from_sim no) (at 50.8 127 0) (effects (font (size 1.524 1.524)) (justify left)) (uuid "39706757-09e2-5c80-bad2-125dadff19d1"))
+  (sheet_instances (path "/" (page "1")))
+  (embedded_fonts no)
+)

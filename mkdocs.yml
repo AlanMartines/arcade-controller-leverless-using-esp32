@@ -1,0 +1,124 @@
+# Site de documentação (R2-P1.24), gerado a partir de docs/*.md.
+#
+# Gerador do CI: MkDocs + Material, com versões exatas (testado localmente em
+# dezembro de 2026, sem nenhum aviso no modo estrito):
+#   pip install mkdocs==1.6.1 mkdocs-material==9.8.2
+#   PYTHONPATH=. mkdocs build --strict        # saída em site/
+# O Material entrou em manutenção (fim de vida anunciado para 5/5/2027). O
+# Zensical, sucessor do mesmo time, lê este mesmo arquivo e gera o site igual:
+#   pip install zensical==0.1.6
+#   PYTHONPATH=. zensical build               # sem --strict, ver abaixo
+# O Zensical 0.1.6 confere os links no Markdown antes das extensões, então os
+# links ../ (para fora de docs/) viram avisos nele; o --strict só vale no MkDocs.
+#
+# Os arquivos que não são Markdown em docs/ (index.html, gravar/,
+# configurar/, visualizador/, overlay/, treino/, social.png, regras.json...)
+# são copiados como estão, nos mesmos caminhos. A página inicial do site
+# continua sendo o docs/index.html, e as ferramentas no navegador continuam
+# em /gravar/, /configurar/, /visualizador/, /overlay/ e /treino/.
+#
+# Os .md de docs/ têm links para fora da pasta (../case/..., ../hardware/...).
+# A extensão docs_links.py (na raiz; por isso o PYTHONPATH=.) troca esses
+# links pelo endereço do arquivo no GitHub, só no HTML do site.
+#
+# Idiomas: o site é em pt-BR. Os resumos em inglês e espanhol são o
+# README.en.md e o README.es.md, na raiz (fora do site). O plugin
+# mkdocs-static-i18n não foi adotado porque o Zensical ainda não o suporta.
+
+site_name: Leverless ESP32-S3
+site_description: >-
+  Controle de luta aberto com ESP32-S3: leverless (só botões) ou arcade stick.
+  Firmware, case 3D e PCB gerados por código. Ainda sem teste em hardware.
+site_url: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/
+site_author: AlanMartines e colaboradores
+repo_url: https://github.com/AlanMartines/arcade-controller-leverless-using-esp32
+repo_name: AlanMartines/arcade-controller-leverless-using-esp32
+edit_uri: edit/main/docs/
+copyright: >-
+  Documentação sob CC BY 4.0 · código sob MIT · hardware e case sob
+  CERN-OHL-P-2.0
+
+docs_dir: docs
+site_dir: site
+use_directory_urls: true
+
+theme:
+  name: material
+  language: pt-BR
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep purple
+      accent: red
+      toggle:
+        icon: material/weather-night
+        name: Tema escuro
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep purple
+      accent: red
+      toggle:
+        icon: material/weather-sunny
+        name: Tema claro
+
+markdown_extensions:
+  - toc:
+      permalink: true
+      # Âncoras como as do GitHub (minúsculas, com acentos), para que os
+      # links do tipo wiring.md#contra-ruído-botões-fantasma funcionem.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - tables
+  - docs_links
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.superfences
+  - pymdownx.details
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: info
+    unrecognized_links: warn
+
+nav:
+  - Início: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/
+  - Usar:
+      - Manual de uso: uso.md
+      - Regras de torneio: torneio.md
+      - Compatibilidade: compatibilidade.md
+      - Problemas comuns: problemas.md
+      - Acessibilidade: acessibilidade.md
+      - Latência: latencia.md
+  - Montar:
+      - Lista de peças: bom.md
+      - Guia de montagem: montagem.md
+      - Ligação dos botões: wiring.md
+      - Mapa de pinos: pinout.md
+      - Variantes do case: case-variantes.md
+      - Montagens da comunidade: montagens.md
+  - Ferramentas no navegador:
+      - Modelo 3D: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/
+      - Gravar o firmware: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/
+      - Configurar o controle: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/configurar/
+      - Overlay para stream: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/overlay/
+      - Treino: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/treino/
+  - Projeto:
+      - Pedido de PID: pedido-pid.md
+      - Divulgação: divulgacao.md
+      - Pesquisa do case: pesquisa-case.md
+      - Pesquisa de melhorias (1ª): pesquisa-melhorias.md
+      - Pesquisa de melhorias (dez/2026): pesquisa-melhorias-2026-12.md
+      - Pesquisa de melhorias (rodada 2): pesquisa-melhorias-2026-12-r2.md

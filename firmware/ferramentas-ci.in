@@ -1,0 +1,15 @@
+# Ferramentas auxiliares do CI que não entram no build (dependências diretas).
+# Lock com hashes em ferramentas-ci.txt (mesmo comando do requirements-ci.in):
+#   uv pip compile --generate-hashes --python-version 3.12 \
+#     --python-platform x86_64-manylinux_2_39 \
+#     firmware/ferramentas-ci.in -o firmware/ferramentas-ci.txt
+# Instale com: pip install --require-hashes -r firmware/ferramentas-ci.txt
+# licenças (job reuse)
+reuse==6.3.0
+# auditoria dos workflows (job zizmor)
+zizmor==1.33.1
+# conformidade HID no kernel (job hid-kernel) e bancada HIL
+pytest==9.2.0
+# site de documentação (pages.yml; versões do mkdocs.yml)
+mkdocs==1.6.1
+mkdocs-material==9.8.2

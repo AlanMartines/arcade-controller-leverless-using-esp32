@@ -13,9 +13,15 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Todas as ferramentas Python vêm de locks com hash (R2-P1.22):
+#   firmware/requirements-ci.txt  PlatformIO, esptool, gcovr (build e testes)
+#   firmware/ferramentas-ci.txt   reuse, zizmor, pytest, mkdocs (auxiliares)
+#   case/requirements.txt         CadQuery e cia. (gerador do case)
+# Os .in ao lado dizem como regerar cada um.
+
 jobs:
   gerados:
-    name: Gerados em dia + versão + descritores
+    name: Gerados em dia + versão + descritores + pinos + vendor
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,9 +38,40 @@ jobs:
         run: python firmware/arduino/gerar_sketch.py --conferir
       - name: Descritores HID iguais ao snapshot
         run: python firmware/tools/conferir_descritores.py
+      - name: Pinos iguais em pins.h, cópias Arduino, pinout.md e wiring.md (R2-P1.13)
+        run: python firmware/tools/conferir_pinos.py
+      - name: Bibliotecas copiadas em docs/ iguais ao docs/vendor.json (R2-P2.42)
+        run: python firmware/tools/conferir_vendor.py
       - name: Scripts de shell (sintaxe)
         run: |
-          for f in firmware/tools/*.sh; do bash -n "$f"; done
+          for f in firmware/tools/*.sh hardware/scripts/*.sh; do bash -n "$f"; done
+
+  gravador:
+    name: Gravador web só com binários da release (R2-P1.20)
+    # Enquanto docs/gravar/firmware/*.bin estiver no git, cada parte tem de ter o
+    # mesmo SHA-256 da release da versão do manifest. Sem os .bin no git (o
+    # pages.yml publica os da release atestada), o passo só avisa.
+    runs-on: ubuntu-24.04
+    # Não bloqueia até a primeira release feita pelo release.yml novo: o .bin
+    # versionado hoje é um build local e a v2.1.0 não tem as partes separadas.
+    # Depois dessa release (e do Pages publicado por Actions), tire esta linha.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: SHA-256 das partes x SHA256SUMS-firmware.txt da release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! ls docs/gravar/firmware/*.bin >/dev/null 2>&1; then
+            echo "nenhum .bin do gravador no git: o pages.yml publica os da release"
+            exit 0
+          fi
+          versao=$(python3 -c "import json; print(json.load(open('docs/gravar/manifest.json'))['version'])")
+          gh release download "v$versao" --repo "$GITHUB_REPOSITORY" -p SHA256SUMS-firmware.txt -D "$RUNNER_TEMP" \
+            || { echo "::error::a release v$versao não existe (ou não tem SHA256SUMS-firmware.txt): tire os .bin do git"; exit 1; }
+          python3 firmware/tools/conferir_versao.py --somas-release "$RUNNER_TEMP/SHA256SUMS-firmware.txt"
 
   web:
     name: Protocolo WebHID (node --test)
@@ -52,6 +89,48 @@ jobs:
         # tudo o que está em test/.
         working-directory: firmware/web
         run: node --test
+
+  web-e2e:
+    name: Páginas no Chromium (Playwright + axe)
+    # R2-P1.12: roda o script "test:e2e" de firmware/web/package.json, com as
+    # dependências do package-lock.json. Enquanto não existirem, o job só avisa.
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: firmware/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Há testes de interface?
+        id: tem
+        run: |
+          if [ -f package-lock.json ] && node -e 'process.exit(require("./package.json").scripts?.["test:e2e"] ? 0 : 1)'; then
+            echo "sim=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::sem package-lock.json ou script test:e2e em firmware/web; nada a rodar"
+          fi
+      - name: Dependências (npm ci, sem scripts de instalação)
+        if: steps.tem.outputs.sim == '1'
+        run: npm ci --ignore-scripts
+      - name: Chromium do Playwright
+        if: steps.tem.outputs.sim == '1'
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Testes de interface
+        if: steps.tem.outputs.sim == '1'
+        run: npm run test:e2e
+      - name: Relatório
+        if: failure() && steps.tem.outputs.sim == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-e2e-relatorio
+          path: |
+            firmware/web/playwright-report/
+            firmware/web/test-results/
+          if-no-files-found: ignore
 
   testes:
     name: Testes nativos (Unity, ASan/UBSan, cobertura)
@@ -73,8 +152,8 @@ jobs:
         with:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('firmware/requirements-ci.txt', 'firmware/platformio.ini') }}
-      - name: Instalar PlatformIO e ferramentas (versões fixas)
-        run: pip install -r requirements-ci.txt
+      - name: Instalar PlatformIO e ferramentas (lock com hashes)
+        run: pip install --require-hashes -r requirements-ci.txt
       - name: Testes da lógica (Unity, no PC)
         run: pio test -e native
       - name: Testes com AddressSanitizer + UBSan (-Werror)
@@ -83,6 +162,38 @@ jobs:
         run: pio test -e native_cov
       - name: Cobertura (gcovr; o limite fica em firmware/gcovr.cfg)
         run: gcovr --print-summary
+      - name: Alvos de fuzz compilam (libFuzzer)
+        run: CXX=clang++ tools/fuzz.sh --so-compilar
+
+  hid-kernel:
+    name: Conformidade HID no kernel Linux (uhid)
+    # R2-P1.10: o kernel do runner recebe os descritores do firmware por
+    # /dev/uhid e os relatórios montados pelo lib/core; o pytest confere
+    # BTN_*/ABS_*, hat, um evento por botão e nenhum fantasma. Sem uhid no
+    # runner, os testes são pulados (aviso), não reprovados.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: firmware/ferramentas-ci.txt
+      - name: Ferramentas (lock com hashes)
+        run: pip install --require-hashes -r firmware/ferramentas-ci.txt
+      - name: Carregar o uhid
+        run: |
+          if ! sudo modprobe uhid 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" \
+              && sudo modprobe uhid \
+              || echo "::warning::módulo uhid indisponível neste runner; os testes serão pulados"
+          fi
+          ls -l /dev/uhid || true
+      - name: pytest (como root, para /dev/uhid e /dev/input)
+        run: sudo "$(command -v python)" -m pytest -v -p no:cacheprovider -rs firmware/tools/hid_kernel
 
   firmware:
     name: Build ESP32-S3 + partes do gravador web
@@ -91,6 +202,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # tags para o "git describe" do FW_BUILD
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -101,11 +213,39 @@ jobs:
         with:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('firmware/requirements-ci.txt', 'firmware/platformio.ini') }}
-      - name: Instalar PlatformIO e ferramentas (versões fixas)
-        run: pip install -r firmware/requirements-ci.txt
+      - name: Instalar PlatformIO e ferramentas (lock com hashes)
+        run: pip install --require-hashes -r firmware/requirements-ci.txt
       - name: Build do firmware
         working-directory: firmware
         run: pio run -e esp32s3
+      - name: Build do XInput composto (R2-P2.6, só compila; não vai para a release)
+        # env com -D LV_XINPUT_COMPOSITO: modo 10 (XInput + teclado/WebHID).
+        # Compilado à parte para não quebrar em silêncio; o gravador e a
+        # release continuam só com o esp32s3.
+        working-directory: firmware
+        run: pio run -e esp32s3_xinput_composito
+      - name: Pacotes da plataforma iguais ao snapshot (R2-P1.21)
+        # Só as linhas "nome @ versão (required: ...)": a primeira linha do
+        # "pio pkg list" muda com o ambiente.
+        working-directory: firmware
+        run: |
+          pio pkg list -e esp32s3 | grep ' @ ' > "$RUNNER_TEMP/pacotes.txt"
+          grep ' @ ' tools/pacotes.snapshot.txt | diff -u - "$RUNNER_TEMP/pacotes.txt" \
+            || { echo "::error::pacotes diferentes de firmware/tools/pacotes.snapshot.txt"; exit 1; }
+      - name: TinyUSB sem dcd_edpt_abort_xfer de verdade (R2-P3.3)
+        # docs/latencia.md assume que um relatório já armado não pode ser
+        # trocado (pior caso de 2 intervalos). Se a plataforma nova trouxer uma
+        # definição forte (T), a premissa mudou: revise a doc e o usb_saida.cpp.
+        run: |
+          lib=$(find ~/.platformio/packages/framework-arduinoespressif32-esp32s3-libs -name libarduino_tinyusb.a | head -n 1)
+          [ -n "$lib" ] || { echo "::error::libarduino_tinyusb.a não encontrada"; exit 1; }
+          nm -A "$lib" | grep -w dcd_edpt_abort_xfer || true
+          if nm "$lib" 2>/dev/null | grep -Eq ' T dcd_edpt_abort_xfer$'; then
+            echo "::error::dcd_edpt_abort_xfer agora tem definição forte na TinyUSB do core: revise docs/latencia.md (R2-P3.3)"
+            exit 1
+          fi
+          nm "$lib" | grep -Eq ' W dcd_edpt_abort_xfer$' \
+            || { echo "::error::o símbolo fraco dcd_edpt_abort_xfer sumiu; confira a TinyUSB do core"; exit 1; }
       - name: Partes do gravador web (falha se alguma cair na NVS)
         # Gera as partes e um manifest numa pasta temporária: o script para
         # com erro se bootloader, partições, boot_app0 ou app cobrirem a NVS
@@ -113,6 +253,32 @@ jobs:
         run: |
           firmware/tools/gerar_bin_web.sh --sem-build \
             --dir "$RUNNER_TEMP/gravar/firmware" --manifest "$RUNNER_TEMP/gravar/manifest.json"
+
+  check:
+    name: Análise estática (pio check, R2-P2.18)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: firmware/requirements-ci.txt
+      - name: Cache do PlatformIO
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-check-${{ runner.os }}-${{ hashFiles('firmware/requirements-ci.txt', 'firmware/platformio.ini') }}
+      - name: Instalar PlatformIO (lock com hashes)
+        run: pip install --require-hashes -r requirements-ci.txt
+      - name: cppcheck + clang-tidy (falha a partir de "medium")
+        run: pio check -e check --fail-on-defect=medium --skip-packages
 
   arduino:
     name: Sketch da Arduino IDE (arduino-cli)
@@ -161,7 +327,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install reuse==6.3.0
+          cache: pip
+          cache-dependency-path: firmware/ferramentas-ci.txt
+      - run: pip install --require-hashes -r firmware/ferramentas-ci.txt
       - run: reuse lint
 
   zizmor:
@@ -174,7 +342,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install zizmor==1.33.1
+          cache: pip
+          cache-dependency-path: firmware/ferramentas-ci.txt
+      - run: pip install --require-hashes -r firmware/ferramentas-ci.txt
       - name: Auditar .github/workflows
         env:
           # só leitura; usado nas checagens online (actions com falhas conhecidas, commits impostores)
@@ -182,7 +352,7 @@ jobs:
         run: zizmor --format=github .github/workflows/
 
   kicad:
-    name: KiCad (ERC + DRC)
+    name: KiCad (ERC + DRC + pinos pela netlist)
     runs-on: ubuntu-24.04
     container:
       image: kicad/kicad:9.0.8@sha256:cd1c0b6f3b35a1ad61ccfab1a5243ef0f7db554a7b6908dc942fca779598f865
@@ -205,6 +375,10 @@ jobs:
         run: |
           kicad-cli pcb drc --exit-code-violations --schematic-parity --severity-all \
             --format json -o "$RUNNER_TEMP/drc.json" leverless_carrier.kicad_pcb
+      - name: Cada rede BTN_* chega ao pino certo da DevKit (R2-P1.13)
+        run: |
+          kicad-cli sch export netlist --format kicadsexpr -o "$RUNNER_TEMP/carrier.net" leverless_carrier.kicad_sch
+          python3 ../firmware/tools/conferir_pinos.py --netlist "$RUNNER_TEMP/carrier.net"
       - name: Relatórios
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -229,8 +403,8 @@ jobs:
           cache-dependency-path: case/requirements.txt
       - name: Bibliotecas do OpenCascade
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa
-      - name: Dependências (cadquery, trimesh, numpy, pillow)
-        run: pip install -r case/requirements.txt
+      - name: Dependências (lock com hashes)
+        run: pip install --require-hashes -r case/requirements.txt
       - name: Gerar peças e verificar
         # sai com código 1 se alguma verificação de verificar() falhar
         run: python case/gerar_case.py

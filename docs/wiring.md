@@ -117,7 +117,9 @@ Os bornes `IO3` e `IO46`, que ficam no meio da fileira IO, **ficam vazios**: sã
 
 1. **Fio de GND em cadeia:** um fio só, que sai do borne `GND` da fileira IO (posição 1) e passa pelo segundo terminal de todos os botões. Ordem sugerida no desenho, em zigue-zague: `LEFT → DOWN → RIGHT → UP → B1 → B3 → B2 → B4 → R2 → R1 → L2 → L1 → R3 → L3 → A1 → S2 → S1`. Kits de fiação arcade já vêm com essa cadeia pronta. **Melhor ainda:** divida em 2 ou 3 ramos, cada um no seu borne `GND` (ver [Contra ruído](#contra-ruído-botões-fantasma)).
 2. **Sinal:** um fio do primeiro terminal de cada botão até o borne da tabela. Os terminais do botão são intercambiáveis: tanto faz qual é o sinal e qual é o GND.
-3. **Fio:** AWG 22–24, desencapado 5 mm, de preferência com ponteira (ilhós) ou ponta estanhada. Aperte o parafuso sem forçar: o borne de 3,5 mm é pequeno.
+3. **Fio:** AWG 22–24 com **ponteira isolada** (ilhós) crimpada na ponta que vai ao borne. Use a ponteira do tamanho do fio (0,34 mm² para AWG 22, 0,25 mm² para AWG 24; tubo de 6 a 8 mm) e o alicate de ponteira. Aperte o parafuso sem forçar: o borne de 3,5 mm é pequeno. Reaperte todos depois das primeiras horas de uso.
+   - **Não estanhe a ponta do fio.** Sob a pressão do parafuso, a solda escoa aos poucos (fluência a frio), a conexão afrouxa e o botão começa a falhar de vez em quando.
+   - Sem ponteira, o fio desencapado (5 mm, pernas torcidas) é melhor que a ponta estanhada.
 4. **Não ligue nada** em `5V`, `3.3V`, `RST`, `IO0`, `IO3`, `IO45`, `IO46`, `IO19`, `IO20`, `RX` e `TX`.
 5. Deixe ~15 mm de folga na frente de cada fileira de bornes para os fios dobrarem. O case já reserva esse espaço.
 
@@ -139,9 +141,11 @@ O firmware também ajuda: o tempo de debounce é configurável, e há uma confir
 
 Não use acendedor piezoelétrico nem outra fonte de faísca: o pulso pode danificar o ESP32-S3.
 
+**Autoteste de curtos.** Depois de montar, rode o autoteste pelo configurador ou pela página do Wi-Fi ([uso.md](uso.md#autoteste-de-curtos)). Ele acha dois fios de sinal encostados um no outro. Um fio de sinal encostado no GND aparece como [entrada presa](uso.md#entrada-presa). Outros sintomas e soluções: [problemas.md](problemas.md).
+
 ## Com a PCB carrier v2 (opcional)
 
-A placa de expansão pronta continua sendo o padrão. A carrier v2 da pasta [hardware/](../hardware/) é uma alternativa que **nunca foi fabricada nem testada**. O case dela é `gerar_case.py --carrier-v2`.
+A placa de expansão pronta continua sendo o padrão. A carrier v2 (revisão v2.1) da pasta [hardware/](../hardware/) é uma alternativa que **nunca foi fabricada nem testada**. O case dela é `gerar_case.py --carrier-v2`.
 
 - **DevKit:** serve a **DevKitC-1** (fileira interna, marcada "C1") e a **YD-ESP32-S3** (fileira externa, marcada "YD"). As duas usam a mesma fileira J1.
 - **Botões:** cada um tem um **borne de parafuso de 2 vias** com o nome na serigrafia: 1 = sinal, 2 = GND. São 2 fios por botão, sem GND em cadeia. Os bornes ficam nas bordas da placa, com a entrada dos fios para fora; os parafusos ficam por cima.
@@ -149,6 +153,20 @@ A placa de expansão pronta continua sendo o padrão. A carrier v2 da pasta [har
 - **Alavanca:** a JLF entra no conector **JST NH** de 5 vias (`JLF`), em paralelo com os bornes das direções. O chicote precisa do housing H5P-SHF-AA na ponta da placa. Ordem adotada na placa: 1 GND, 2 Baixo, 3 Cima, 4 Direita, 5 Esquerda (Arcade Otaku Wiki). As fontes divergem (compare com a tabela do vendedor [acima](#com-alavanca-arcade-stick)): **confira com o multímetro**. Se sair trocado, a orientação ou o remapeamento resolvem sem mexer no fio.
 - **Pull-up e 1 nF:** os lugares existem na placa, mas vêm vazios. Monte os dois juntos, e só se houver ruído.
 - **Display:** o conector `EXP` (3V3, GND, GPIO41/SDA, GPIO42/SCL) é o do display OLED I²C (ver [Display OLED](#display-oled-opcional)).
+- **Conectores opcionais da v2.1** (não montados; pinagem em [hardware/README.md](../hardware/README.md)): JST PH de 2 vias para a chave de trava (pino 1 = sinal, vai ao `IO21`; pino 2 = GND); barra 2×10 para o chicote de 20 vias da Brook e JST PH de 4 vias (L3, R3), em paralelo com os bornes; 3 jacks de 3,5 mm para `B1`, `B2` e `B3` (ponta = sinal, corpo = GND). O VCC do chicote Brook não é ligado. **Confira o chicote com o multímetro.**
+
+## Extras opcionais
+
+Todos ligam aos bornes da mesma placa de expansão. Os GPIOs estão em [pinout.md](pinout.md#extras-opcionais).
+
+| Extra | Borne do sinal | Outro terminal | Observação |
+|---|---|---|---|
+| Chave de trava LOCK (ex.: SS12D00, liga-desliga) | `IO21` | `GND` | Dois terminais da chave: o comum e um dos lados. Fechada = travado. Sem chave, nada muda |
+| Buzzer piezo passivo (sugestão) | `IO39` | `GND` | Precisa pôr `kBuzzer = 39` no `pins.h` e gravar. Use buzzer **passivo** (sem oscilador interno) de 3 V |
+| Saída serial do overlay (sugestão) | `IO40` → RX do cabo USB-serial | `GND` do cabo | Cabo USB-TTL de **3,3 V**. Não ligue o VCC do cabo. Precisa pôr `kOverlayUartTx = 40` e gravar |
+| Jack de 3,5 mm para acessibilidade | o borne do botão que ele aciona | `GND` | Em paralelo com o botão. Ver [acessibilidade.md](acessibilidade.md) |
+
+A chave LOCK fica visível no case para o juiz. O borne `IO21` é vizinho dos pinos da USB (`IO19`, `IO20`): confira duas vezes antes de apertar.
 
 ## Sem PCB (protótipo)
 

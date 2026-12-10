@@ -1,0 +1,9 @@
+regex,rotacao,dx_mm,dy_mm,fonte,conferido_na_previa_jlcpcb
+^R_0603_,0,0,0,sem correção (passivo simétrico; nenhuma tabela pede correção),não
+^R_0805_,0,0,0,sem correção (passivo simétrico; nenhuma tabela pede correção),não
+^C_0603_,0,0,0,sem correção (passivo simétrico; nenhuma tabela pede correção),não
+^C_0805_,0,0,0,sem correção (passivo simétrico; nenhuma tabela pede correção),não
+^Fuse_0805_,0,0,0,sem correção (passivo simétrico),não
+^SOT-23,180,0,0,Fabrication-Toolkit plugins/transformations.csv (commit 038cd1d); o JLCKicadTools (50ab537) diz -90: CONFIRA o pino 1 na prévia,não
+^D_SMA,0,0,0,nenhuma das tabelas corrige D_SMA; CONFIRA a faixa do catodo na prévia,não
+^USB_C_Receptacle_HRO_TYPE-C-31-M-12,180,0,0,JLCKicadTools cpl_rotations_db.csv (commit 50ab537),não

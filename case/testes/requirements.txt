@@ -1,0 +1,4 @@
+# Testes do gerador do case com Hypothesis (rodam em cima do .venv-cad).
+# Uso em case/testes/README.md.
+hypothesis==6.122.3
+pytest==8.3.4

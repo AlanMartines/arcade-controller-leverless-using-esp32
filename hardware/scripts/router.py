@@ -15,6 +15,7 @@ VIA_R = 0.3          # via pad radius
 B_COST = 3.0         # B.Cu is the GND plane: discourage routing there
 VIA_COST = 30.0
 TURN_COST = 0.7      # per 45 degrees
+MAX_EXPAND = 1_200_000  # desiste da ligação depois de tantos estados (falha rápida; gen_board tenta de novo)
 DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
 
 
@@ -160,6 +161,8 @@ class Router:
             if s in closed:
                 continue
             closed.add(s)
+            if len(closed) > MAX_EXPAND:
+                break
             d = s % 9
             cell = s // 9
             i = cell % nx

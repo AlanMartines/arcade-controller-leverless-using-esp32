@@ -108,6 +108,10 @@
       },
       {
         "netclass": "Power",
+        "pattern": "VBUS_F"
+      },
+      {
+        "netclass": "Power",
         "pattern": "GND"
       }
     ]

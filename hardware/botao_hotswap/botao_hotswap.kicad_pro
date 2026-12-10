@@ -1,0 +1,44 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "board_outline_line_width": 0.1,
+        "copper_line_width": 0.25,
+        "silk_line_width": 0.15,
+        "silk_text_size_h": 1.0,
+        "silk_text_size_v": 1.0,
+        "silk_text_thickness": 0.15
+      },
+      "rules": {
+        "min_clearance": 0.2,
+        "min_track_width": 0.25,
+        "min_via_diameter": 0.6,
+        "min_through_hole_diameter": 0.3,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.25,
+        "min_hole_to_hole": 0.25,
+        "min_silk_clearance": 0.0,
+        "min_text_height": 0.8,
+        "min_text_thickness": 0.08,
+        "solder_mask_to_copper_clearance": 0.0,
+        "min_connection": 0.0,
+        "max_error": 0.005
+      },
+      "rule_severities": {
+        "lib_footprint_mismatch": "warning",
+        "lib_footprint_issues": "warning"
+      }
+    }
+  },
+  "meta": {
+    "filename": "botao_hotswap.kicad_pro",
+    "version": 3
+  },
+  "pcbnew": {
+    "page_layout_descr_file": ""
+  },
+  "schematic": {
+    "page_layout_descr_file": ""
+  },
+  "text_variables": {}
+}

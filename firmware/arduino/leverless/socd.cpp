@@ -22,8 +22,8 @@ void trackFirst(uint32_t raw, uint32_t prev, uint32_t a, uint32_t b,
   const bool hb = raw & b;
   if (ha && !hb) first = a;
   else if (hb && !ha) first = b;
-  else if (!ha && !hb) first = 0;
-  else if (!(prev & (a | b))) first = 0;  // os dois na mesma varredura
+  // nenhum segurado, ou os dois chegaram na mesma varredura
+  else if ((!ha && !hb) || !(prev & (a | b))) first = 0;
 }
 
 uint32_t resolveAxis(uint32_t raw, uint32_t a, uint32_t b, uint32_t winner) {

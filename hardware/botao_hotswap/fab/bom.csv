@@ -1,0 +1,5 @@
+Peça,Quantidade,Referência,Código sugerido,Observação
+Placa redonda 22 mm 1.2 mm 2 camadas (gerbers-botao_hotswap.zip),1,-,-,espessura 1.2 mm no pedido
+Soquete hot-swap Kailh MX CPG151101S11,1,SW1,LCSC C2803348,solda por baixo
+Aba macho 2.8 x 0.5 mm de placa (faston 110),2,J1 J2,Keystone 4903 ou TE 735187-2 (conferir),confira a fenda de 3.1 x 0.9 mm com o desenho da aba
+Chave MX (qualquer),1,-,-,encaixa por cima sem solda

@@ -1,6 +1,6 @@
 name: Case (variantes)
 
-# Gerar todas as variantes é demorado: só roda quando o case muda.
+# Gerar as variantes é demorado (uma por job, em paralelo): só roda quando o case muda.
 on:
   push:
     branches: [main]
@@ -12,6 +12,7 @@ on:
     paths:
       - "case/**"
       - ".github/workflows/case-variantes.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,10 +21,43 @@ concurrency:
   group: case-variantes-${{ github.ref }}
   cancel-in-progress: true
 
+# "case/**" cobre o gerador, case/testes/, case/layouts/, case/perfis/,
+# case/fatiar.py e case/fatiamento_base.json.
 jobs:
-  variantes:
-    name: Variantes do case (--variantes)
+  listar:
+    name: Lista das variantes
     runs-on: ubuntu-24.04
+    outputs:
+      variantes: ${{ steps.lista.outputs.variantes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: FLAGS_VARIANTE + VARIANTES_COMBINADAS do gerar_case.py (sem importar o CadQuery)
+        id: lista
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import ast, json, pathlib
+          src = pathlib.Path("case/gerar_case.py").read_text(encoding="utf-8")
+          val = {}
+          for n in ast.parse(src).body:
+              if (isinstance(n, ast.Assign) and len(n.targets) == 1
+                      and getattr(n.targets[0], "id", "") in ("FLAGS_VARIANTE", "VARIANTES_COMBINADAS")):
+                  val[n.targets[0].id] = ast.literal_eval(n.value)
+          lista = list(val["FLAGS_VARIANTE"]) + [" ".join(c) for c in val["VARIANTES_COMBINADAS"]]
+          print("variantes=" + json.dumps(lista))
+          PY
+
+  variantes:
+    name: Variante ${{ matrix.flags }}
+    needs: listar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        flags: ${{ fromJSON(needs.listar.outputs.variantes) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,15 +69,118 @@ jobs:
           cache-dependency-path: case/requirements.txt
       - name: Bibliotecas do OpenCascade
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa
-      - name: Dependências (cadquery, trimesh, numpy, pillow)
-        run: pip install -r case/requirements.txt
-      - name: Gerar variantes e verificar
-        # cada variante sai com código 1 se alguma verificação falhar
-        run: python case/gerar_case.py --variantes
-      - name: Relatórios das variantes
+      - name: Dependências (lock com hashes)
+        run: pip install --require-hashes -r case/requirements.txt
+      - name: Gerar a variante e verificar
+        # sai com código 1 se alguma verificação falhar (o mesmo que o --variantes faz, uma por job)
+        env:
+          FLAGS: ${{ matrix.flags }}
+        run: |
+          read -r -a args <<< "$FLAGS"
+          python case/gerar_case.py "${args[@]}"
+      - name: Relatório da variante
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: case-variantes-relatorios
+          name: case-variante-${{ strategy.job-index }}
           path: case/saida/variantes/*/relatorio*.json
+          if-no-files-found: ignore
+
+  testes:
+    name: Testes por propriedade (Hypothesis, R2-P3.13)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            case/requirements.txt
+            case/testes/requirements.txt
+      - name: Bibliotecas do OpenCascade
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa
+      - name: Dependências
+        # case/requirements.txt tem hashes; case/testes/requirements.txt fixa as
+        # versões exatas (hypothesis, pytest), ainda sem hashes.
+        run: |
+          pip install --require-hashes -r case/requirements.txt
+          pip install -r case/testes/requirements.txt
+      - name: pytest case/testes (com os lentos)
+        env:
+          CASE_TESTES_LENTOS: "1"
+        run: python -m pytest case/testes -q
+
+  fatiar:
+    name: Fatiar no PrusaSlicer (R2-P3.13)
+    # case/fatiar.py com o PrusaSlicer 2.8.1 fixado (último AppImage publicado
+    # no GitHub; o SHA-256 é conferido) e o perfil case/perfis/petg_04.ini.
+    # Falha se uma peça não fatiar. Com case/fatiamento_base.json, falha também
+    # se o tempo ou o filamento de alguma peça sair de ±10 %.
+    # Sem case/fatiamento_base.json (primeira execução), grava a base com
+    # --gravar, sem falhar, e sobe o arquivo como artefato
+    # "case-fatiamento-base": o dono confere os números e faz o commit dele em
+    # case/. Daí em diante o job compara.
+    # continue-on-error até a primeira execução verde no runner (nunca rodado
+    # localmente: o ambiente do projeto não executa binários baixados).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    env:
+      PRUSA_URL: https://github.com/prusa3d/PrusaSlicer/releases/download/version_2.8.1/PrusaSlicer-2.8.1+linux-x64-newer-distros-GTK3-202409181416.AppImage
+      PRUSA_SHA256: 565f2f4bd4dbb05904a459d54db1916b6932124709c1d17b5aacfe9f5f2f1b03
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: case/requirements.txt
+      - name: Bibliotecas (OpenCascade e as do PrusaSlicer)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa libegl1 libgtk-3-0t64 \
+            libwebkit2gtk-4.1-0 xvfb
+      - name: Dependências (lock com hashes)
+        run: pip install --require-hashes -r case/requirements.txt
+      - name: Gerar as peças
+        run: python case/gerar_case.py
+      - name: PrusaSlicer fixado
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/prusa.AppImage" "$PRUSA_URL"
+          echo "$PRUSA_SHA256  $RUNNER_TEMP/prusa.AppImage" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/prusa.AppImage"
+          ( cd "$RUNNER_TEMP" && ./prusa.AppImage --appimage-extract >/dev/null )
+          "$RUNNER_TEMP/squashfs-root/AppRun" --help | head -n 1
+      - name: Fatiar e comparar com a base (ou gravar a base na primeira vez)
+        shell: bash # com pipefail: o tee não esconde a falha do fatiar.py
+        env:
+          PRUSA_SLICER: ${{ runner.temp }}/squashfs-root/AppRun
+        run: |
+          if [ -f case/fatiamento_base.json ]; then
+            xvfb-run -a python case/fatiar.py | tee "$RUNNER_TEMP/fatiamento.txt"
+          else
+            echo "::notice::case/fatiamento_base.json não existe: gravando a base (artefato case-fatiamento-base)"
+            xvfb-run -a python case/fatiar.py --gravar | tee "$RUNNER_TEMP/fatiamento.txt"
+            mkdir -p "$RUNNER_TEMP/base"
+            mv case/fatiamento_base.json "$RUNNER_TEMP/base/"
+          fi
+      - name: Base gravada (para o commit do dono)
+        if: hashFiles('case/fatiamento_base.json') == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: case-fatiamento-base
+          path: ${{ runner.temp }}/base/fatiamento_base.json
+          if-no-files-found: ignore
+      - name: Estimativas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: case-fatiamento
+          path: ${{ runner.temp }}/fatiamento.txt
           if-no-files-found: ignore

@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include <string.h>
+
 #include "buttons.h"
 
 namespace {
@@ -11,9 +13,16 @@ bool sameRemap(const uint8_t* a, const uint8_t* b) {
   return true;
 }
 
+bool sameName(const char* a, const char* b, size_t n) { return memcmp(a, b, n) == 0; }
+
+uint32_t get32(const uint8_t* p) {
+  return static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 |
+         static_cast<uint32_t>(p[2]) << 16 | static_cast<uint32_t>(p[3]) << 24;
+}
+
 // Lê o bloco global (sem os perfis) de qualquer versão conhecida. false se
 // algum valor for inválido. `global` recebe o tamanho do bloco global e
-// `profileSize` o de cada perfil.
+// `profileSize` o de cada perfil. Os perfis de `out` ficam no padrão.
 bool decodeGlobal(const uint8_t* in, size_t len, Config& out, size_t& global,
                   size_t& profileSize) {
   if (in == nullptr || len < 1) return false;
@@ -23,6 +32,11 @@ bool decodeGlobal(const uint8_t* in, size_t len, Config& out, size_t& global,
       global = kGlobalSize;
       profileSize = kProfileSize;
       need = kConfigSize;
+      break;
+    case kFormatVersionV3:
+      global = kGlobalSizeV3;
+      profileSize = kProfileSizeV3;
+      need = kConfigSizeV3;
       break;
     case kFormatVersionV2:
       global = kGlobalSizeV2;
@@ -44,7 +58,7 @@ bool decodeGlobal(const uint8_t* in, size_t len, Config& out, size_t& global,
   tmp.lockMenu = in[2] == 1;
   tmp.active = in[3];
   if (in[0] >= kFormatVersionV2) tmp.orientation = in[4];  // v2: giro 0..3
-  if (in[0] == kFormatVersion) {
+  if (in[0] >= kFormatVersionV3) {
     tmp.debounceUs = static_cast<uint16_t>(in[5] | (in[6] << 8));
     if (in[7] > 1) return false;
     tmp.debounceConfirm = in[7] == 1;
@@ -53,6 +67,12 @@ bool decodeGlobal(const uint8_t* in, size_t len, Config& out, size_t& global,
     tmp.oledSleepMin = in[10];
     tmp.oledLayout = static_cast<OledLayout>(in[11]);
     tmp.xinputSubtype = static_cast<XInputSubtype>(in[12]);
+  }
+  if (in[0] == kFormatVersion) {
+    if (in[13] & ~kOptAll) return false;
+    tmp.wifiDisabled = (in[13] & kOptWifiDisabled) != 0;
+    tmp.xinputFull = (in[13] & kOptXInputFull) != 0;
+    memcpy(tmp.usbName, in + 14, kUsbNameSize);
   }
   // Valida só o global: perfis padrão são sempre válidos.
   if (!isValid(tmp)) return false;
@@ -63,8 +83,59 @@ bool decodeGlobal(const uint8_t* in, size_t len, Config& out, size_t& global,
 
 }  // namespace
 
+Profile::Profile() {
+  for (uint8_t i = 0; i < kButtons; ++i) remap[i] = i;
+  memset(name, 0, sizeof(name));
+  memcpy(name, "Perfil", 6);
+}
+
+Profile defaultProfile(uint8_t index) {
+  Profile p;
+  p.name[6] = ' ';
+  p.name[7] = static_cast<char>('1' + (index % 9));
+  return p;
+}
+
+Config::Config() {
+  memset(usbName, 0, sizeof(usbName));
+  for (uint8_t i = 0; i < kProfiles; ++i) profiles[i] = defaultProfile(i);
+}
+
+bool isValidName(const char* name, size_t size, bool allowEmpty) {
+  if (name == nullptr || size == 0) return false;
+  size_t n = 0;
+  while (n < size && name[n] != 0) {
+    const unsigned char c = static_cast<unsigned char>(name[n]);
+    if (c < 0x20 || c > 0x7E) return false;
+    ++n;
+  }
+  if (n >= size) return false;  // sem o zero final
+  if (n == 0 && !allowEmpty) return false;
+  for (size_t i = n; i < size; ++i)
+    if (name[i] != 0) return false;
+  return true;
+}
+
+bool setName(char* name, size_t size, const char* text, bool allowEmpty) {
+  if (name == nullptr || size == 0 || text == nullptr) return false;
+  char tmp[32];
+  if (size > sizeof(tmp)) return false;
+  memset(tmp, 0, sizeof(tmp));
+  size_t n = 0;
+  while (n < size - 1 && text[n] != 0) {
+    tmp[n] = text[n];
+    ++n;
+  }
+  if (text[n] != 0) return false;  // não cabe
+  if (!isValidName(tmp, size, allowEmpty)) return false;
+  memcpy(name, tmp, size);
+  return true;
+}
+
 bool Profile::operator==(const Profile& o) const {
-  return socd == o.socd && dpad == o.dpad && fourWay == o.fourWay && sameRemap(remap, o.remap);
+  return socd == o.socd && dpad == o.dpad && fourWay == o.fourWay && enabled == o.enabled &&
+         targetGame == o.targetGame && toggleMask == o.toggleMask &&
+         sameRemap(remap, o.remap) && sameName(name, o.name, kProfileNameSize);
 }
 
 bool Config::operator==(const Config& o) const {
@@ -72,7 +143,9 @@ bool Config::operator==(const Config& o) const {
       orientation != o.orientation || debounceUs != o.debounceUs ||
       debounceConfirm != o.debounceConfirm || hidLayout != o.hidLayout ||
       oledContrast != o.oledContrast || oledSleepMin != o.oledSleepMin ||
-      oledLayout != o.oledLayout || xinputSubtype != o.xinputSubtype)
+      oledLayout != o.oledLayout || xinputSubtype != o.xinputSubtype ||
+      wifiDisabled != o.wifiDisabled || xinputFull != o.xinputFull ||
+      !sameName(usbName, o.usbName, kUsbNameSize))
     return false;
   for (uint8_t i = 0; i < kProfiles; ++i)
     if (!(profiles[i] == o.profiles[i])) return false;
@@ -116,7 +189,9 @@ bool isValid(const Profile& p) {
   if (static_cast<uint8_t>(p.dpad) > static_cast<uint8_t>(DpadMode::RightStick)) return false;
   for (uint8_t i = 0; i < kButtons; ++i)
     if (p.remap[i] >= kButtons && p.remap[i] != kNoButton) return false;
-  return true;
+  if (!isValidTargetGame(static_cast<uint8_t>(p.targetGame))) return false;
+  if (p.toggleMask & ~btn::ALL) return false;
+  return isValidName(p.name, kProfileNameSize, false);
 }
 
 bool isValid(const Config& cfg) {
@@ -129,9 +204,21 @@ bool isValid(const Config& cfg) {
   if (static_cast<uint8_t>(cfg.oledLayout) > static_cast<uint8_t>(kLastOledLayout)) return false;
   if (static_cast<uint8_t>(cfg.xinputSubtype) > static_cast<uint8_t>(kLastXInputSubtype))
     return false;
+  if (!isValidName(cfg.usbName, kUsbNameSize, true)) return false;
   for (const auto& p : cfg.profiles)
     if (!isValid(p)) return false;
-  return true;
+  return cfg.profiles[cfg.active].enabled;  // o ativo nunca fica desativado
+}
+
+uint8_t nextEnabledProfile(const Config& cfg, uint8_t from, int dir) {
+  if (from >= kProfiles) return 0;
+  const int step = dir < 0 ? kProfiles - 1 : 1;
+  uint8_t i = from;
+  for (uint8_t n = 1; n < kProfiles; ++n) {
+    i = static_cast<uint8_t>((i + step) % kProfiles);
+    if (cfg.profiles[i].enabled) return i;
+  }
+  return from;
 }
 
 bool configChangeAllowed(const Config& cur, const Config& next) {
@@ -180,18 +267,31 @@ void encodeProfile(const Profile& p, uint8_t* out) {
   out[0] = static_cast<uint8_t>(p.socd);
   out[1] = static_cast<uint8_t>(p.dpad);
   for (uint8_t i = 0; i < kButtons; ++i) out[2 + i] = p.remap[i];
-  out[2 + kButtons] = p.fourWay ? 1 : 0;
+  out[19] = p.fourWay ? 1 : 0;
+  out[20] = p.enabled ? 1 : 0;
+  out[21] = static_cast<uint8_t>(p.targetGame);
+  for (int i = 0; i < 4; ++i) out[22 + i] = static_cast<uint8_t>(p.toggleMask >> (8 * i));
+  memcpy(out + 26, p.name, kProfileNameSize);
 }
 
 bool decodeProfile(const uint8_t* in, size_t len, Profile& p) {
-  if (in == nullptr || (len != kProfileSizeV2 && len < kProfileSize)) return false;
-  Profile tmp;
+  if (in == nullptr) return false;
+  if (len != kProfileSizeV2 && len != kProfileSizeV3 && len < kProfileSize) return false;
+  Profile tmp = p;  // campos que o formato antigo não tem
   tmp.socd = static_cast<SocdMode>(in[0]);
   tmp.dpad = static_cast<DpadMode>(in[1]);
   for (uint8_t i = 0; i < kButtons; ++i) tmp.remap[i] = in[2 + i];
+  tmp.fourWay = false;
+  if (len >= kProfileSizeV3) {
+    if (in[19] > 1) return false;
+    tmp.fourWay = in[19] == 1;
+  }
   if (len >= kProfileSize) {
-    if (in[2 + kButtons] > 1) return false;
-    tmp.fourWay = in[2 + kButtons] == 1;
+    if (in[20] > 1) return false;
+    tmp.enabled = in[20] == 1;
+    tmp.targetGame = static_cast<TargetGame>(in[21]);
+    tmp.toggleMask = get32(in + 22);
+    memcpy(tmp.name, in + 26, kProfileNameSize);
   }
   if (!isValid(tmp)) return false;
   p = tmp;
@@ -212,8 +312,11 @@ size_t encodeConfig(const Config& cfg, uint8_t* out) {
   out[10] = cfg.oledSleepMin;
   out[11] = static_cast<uint8_t>(cfg.oledLayout);
   out[12] = static_cast<uint8_t>(cfg.xinputSubtype);
+  out[13] = static_cast<uint8_t>((cfg.wifiDisabled ? kOptWifiDisabled : 0) |
+                                 (cfg.xinputFull ? kOptXInputFull : 0));
+  memcpy(out + 14, cfg.usbName, kUsbNameSize);
   for (uint8_t i = 0; i < kProfiles; ++i)
-    encodeProfile(cfg.profiles[i], out + kGlobalSize + i * kProfileSize);
+    encodeProfile(cfg.profiles[i], out + kGlobalSize + static_cast<size_t>(i) * kProfileSize);
   return kConfigSize;
 }
 
@@ -222,8 +325,9 @@ bool decodeConfig(const uint8_t* in, size_t len, Config& cfg) {
   size_t global = 0, profileSize = 0;
   if (!decodeGlobal(in, len, tmp, global, profileSize)) return false;
   for (uint8_t i = 0; i < kProfiles; ++i) {
-    if (!decodeProfile(in + global + i * profileSize, profileSize, tmp.profiles[i])) return false;
+    if (!decodeProfile(in + global + static_cast<size_t>(i) * profileSize, profileSize, tmp.profiles[i])) return false;
   }
+  if (!isValid(tmp)) return false;  // ex.: perfil ativo desativado
   cfg = tmp;
   return true;
 }
@@ -244,10 +348,14 @@ LoadResult loadConfig(const uint8_t* in, size_t len, Config& cfg) {
     return r;
   }
   for (uint8_t i = 0; i < kProfiles; ++i) {
-    if (!decodeProfile(in + global + i * profileSize, profileSize, tmp.profiles[i])) {
-      tmp.profiles[i] = Profile{};
+    if (!decodeProfile(in + global + static_cast<size_t>(i) * profileSize, profileSize, tmp.profiles[i])) {
+      tmp.profiles[i] = defaultProfile(i);
       r.badProfiles |= static_cast<uint8_t>(1u << i);
     }
+  }
+  if (!tmp.profiles[tmp.active].enabled) {  // não deveria acontecer: reativa
+    tmp.profiles[tmp.active].enabled = true;
+    r.badProfiles |= static_cast<uint8_t>(1u << tmp.active);
   }
   cfg = tmp;
   r.status = r.badProfiles ? LoadStatus::Recovered : LoadStatus::Ok;

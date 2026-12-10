@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 884 977" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 884 977" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="esquema-titulo">
+<title id="esquema-titulo">Esquema de ligação com a placa de expansão v2: cada botão no seu borne de 2 vias</title>
 <rect width="884" height="977" fill="#ffffff"/>
 <rect x="60.0" y="30.0" width="793.6" height="796.8" rx="19.200000000000003" fill="#f4f5f7" stroke="#4a5568" stroke-width="2"/>
 <text x="68" y="56" font-size="13" fill="#4a5568">Vista de cima, tampo transparente — frente do controle embaixo</text>
@@ -11,40 +12,40 @@
 <rect x="372.1" y="793.2" width="28.6" height="23.4" fill="#cbd5e0" stroke="#2d3748"/>
 <rect x="365.6" y="820.4" width="41.6" height="9.6" fill="#dd6b20"/>
 <text x="386" y="843" font-size="12" text-anchor="middle" fill="#c05621">abertura USB-C (da placa)</text>
-<line x1="136.2" y1="671.3" x2="180.0" y2="266.8" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="136.2" y1="660.1" x2="180.0" y2="266.8" stroke="#2b6cb0" stroke-width="2.0" opacity="0.8"/>
-<line x1="136.2" y1="645.3" x2="272.8" y2="266.8" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="136.2" y1="634.1" x2="272.8" y2="266.8" stroke="#2b6cb0" stroke-width="2.0" opacity="0.8"/>
-<line x1="136.2" y1="697.3" x2="357.6" y2="303.6" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="136.2" y1="686.1" x2="357.6" y2="303.6" stroke="#2b6cb0" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="654.5" x2="469.6" y2="266.8" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="665.7" x2="469.6" y2="266.8" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="680.6" x2="554.4" y2="230.0" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="691.8" x2="554.4" y2="230.0" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="706.6" x2="647.2" y2="230.0" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="717.8" x2="647.2" y2="230.0" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="758.6" x2="740.0" y2="230.0" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="769.8" x2="740.0" y2="230.0" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="602.5" x2="452.0" y2="366.0" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="613.7" x2="452.0" y2="366.0" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="628.6" x2="536.8" y2="329.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="639.8" x2="536.8" y2="329.2" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="732.6" x2="629.6" y2="329.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="743.8" x2="629.6" y2="329.2" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="784.6" x2="722.4" y2="329.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="795.8" x2="722.4" y2="329.2" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
-<line x1="136.2" y1="619.2" x2="413.6" y2="473.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="136.2" y1="608.0" x2="413.6" y2="473.2" stroke="#2b6cb0" stroke-width="2.0" opacity="0.8"/>
-<line x1="136.2" y1="723.3" x2="308.0" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="136.2" y1="712.1" x2="308.0" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
-<line x1="136.2" y1="749.3" x2="410.4" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="136.2" y1="738.1" x2="410.4" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
-<line x1="136.2" y1="775.3" x2="512.8" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="136.2" y1="764.1" x2="512.8" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="550.5" x2="615.2" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="561.7" x2="615.2" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
-<line x1="483.0" y1="576.5" x2="717.6" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
-<line x1="483.0" y1="587.7" x2="717.6" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-LEFT-gnd" class="fio" data-botao="LEFT" x1="136.2" y1="671.3" x2="180.0" y2="266.8" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-LEFT-sinal" class="fio" data-botao="LEFT" x1="136.2" y1="660.1" x2="180.0" y2="266.8" stroke="#2b6cb0" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-DOWN-gnd" class="fio" data-botao="DOWN" x1="136.2" y1="645.3" x2="272.8" y2="266.8" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-DOWN-sinal" class="fio" data-botao="DOWN" x1="136.2" y1="634.1" x2="272.8" y2="266.8" stroke="#2b6cb0" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-RIGHT-gnd" class="fio" data-botao="RIGHT" x1="136.2" y1="697.3" x2="357.6" y2="303.6" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-RIGHT-sinal" class="fio" data-botao="RIGHT" x1="136.2" y1="686.1" x2="357.6" y2="303.6" stroke="#2b6cb0" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-B3-gnd" class="fio" data-botao="B3" x1="483.0" y1="654.5" x2="469.6" y2="266.8" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-B3-sinal" class="fio" data-botao="B3" x1="483.0" y1="665.7" x2="469.6" y2="266.8" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-B4-gnd" class="fio" data-botao="B4" x1="483.0" y1="680.6" x2="554.4" y2="230.0" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-B4-sinal" class="fio" data-botao="B4" x1="483.0" y1="691.8" x2="554.4" y2="230.0" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-R1-gnd" class="fio" data-botao="R1" x1="483.0" y1="706.6" x2="647.2" y2="230.0" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-R1-sinal" class="fio" data-botao="R1" x1="483.0" y1="717.8" x2="647.2" y2="230.0" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-L1-gnd" class="fio" data-botao="L1" x1="483.0" y1="758.6" x2="740.0" y2="230.0" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-L1-sinal" class="fio" data-botao="L1" x1="483.0" y1="769.8" x2="740.0" y2="230.0" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-B1-gnd" class="fio" data-botao="B1" x1="483.0" y1="602.5" x2="452.0" y2="366.0" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-B1-sinal" class="fio" data-botao="B1" x1="483.0" y1="613.7" x2="452.0" y2="366.0" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-B2-gnd" class="fio" data-botao="B2" x1="483.0" y1="628.6" x2="536.8" y2="329.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-B2-sinal" class="fio" data-botao="B2" x1="483.0" y1="639.8" x2="536.8" y2="329.2" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-R2-gnd" class="fio" data-botao="R2" x1="483.0" y1="732.6" x2="629.6" y2="329.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-R2-sinal" class="fio" data-botao="R2" x1="483.0" y1="743.8" x2="629.6" y2="329.2" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-L2-gnd" class="fio" data-botao="L2" x1="483.0" y1="784.6" x2="722.4" y2="329.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-L2-sinal" class="fio" data-botao="L2" x1="483.0" y1="795.8" x2="722.4" y2="329.2" stroke="#c53030" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-UP-gnd" class="fio" data-botao="UP" x1="136.2" y1="619.2" x2="413.6" y2="473.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-UP-sinal" class="fio" data-botao="UP" x1="136.2" y1="608.0" x2="413.6" y2="473.2" stroke="#2b6cb0" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-S1-gnd" class="fio" data-botao="S1" x1="136.2" y1="723.3" x2="308.0" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-S1-sinal" class="fio" data-botao="S1" x1="136.2" y1="712.1" x2="308.0" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-S2-gnd" class="fio" data-botao="S2" x1="136.2" y1="749.3" x2="410.4" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-S2-sinal" class="fio" data-botao="S2" x1="136.2" y1="738.1" x2="410.4" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-A1-gnd" class="fio" data-botao="A1" x1="136.2" y1="775.3" x2="512.8" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-A1-sinal" class="fio" data-botao="A1" x1="136.2" y1="764.1" x2="512.8" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-L3-gnd" class="fio" data-botao="L3" x1="483.0" y1="550.5" x2="615.2" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-L3-sinal" class="fio" data-botao="L3" x1="483.0" y1="561.7" x2="615.2" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
+<line id="fio-R3-gnd" class="fio" data-botao="R3" x1="483.0" y1="576.5" x2="717.6" y2="113.2" stroke="#1a202c" stroke-width="1.4" opacity="0.8" stroke-dasharray="5 3"/>
+<line id="fio-R3-sinal" class="fio" data-botao="R3" x1="483.0" y1="587.7" x2="717.6" y2="113.2" stroke="#b7791f" stroke-width="2.0" opacity="0.8"/>
 <rect x="131.2" y="603.0" width="10" height="10" rx="2" fill="#38a169" stroke="#fff" stroke-width="1"/>
 <rect x="131.2" y="614.2" width="10" height="10" rx="2" fill="#2f855a" stroke="#fff" stroke-width="1"/>
 <text x="148.2" y="617.1" font-size="9.5" fill="#e2e8f0" text-anchor="start">UP</text>
@@ -96,57 +97,108 @@
 <rect x="478.0" y="790.8" width="10" height="10" rx="2" fill="#38a169" stroke="#fff" stroke-width="1"/>
 <rect x="478.0" y="779.6" width="10" height="10" rx="2" fill="#2f855a" stroke="#fff" stroke-width="1"/>
 <text x="471.0" y="793.7" font-size="9.5" fill="#e2e8f0" text-anchor="end">L2</text>
+<g id="botao-LEFT" class="botao" data-botao="LEFT" data-gpio="6" data-pino="J1-6" data-borne="LEFT" data-grupo="direcionais">
+<title>LEFT: GPIO6, pino J1-6 da DevKit, borne LEFT (borne de 2 vias da fileira esquerda, 3º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="180.0" cy="266.8" r="44.0" fill="#ffffff" stroke="#2b6cb0" stroke-width="3"/>
 <text x="180.0" y="264.8" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">LEFT</text>
 <text x="180.0" y="279.8" font-size="11" text-anchor="middle" fill="#2b6cb0">IO6</text>
+</g>
+<g id="botao-DOWN" class="botao" data-botao="DOWN" data-gpio="5" data-pino="J1-5" data-borne="DOWN" data-grupo="direcionais">
+<title>DOWN: GPIO5, pino J1-5 da DevKit, borne DOWN (borne de 2 vias da fileira esquerda, 2º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="272.8" cy="266.8" r="44.0" fill="#ffffff" stroke="#2b6cb0" stroke-width="3"/>
 <text x="272.8" y="264.8" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">DOWN</text>
 <text x="272.8" y="279.8" font-size="11" text-anchor="middle" fill="#2b6cb0">IO5</text>
+</g>
+<g id="botao-RIGHT" class="botao" data-botao="RIGHT" data-gpio="7" data-pino="J1-7" data-borne="RIGHT" data-grupo="direcionais">
+<title>RIGHT: GPIO7, pino J1-7 da DevKit, borne RIGHT (borne de 2 vias da fileira esquerda, 4º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="357.6" cy="303.6" r="44.0" fill="#ffffff" stroke="#2b6cb0" stroke-width="3"/>
 <text x="357.6" y="301.6" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">RIGHT</text>
 <text x="357.6" y="316.6" font-size="11" text-anchor="middle" fill="#2b6cb0">IO7</text>
+</g>
+<g id="botao-B3" class="botao" data-botao="B3" data-gpio="17" data-pino="J1-10" data-borne="B3" data-grupo="ataque">
+<title>B3: GPIO17, pino J1-10 da DevKit, borne B3 (borne de 2 vias da fileira direita, 5º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="469.6" cy="266.8" r="44.0" fill="#ffffff" stroke="#c53030" stroke-width="3"/>
 <text x="469.6" y="264.8" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">B3</text>
 <text x="469.6" y="279.8" font-size="11" text-anchor="middle" fill="#c53030">IO17</text>
+</g>
+<g id="botao-B4" class="botao" data-botao="B4" data-gpio="18" data-pino="J1-11" data-borne="B4" data-grupo="ataque">
+<title>B4: GPIO18, pino J1-11 da DevKit, borne B4 (borne de 2 vias da fileira direita, 6º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="554.4" cy="230.0" r="44.0" fill="#ffffff" stroke="#c53030" stroke-width="3"/>
 <text x="554.4" y="228.0" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">B4</text>
 <text x="554.4" y="243.0" font-size="11" text-anchor="middle" fill="#c53030">IO18</text>
+</g>
+<g id="botao-R1" class="botao" data-botao="R1" data-gpio="8" data-pino="J1-12" data-borne="R1" data-grupo="ataque">
+<title>R1: GPIO8, pino J1-12 da DevKit, borne R1 (borne de 2 vias da fileira direita, 7º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="647.2" cy="230.0" r="44.0" fill="#ffffff" stroke="#c53030" stroke-width="3"/>
 <text x="647.2" y="228.0" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">R1</text>
 <text x="647.2" y="243.0" font-size="11" text-anchor="middle" fill="#c53030">IO8</text>
+</g>
+<g id="botao-L1" class="botao" data-botao="L1" data-gpio="10" data-pino="J1-16" data-borne="L1" data-grupo="ataque">
+<title>L1: GPIO10, pino J1-16 da DevKit, borne L1 (borne de 2 vias da fileira direita, 9º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="740.0" cy="230.0" r="44.0" fill="#ffffff" stroke="#c53030" stroke-width="3"/>
 <text x="740.0" y="228.0" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">L1</text>
 <text x="740.0" y="243.0" font-size="11" text-anchor="middle" fill="#c53030">IO10</text>
+</g>
+<g id="botao-B1" class="botao" data-botao="B1" data-gpio="15" data-pino="J1-8" data-borne="B1" data-grupo="ataque">
+<title>B1: GPIO15, pino J1-8 da DevKit, borne B1 (borne de 2 vias da fileira direita, 3º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="452.0" cy="366.0" r="44.0" fill="#ffffff" stroke="#c53030" stroke-width="3"/>
 <text x="452.0" y="364.0" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">B1</text>
 <text x="452.0" y="379.0" font-size="11" text-anchor="middle" fill="#c53030">IO15</text>
+</g>
+<g id="botao-B2" class="botao" data-botao="B2" data-gpio="16" data-pino="J1-9" data-borne="B2" data-grupo="ataque">
+<title>B2: GPIO16, pino J1-9 da DevKit, borne B2 (borne de 2 vias da fileira direita, 4º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="536.8" cy="329.2" r="44.0" fill="#ffffff" stroke="#c53030" stroke-width="3"/>
 <text x="536.8" y="327.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">B2</text>
 <text x="536.8" y="342.2" font-size="11" text-anchor="middle" fill="#c53030">IO16</text>
+</g>
+<g id="botao-R2" class="botao" data-botao="R2" data-gpio="9" data-pino="J1-15" data-borne="R2" data-grupo="ataque">
+<title>R2: GPIO9, pino J1-15 da DevKit, borne R2 (borne de 2 vias da fileira direita, 8º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="629.6" cy="329.2" r="44.0" fill="#ffffff" stroke="#c53030" stroke-width="3"/>
 <text x="629.6" y="327.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">R2</text>
 <text x="629.6" y="342.2" font-size="11" text-anchor="middle" fill="#c53030">IO9</text>
+</g>
+<g id="botao-L2" class="botao" data-botao="L2" data-gpio="11" data-pino="J1-17" data-borne="L2" data-grupo="ataque">
+<title>L2: GPIO11, pino J1-17 da DevKit, borne L2 (borne de 2 vias da fileira direita, 10º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="722.4" cy="329.2" r="44.0" fill="#ffffff" stroke="#c53030" stroke-width="3"/>
 <text x="722.4" y="327.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">L2</text>
 <text x="722.4" y="342.2" font-size="11" text-anchor="middle" fill="#c53030">IO11</text>
+</g>
+<g id="botao-UP" class="botao" data-botao="UP" data-gpio="4" data-pino="J1-4" data-borne="UP" data-grupo="direcionais">
+<title>UP: GPIO4, pino J1-4 da DevKit, borne UP (borne de 2 vias da fileira esquerda, 1º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="413.6" cy="473.2" r="55.2" fill="#ffffff" stroke="#2b6cb0" stroke-width="3"/>
 <text x="413.6" y="471.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">UP</text>
 <text x="413.6" y="486.2" font-size="11" text-anchor="middle" fill="#2b6cb0">IO4</text>
+</g>
+<g id="botao-S1" class="botao" data-botao="S1" data-gpio="12" data-pino="J1-18" data-borne="S1" data-grupo="auxiliares">
+<title>S1: GPIO12, pino J1-18 da DevKit, borne S1 (borne de 2 vias da fileira esquerda, 5º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="308.0" cy="113.2" r="44.0" fill="#ffffff" stroke="#b7791f" stroke-width="3"/>
 <text x="308.0" y="111.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">S1</text>
 <text x="308.0" y="126.2" font-size="11" text-anchor="middle" fill="#b7791f">IO12</text>
+</g>
+<g id="botao-S2" class="botao" data-botao="S2" data-gpio="13" data-pino="J1-19" data-borne="S2" data-grupo="auxiliares">
+<title>S2: GPIO13, pino J1-19 da DevKit, borne S2 (borne de 2 vias da fileira esquerda, 6º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="410.4" cy="113.2" r="44.0" fill="#ffffff" stroke="#b7791f" stroke-width="3"/>
 <text x="410.4" y="111.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">S2</text>
 <text x="410.4" y="126.2" font-size="11" text-anchor="middle" fill="#b7791f">IO13</text>
+</g>
+<g id="botao-A1" class="botao" data-botao="A1" data-gpio="14" data-pino="J1-20" data-borne="A1" data-grupo="auxiliares">
+<title>A1: GPIO14, pino J1-20 da DevKit, borne A1 (borne de 2 vias da fileira esquerda, 7º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="512.8" cy="113.2" r="44.0" fill="#ffffff" stroke="#b7791f" stroke-width="3"/>
 <text x="512.8" y="111.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">A1</text>
 <text x="512.8" y="126.2" font-size="11" text-anchor="middle" fill="#b7791f">IO14</text>
+</g>
+<g id="botao-L3" class="botao" data-botao="L3" data-gpio="1" data-pino="J3-4" data-borne="L3" data-grupo="auxiliares">
+<title>L3: GPIO1, pino J3-4 da DevKit, borne L3 (borne de 2 vias da fileira direita, 1º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="615.2" cy="113.2" r="44.0" fill="#ffffff" stroke="#b7791f" stroke-width="3"/>
 <text x="615.2" y="111.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">L3</text>
 <text x="615.2" y="126.2" font-size="11" text-anchor="middle" fill="#b7791f">IO1</text>
+</g>
+<g id="botao-R3" class="botao" data-botao="R3" data-gpio="2" data-pino="J3-5" data-borne="R3" data-grupo="auxiliares">
+<title>R3: GPIO2, pino J3-5 da DevKit, borne R3 (borne de 2 vias da fileira direita, 2º; pino 1 = sinal, pino 2 = GND)</title>
 <circle cx="717.6" cy="113.2" r="44.0" fill="#ffffff" stroke="#b7791f" stroke-width="3"/>
 <text x="717.6" y="111.2" font-size="14" font-weight="bold" text-anchor="middle" fill="#1a202c">R3</text>
 <text x="717.6" y="126.2" font-size="11" text-anchor="middle" fill="#b7791f">IO2</text>
+</g>
 <line x1="60" y1="869" x2="94" y2="869" stroke="#2b6cb0" stroke-width="3"/>
 <text x="102" y="873" font-size="13" fill="#1a202c">direcionais</text>
 <line x1="220" y1="869" x2="254" y2="869" stroke="#c53030" stroke-width="3"/>

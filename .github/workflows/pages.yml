@@ -1,0 +1,131 @@
+name: Pages
+
+# Site (MkDocs, docs/*.md) + páginas no navegador (gravar/, configurar/,
+# visualizador/, overlay/, treino/) publicados no GitHub Pages por Actions
+# (R2-P1.20, R2-P1.24).
+#
+# O gravador web só serve binários da ÚLTIMA RELEASE ESTÁVEL, baixados e
+# conferidos aqui: SHA256SUMS + "gh attestation verify" de cada .bin (falha se
+# algum não passar). O manifest é refeito com gerar_bin_web.sh --da-release, e
+# os .bin que estiverem em docs/gravar/firmware/ no git são descartados.
+# Pré-releases (vX.Y.Z-rc.N) não entram.
+#
+# Disparo: release publicada (o release.yml também chama este workflow pelo
+# workflow_dispatch, porque eventos do GITHUB_TOKEN não disparam workflows),
+# push na main que mexe no site, ou à mão.
+#
+# Ação do dono: Settings > Pages > Source = "GitHub Actions". Faça isso só
+# depois de existir uma release estável feita pelo release.yml novo (a v2.1.0
+# não tem as partes separadas nem o flash_args, e este workflow falha com ela).
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - "docs_links.py"
+      - "THIRD_PARTY_NOTICES.txt"
+      - "LICENSES/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    name: Montar o site com os binários atestados
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read # gh attestation verify
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ferramentas (lock com hashes; inclui mkdocs e mkdocs-material)
+        run: pip install --require-hashes -r firmware/ferramentas-ci.txt
+      - name: Última release estável
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+                  --limit 1 --json tagName --jq '.[0].tagName')
+          [ -n "$tag" ] || { echo "::error::nenhuma release estável publicada"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release: $tag"
+      - name: Baixar as partes da release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rel"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/rel" \
+            -p '*-bootloader.bin' -p '*-partitions.bin' -p '*-boot_app0.bin' -p '*-app.bin' \
+            -p '*-flash_args.txt' -p 'SHA256SUMS-firmware.txt' \
+            || { echo "::error::a release $TAG não tem as partes separadas (bootloader, partições, boot_app0, app e flash_args)"; exit 1; }
+          ls -la "$RUNNER_TEMP/rel"
+      - name: Conferir SHA-256 e atestação de cada parte
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        working-directory: ${{ runner.temp }}/rel
+        run: |
+          grep -E -- '-(bootloader|partitions|boot_app0|app)\.bin$|-flash_args\.txt$' SHA256SUMS-firmware.txt | sha256sum -c -
+          for f in ./*.bin ./*-flash_args.txt; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG"
+          done
+      - name: Site (MkDocs, modo estrito)
+        run: PYTHONPATH=. mkdocs build --strict --site-dir "$RUNNER_TEMP/site"
+      - name: Gravador com as partes da release
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          firmware/tools/gerar_bin_web.sh --da-release "$RUNNER_TEMP/rel" --versao "${TAG#v}" \
+            --dir "$RUNNER_TEMP/site/gravar/firmware" --manifest "$RUNNER_TEMP/site/gravar/manifest.json"
+          # nada de binário que não veio da release
+          find "$RUNNER_TEMP/site" -name '*.bin' ! -path "$RUNNER_TEMP/site/gravar/firmware/*" -print -delete
+      - name: Licenças junto do gravador (R2-P1.25)
+        run: |
+          d="$RUNNER_TEMP/site/gravar/licencas"
+          mkdir -p "$d"
+          cp THIRD_PARTY_NOTICES.txt "$d/"
+          cp LICENSE "$d/LICENSE.txt"
+          cp LICENSES/*.txt "$d/"
+          {
+            echo '<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Licenças</title>'
+            echo '<h1>Licenças</h1><p>Avisos de terceiros e textos das licenças do firmware gravado por esta página.</p><ul>'
+            for f in "$d"/*.txt; do b=$(basename "$f"); echo "<li><a href=\"$b\">$b</a></li>"; done
+            echo '</ul></html>'
+          } > "$d/index.html"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  publicar:
+    name: Publicar no GitHub Pages
+    needs: montar
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write # publicar no GitHub Pages
+      id-token: write # o deploy-pages se autentica por OIDC
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -29,14 +29,14 @@ O controle é um dispositivo USB sem segredos importantes. O que proteger:
 
 - No modo HID, qualquer programa no computador pode ler e escrever os relatórios de configuração (feature reports), sem senha. Isso é igual em todo controle configurável por USB. No navegador, o WebHID só abre o controle depois que você escolhe o dispositivo e permite, site por site.
 - **Ações destrutivas pedem confirmação física.** "Entrar no gravador" (para regravar o firmware) e "padrão de fábrica" só acontecem se o jogador segurar Start por 2 s no controle, em até 10 s. Um programa sozinho não consegue regravar o controle. Enquanto o controle espera, nada vai para o jogo. O padrão de fábrica confirmado assim funciona também no modo seguro: é a saída de um laço de travamentos causado pela configuração gravada.
-- **Com a trava (modo torneio) ligada**, o controle recusa desligar a trava, reiniciar, trocar o modo USB, entrar no gravador e voltar ao padrão de fábrica. A trava só desliga no próprio controle (`S1` + `S2` + `A1` por 2 s). Os outros ajustes continuam aceitos.
+- **Com a trava (modo torneio) ligada**, o controle recusa desligar a trava, reiniciar, trocar o modo USB, entrar no gravador e voltar ao padrão de fábrica. A trava só desliga no próprio controle (`S1` + `S2` + `A1` por 2 s). Os outros ajustes continuam aceitos. Com a chave de trava física opcional (ver [docs/pinout.md](docs/pinout.md)) em LOCK, nem esse atalho destrava.
 - Os comandos levam um número mágico (`'L','V'`) e a versão do protocolo; pedidos de outra versão são recusados.
 - No Linux, a regra udev sugerida dá acesso a todo dispositivo com o VID da Espressif (303A) para quem está logado na máquina. Quando o projeto tiver um PID próprio ([pedido-pid.md](docs/pedido-pid.md)), a regra vai ficar restrita ao controle.
 - Os modos XInput, Switch e teclado não têm canal de configuração.
 
 ### Pelo Wi-Fi (modo configuração)
 
-O Wi-Fi só existe quando o jogador segura `S2` ao conectar o cabo. Jogando, o rádio fica desligado. O modo desliga sozinho depois de 10 minutos sem a página aberta. Se o servidor da página não subir, o rádio é desligado.
+O Wi-Fi só existe quando o jogador segura `S2` ao conectar o cabo. Jogando, o rádio fica desligado. Com a opção *Wi-Fi desativado* da configuração, o modo nem sobe (o OLED mostra `SEM RADIO`), e o configurador pelo cabo continua funcionando. O modo desliga sozinho depois de 10 minutos sem a página aberta. Se o servidor da página não subir, o rádio é desligado.
 
 Proteções:
 - WPA2/WPA3 (`WIFI_AUTH_WPA2_WPA3_PSK`) e **um aparelho por vez**.
@@ -45,7 +45,7 @@ Proteções:
 - **Com a trava ligada**, a página não consegue trocar o modo USB, desligar a trava nem voltar ao padrão de fábrica. *Sair* continua valendo (só sai do modo Wi-Fi). O padrão de fábrica pedido pela página também exige segurar Start 2 s no controle.
 - Política de segurança de conteúdo (CSP) restrita, sem scripts de fora.
 - Tempo limite de 3 s, com no máximo 3 tentativas, para receber e enviar dados, para que um cliente lento não trave o servidor.
-- **A página não atualiza o firmware, de propósito.** Não há OTA.
+- **A página não atualiza o firmware, de propósito.** Não há OTA (ver a decisão abaixo).
 
 Riscos que continuam:
 - Se o modo Wi-Fi estiver ligado com a senha padrão, alguém por perto pode entrar antes do dono e trocar a senha. O dono recupera com o padrão de fábrica (`S1` + `S2` + `A1` ao conectar, com a trava desligada). Por isso: troque a senha padrão, ou use o display.
@@ -53,9 +53,38 @@ Riscos que continuam:
 
 ### Firmware publicado
 
-- O binário do gravador web e das releases é compilado no GitHub Actions, com as actions fixadas por SHA e as ferramentas com versão exata.
-- As releases têm atestação de proveniência. Para conferir: `gh attestation verify <arquivo> --repo AlanMartines/arcade-controller-leverless-using-esp32`.
-- O gravador web e o configurador são servidos do próprio GitHub Pages, sem CDN.
+- O binário do gravador web e das releases é compilado no GitHub Actions, com as actions fixadas por SHA, as ferramentas com versão exata e as dependências Python instaladas com hash (`pip install --require-hashes`).
+- As releases têm atestação de proveniência (Sigstore) e somas SHA-256. A release é criada como rascunho, conferida e só então publicada.
+- O firmware informa o build exato (`git describe`, no log serial, no configurador e na página do Wi-Fi) e o `elf_sha256` da imagem, para comparar com a release.
+- O gravador web e o configurador são servidos do próprio GitHub Pages, sem CDN. As bibliotecas copiadas (ESP Web Tools, three.js) têm versão e hash registrados em `docs/vendor.json`, conferidos no CI.
+- O repositório é avaliado pelo [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/AlanMartines/arcade-controller-leverless-using-esp32) e pelo CodeQL.
+
+### Conferir um binário
+
+Com o [GitHub CLI](https://cli.github.com/) (2.81 ou mais novo para os comandos `gh release verify*`):
+
+```bash
+REPO=AlanMartines/arcade-controller-leverless-using-esp32
+TAG=vX.Y.Z                                   # a versão que você baixou
+BIN=leverless-esp32s3-$TAG-merged.bin        # ou qualquer outro arquivo da release
+
+# A release existe, é imutável e tem a atestação do GitHub
+gh release verify $TAG --repo $REPO
+
+# O arquivo baixado é o mesmo que foi publicado na release
+gh release verify-asset $TAG $BIN --repo $REPO
+
+# O arquivo foi compilado pelo workflow deste repositório (proveniência)
+gh attestation verify $BIN --repo $REPO
+
+# Sem consultar a API: com o bundle .sigstore.json anexado à release
+gh attestation verify $BIN --repo $REPO --bundle <bundle>.sigstore.json
+
+# Só as somas
+sha256sum -c --ignore-missing SHA256SUMS-firmware.txt
+```
+
+Os nomes exatos dos arquivos (inclusive o do bundle) estão na página de cada release. As releases até a 2.1.0 não são imutáveis nem têm o bundle anexado: para elas, só `gh attestation verify` (com a API) e as somas funcionam.
 
 ### Acesso físico
 
@@ -71,3 +100,21 @@ O ESP32-S3 tem secure boot e criptografia da flash. **Por enquanto, o projeto n�
 - **A ameaça real é outra.** Num torneio, a preocupação é um controle com turbo ou macro. Isso se resolve com as regras do evento e com a inspeção do controle, não com criptografia.
 
 A decisão pode mudar se o projeto virar produto, ou se surgir um segredo que precise de proteção. Fica registrada aqui para não ser revista sem motivo.
+
+## Decisão: sem atualização pelo Wi-Fi (OTA)
+
+O firmware só é atualizado pelo cabo: pela porta `UART` (gravador web ou esptool) ou pela porta `USB` com confirmação física no controle. **Não há OTA pelo Wi-Fi, e isso é de propósito.** Motivos:
+
+- **Sem volta automática.** O núcleo Arduino-ESP32 chama `esp_ota_mark_app_valid_cancel_rollback()` antes do `setup()`. Uma imagem nova que trave depois disso nunca volta sozinha à anterior; o jogador teria de abrir o case e regravar pela `UART`.
+- **Superfície de ataque.** O modo Wi-Fi tem uma senha padrão publicada (sem display). Uma rota que grava firmware transformaria um descuido com a senha em troca de firmware.
+- **Pouco ganho.** Quem joga já tem o cabo na mão, e a atualização pela porta `USB` não exige abrir o case.
+
+Requisitos para reabrir a decisão (todos juntos):
+
+1. **Validação tardia:** compilar com `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` e `verifyRollbackLater()` retornando verdadeiro, e só marcar a imagem como válida depois de a USB montar (`usbMounted`) e de 30 s estáveis sem reinício; sem isso, o bootloader volta à imagem anterior.
+2. **Confirmação física:** segurar Start por 2 s no controle, como na atualização pela USB.
+3. **Recusada com a trava** (modo torneio) ligada, por chave ou por software.
+4. **Lista de imagens aceitas:** o `elf_sha256` da imagem enviada tem de estar numa lista publicada com a release (assinada pela atestação), não basta um arquivo qualquer.
+5. **Sem anti-rollback por eFuse:** queimar eFuses de versão é irreversível e impediria voltar a uma versão anterior por escolha do dono.
+6. Senha do Wi-Fi já trocada (nunca com a senha padrão).
+

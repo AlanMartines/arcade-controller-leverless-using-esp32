@@ -1,0 +1,25 @@
+{
+  "nome": "mixbox",
+  "descricao": "Mixbox (WASD): as direções da mão esquerda como num teclado, LEFT/DOWN/RIGHT numa fileira reta (A S D) e o UP acima, entre LEFT e DOWN (W), com 24 mm. A mão direita e os auxiliares ficam como no hitbox; o lugar do UP de polegar fica livre e recebe o display com --oled. O firmware não muda (cada nome continua no mesmo GPIO). Escolha de projeto a partir de thearcadestick.com/mixbox: confira o alcance antes de imprimir.",
+  "contorno_mm": [-37.5, 210.5, -126.0, 74.0],
+  "botoes": {
+    "LEFT": [0.0, 0.0, 24],
+    "DOWN": [29.0, 0.0, 24],
+    "RIGHT": [58.0, 0.0, 24],
+    "UP": [14.5, 29.0, 24],
+    "B3": [90.5, 0.0, 24],
+    "B4": [117.0, 11.5, 24],
+    "R1": [146.0, 11.5, 24],
+    "L1": [175.0, 11.5, 24],
+    "B1": [85.0, -31.0, 24],
+    "B2": [111.5, -19.5, 24],
+    "R2": [140.5, -19.5, 24],
+    "L2": [169.5, -19.5, 24],
+    "S1": [44.0, 51.0, 24],
+    "S2": [76.0, 51.0, 24],
+    "A1": [108.0, 51.0, 24],
+    "L3": [140.0, 51.0, 24],
+    "R3": [172.0, 51.0, 24]
+  },
+  "oled": [73.0, -66.0]
+}

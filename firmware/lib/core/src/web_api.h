@@ -18,13 +18,16 @@
 
 #include "config.h"
 #include "latency_stats.h"
+#include "short_test.h"
+#include "stuck_input.h"
 
 constexpr const char* kDefaultWifiPassword = "leverless";
 constexpr size_t kWifiPasswordMin = 8;   // limites do WPA2-PSK
 constexpr size_t kWifiPasswordMax = 63;
 
 // true se os botões segurados no boot pedem o modo configuração (S2
-// sozinho) e a trava (modo torneio) está desligada.
+// sozinho), a trava (modo torneio) está desligada e o rádio não foi
+// desativado (Config::wifiDisabled, "sem rádio": o OLED mostra SEM RADIO).
 bool isWebConfigCombo(uint32_t held, const Config& cfg);
 
 // 8 a 63 caracteres ASCII imprimíveis (WPA2-PSK em texto).
@@ -93,13 +96,33 @@ struct WebStatus {
   uint8_t stations = 0;
   uint32_t presses[kButtons] = {};
   uint32_t bounces[kButtons] = {};
+  // protocolo 4 / formato v4
+  const char* profileName = nullptr;  // nome do perfil ativo
+  uint8_t targetGame = 0;             // jogo-alvo do perfil ativo (ruleset.h)
+  bool lockSwitch = false;            // trava forçada pela chave física
+  bool pollingTest = false;           // teste de polling ligado
+  bool configRestored = false;        // config veio da cópia A/B
+  uint32_t pollsPerSecond = 0, pollIntervalP99Us = 0;  // usb_timing.h
+  HistSummary isrToTask;
+  uint32_t saveStallUs = 0;       // maior pausa de gravação
+  uint32_t gpioDivergences = 0;   // ao reaplicar os GPIOs
+  uint32_t stuckMask = 0;         // entrada presa (stuck_input.h)
+  StuckReason stuckReason = StuckReason::None;
+  ShortTestResult shortTest;
+  bool coreDump = false;          // há relatório de travamento
+  const char* coreDumpTask = nullptr;
+  uint32_t coreDumpPc = 0;
+  uint8_t coreDumpAddrCount = 0;
+  const uint32_t* coreDumpAddrs = nullptr;  // coreDumpAddrCount valores
+  const char* elfSha = nullptr;   // 16 letras hex, ou nullptr
+  const char* buildId = nullptr;  // git describe, ou nullptr
 };
 
 // JSON de /api/estado. Devolve o tamanho escrito, ou 0 se não couber.
 size_t formatStatusJson(char* out, size_t cap, const WebStatus& s);
 
 // JSON de GET /api/backup.json (Content-Disposition: attachment):
-//   {"formato":3,"versao":"2.1.0","blob":"03...","config":{...legível...}}
+//   {"formato":4,"versao":"2.1.0","blob":"04...","config":{...legível...}}
 // "blob" é o bloco binário (encodeConfig) em hexadecimal: é o que a página
 // manda de volta em POST /api/config para restaurar. "config" é só para
 // gente ler. 0 se não couber (kBackupJsonMax basta).

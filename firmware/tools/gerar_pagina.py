@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Compacta a página do modo configuração (firmware/web/) com gzip e grava
-firmware/src/web_page.h, que vai dentro do firmware. Também copia o módulo
-comum do protocolo (firmware/web/protocolo.js, fonte única) para
-docs/configurar/protocolo.js, usado pelo configurador WebHID do GitHub Pages.
+firmware/src/web_page.h, que vai dentro do firmware. Também copia os módulos
+comuns (firmware/web/protocolo.js, textos.js e controle.js, fonte única) para
+docs/configurar/, usados pelo configurador WebHID do GitHub Pages.
 
     python3 firmware/tools/gerar_pagina.py            # gera
     python3 firmware/tools/gerar_pagina.py --conferir # só confere (CI)
 
 A saída é determinística (gzip sem data nem nome de arquivo): gerar duas
 vezes dá o mesmo arquivo. Edite firmware/web/ e gere de novo; nunca edite
-web_page.h nem docs/configurar/protocolo.js à mão.
+web_page.h nem as cópias em docs/configurar/ à mão.
 
 Antes de compactar, o JavaScript perde as linhas só de comentário e o recuo
 (e o CSS, os comentários de linha inteira): menos bytes na flash. O original
@@ -22,9 +22,15 @@ import sys
 FW = pathlib.Path(__file__).resolve().parent.parent
 WEB = FW / "web"
 SAIDA = FW / "src" / "web_page.h"
-COPIA = FW.parent / "docs" / "configurar" / "protocolo.js"
-CABECALHO_COPIA = ("// ARQUIVO GERADO por firmware/tools/gerar_pagina.py a partir de\n"
-                   "// firmware/web/protocolo.js: edite lá e gere de novo.\n")
+DESTINO_COPIAS = FW.parent / "docs" / "configurar"
+# Módulos comuns às duas páginas, copiados para docs/configurar/.
+COPIAS = ["protocolo.js", "textos.js", "controle.js"]
+
+
+def cabecalho_copia(nome: str) -> str:
+    return ("// ARQUIVO GERADO por firmware/tools/gerar_pagina.py a partir de\n"
+            f"// firmware/web/{nome}: edite lá e gere de novo.\n")
+
 
 # caminho servido, arquivo, tipo
 ARQUIVOS = [
@@ -32,6 +38,8 @@ ARQUIVOS = [
     ("/app.js", "app.js", "text/javascript; charset=utf-8"),
     ("/estilo.css", "estilo.css", "text/css; charset=utf-8"),
     ("/protocolo.js", "protocolo.js", "text/javascript; charset=utf-8"),
+    ("/textos.js", "textos.js", "text/javascript; charset=utf-8"),
+    ("/controle.js", "controle.js", "text/javascript; charset=utf-8"),
 ]
 
 
@@ -90,20 +98,22 @@ def gerar() -> str:
 
 def main():
     texto = gerar()
-    copia = CABECALHO_COPIA + (WEB / "protocolo.js").read_text()
+    copias = {DESTINO_COPIAS / n: cabecalho_copia(n) + (WEB / n).read_text() for n in COPIAS}
     if "--conferir" in sys.argv:
         erros = []
         if not SAIDA.exists() or SAIDA.read_text() != texto:
             erros.append(str(SAIDA.relative_to(FW.parent)))
-        if not COPIA.exists() or COPIA.read_text() != copia:
-            erros.append(str(COPIA.relative_to(FW.parent)))
+        for destino, conteudo in copias.items():
+            if not destino.exists() or destino.read_text() != conteudo:
+                erros.append(str(destino.relative_to(FW.parent)))
         if erros:
             sys.exit(f"desatualizado: {', '.join(erros)}; rode firmware/tools/gerar_pagina.py")
-        print("ok: web_page.h e docs/configurar/protocolo.js em dia")
+        print(f"ok: web_page.h e docs/configurar/{{{','.join(COPIAS)}}} em dia")
         return
     SAIDA.write_text(texto)
-    COPIA.write_text(copia)
-    print("gerado", SAIDA.relative_to(FW.parent), "e", COPIA.relative_to(FW.parent))
+    for destino, conteudo in copias.items():
+        destino.write_text(conteudo)
+    print("gerado", SAIDA.relative_to(FW.parent), "e", ", ".join(str(d.relative_to(FW.parent)) for d in copias))
 
 
 if __name__ == "__main__":

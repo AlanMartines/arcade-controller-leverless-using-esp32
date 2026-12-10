@@ -1,0 +1,50 @@
+name: CodeQL
+
+# R2-P2.40: C/C++ sem build (build-mode none; o firmware só compila com a
+# toolchain do ESP32) e JavaScript/TypeScript (páginas e testes). Também
+# audita os próprios workflows (linguagem "actions").
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "11 7 * * 4" # quinta-feira, 07:11 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analisar:
+    name: CodeQL (${{ matrix.linguagem }})
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # ler o código
+      actions: read # ler os workflows (linguagem "actions")
+      security-events: write # enviar os resultados para a aba Security
+    strategy:
+      fail-fast: false
+      matrix:
+        linguagem: [c-cpp, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.linguagem }}
+          build-mode: none
+          # sem as bibliotecas copiadas de terceiros nem o HTML embutido gerado
+          config: |
+            paths-ignore:
+              - docs/gravar/vendor
+              - docs/visualizador/vendor
+              - firmware/src/web_page.h
+              - "**/node_modules"
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.linguagem }}

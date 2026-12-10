@@ -1,0 +1,414 @@
+{
+  "menor_folga_entre_abas_mm": 1.16,
+  "par_mais_proximo": [
+    "B3",
+    "B2"
+  ],
+  "passo_left_down_mm": 29.0,
+  "base_mm": [
+    248.0,
+    200.0,
+    52.4
+  ],
+  "tampo_mm": [
+    248.0,
+    200.0,
+    28.8
+  ],
+  "tampo": {
+    "espessura_mm": 4.0,
+    "chapa_na_trava_mm": 2.5,
+    "profundidade_do_rebaixo_mm": 1.5
+  },
+  "nervuras": {
+    "horizontais": {
+      "passo_mm": 51.5,
+      "linhas_mm": [
+        -95.2,
+        -43.7,
+        7.8,
+        59.3
+      ],
+      "comprimento_mm": 615.6,
+      "trechos": 8
+    },
+    "verticais": {
+      "passo_mm": 52.5,
+      "linhas_mm": [
+        -16.7,
+        35.8,
+        88.3,
+        140.8,
+        193.3
+      ],
+      "comprimento_mm": 673.5,
+      "trechos": 8
+    },
+    "largura_mm": 2.0,
+    "altura_mm": 6.0
+  },
+  "interferencias_mm3": {
+    "botoes_x_zona_placa_e_fios": 0.0,
+    "botoes_x_base": 0.0,
+    "botoes_x_tampo": 0.0,
+    "botoes_x_eletronica": 0.0,
+    "eletronica_x_base": 0.0,
+    "eletronica_x_tampo": 0.0,
+    "tampo_x_base": 0.0,
+    "base_x_zona_placa_e_fios": 0.0,
+    "corpo_e_terminais_x_tampo": 0.0,
+    "envelope_travas_e_corpo_x_tampo": 0.0,
+    "espaco_dos_fios_sob_botoes_x_base": 0.0,
+    "pes_x_base": 0.0,
+    "pes_x_espaco_dos_botoes": 0.0,
+    "guia_de_luz_x_eletronica": 0.0,
+    "guia_de_luz_x_tampo": 0.0,
+    "guia_de_luz_x_botoes": 0.0,
+    "tubo_da_guia_x_espaco_dos_botoes": 0.0
+  },
+  "folga_terminais_ao_fundo_mm": 20.0,
+  "folga_eletronica_ao_tampo_mm": 3.0,
+  "placa_de_expansao": {
+    "modelo": "placa de bornes pronta (MRD076A)",
+    "placa_mm": [
+      84.5,
+      73.7,
+      1.6
+    ],
+    "canto_no_case_mm": [
+      -34.5,
+      50.0,
+      -101.2,
+      -27.5
+    ],
+    "parafusos": "4 x M2 x 6 auto-atarraxante",
+    "altura_dos_suportes_mm": 7.0
+  },
+  "portas_usb_ate_face_externa_mm": 15.8,
+  "lastro": {
+    "cavidade_mm": [
+      100.0,
+      190.0,
+      -115.0,
+      -45.0
+    ],
+    "chapa_maxima_mm": [
+      89.0,
+      69.0,
+      5.0
+    ],
+    "molduras": [
+      {
+        "cavidade_mm": [
+          100.0,
+          190.0,
+          -115.0,
+          -45.0
+        ],
+        "chapa_maxima_mm": [
+          89.0,
+          69.0,
+          5.0
+        ]
+      },
+      {
+        "cavidade_mm": [
+          -17.0,
+          23.2,
+          16.8,
+          68.0
+        ],
+        "chapa_maxima_mm": [
+          39.2,
+          50.2,
+          5.0
+        ]
+      }
+    ],
+    "altura_moldura_mm": 5.5,
+    "fundo_sob_o_lastro_mm": 2.4,
+    "obs": "chapa de aço (ou esferas de aço coladas com epóxi) em cada moldura"
+  },
+  "pes": {
+    "posicoes_mm": [
+      [
+        -23.5,
+        -112.0
+      ],
+      [
+        196.5,
+        -112.0
+      ],
+      [
+        -23.5,
+        60.0
+      ],
+      [
+        196.5,
+        60.0
+      ]
+    ],
+    "tipo": "pés de TPU 95A com haste em cogumelo",
+    "sapata_mm": [
+      16.0,
+      3.6
+    ],
+    "abaixo_do_fundo_mm": 3.0,
+    "rebaixo_da_sapata_mm": [
+      16.6,
+      0.6
+    ],
+    "furo_no_fundo_mm": 3.6,
+    "haste_mm": [
+      3.3,
+      3.5
+    ],
+    "cabeca_cogumelo_mm": [
+      4.8,
+      3.0,
+      2.4
+    ],
+    "fenda_mm": 1.2,
+    "ressalto_por_dentro_mm": [
+      8.0,
+      1.6
+    ],
+    "trava_por_lado_mm": 0.6
+  },
+  "guia_de_luz": {
+    "led_na_devkit_mm": [
+      25.0,
+      13.97
+    ],
+    "posicao_no_case_mm": [
+      4.2,
+      -64.3
+    ],
+    "bastao_mm": [
+      5.0,
+      33.3
+    ],
+    "cabeca_mm": [
+      7.0,
+      1.0
+    ],
+    "furo_no_tampo_mm": 5.3,
+    "ponta_acima_do_led_mm": 1.0,
+    "tubo_ate_mm": 25.2,
+    "led_mm": 19.7
+  },
+  "ressaltos": [
+    [
+      -32.5,
+      69.0
+    ],
+    [
+      205.5,
+      69.0
+    ],
+    [
+      205.5,
+      -121.0
+    ],
+    [
+      86.5,
+      69.0
+    ],
+    [
+      86.5,
+      -121.0
+    ],
+    [
+      205.5,
+      -26.0
+    ],
+    [
+      -32.5,
+      -121.0
+    ]
+  ],
+  "altura_total_mm": 56.4,
+  "altura_total_com_pes_mm": 59.4,
+  "furos_horizontais": {
+    "abertura das portas USB-C": {
+      "forma": "retangular (ponte)",
+      "medida_mm": [
+        24.9,
+        9.0
+      ]
+    },
+    "ímã do apoio de palma": {
+      "forma": "gota",
+      "medida_mm": 10.2
+    }
+  },
+  "antena": {
+    "antena_mm": [
+      30.1,
+      42.6,
+      -73.3,
+      -55.4
+    ],
+    "limite_lastro_mm": 15.0,
+    "limite_pecas_pequenas_mm": 10.0,
+    "distancias_mm": {
+      "lastro": 57.4,
+      "insertos": 62.8
+    },
+    "obs": "em planta (conservador); meça o RSSI com o case fechado (roteiro em case/README.md)"
+  },
+  "centro_usb_acima_do_fundo_mm": 20.3,
+  "apoio_palma": {
+    "metades": {
+      "apoio_palma_esq": [
+        123.8,
+        80.0,
+        56.4
+      ],
+      "apoio_palma_dir": [
+        123.8,
+        80.0,
+        56.4
+      ]
+    },
+    "interferencias_mm3": {
+      "apoio_palma_esq_x_base": 0.0,
+      "apoio_palma_esq_x_pes": 0.0,
+      "apoio_palma_dir_x_base": 0.0,
+      "apoio_palma_dir_x_pes": 0.0
+    },
+    "profundidade_mm": 80.0,
+    "queda_graus": 2.5,
+    "topo_atras_mm": 54.0,
+    "topo_na_frente_mm": 50.5,
+    "nivel_do_tampo_mm": 54.0,
+    "folga_ao_case_mm": 0.5,
+    "imas_10x3": 8,
+    "imas_x_mm": [
+      -6.6,
+      55.3,
+      117.7,
+      179.6
+    ],
+    "ima_z_mm": 14.0,
+    "pes": 8,
+    "massa_g": 347
+  },
+  "variante": "apoio_palma",
+  "layout": "hitbox",
+  "gabarito_arte": {
+    "arquivo": "gabarito_arte.svg",
+    "posicao": "face de cima do tampo",
+    "linha_de_corte_mm": [
+      244.0,
+      196.0
+    ],
+    "raio_canto_mm": 4.0,
+    "sangria_mm": 3.0,
+    "zona_segura_mm": 3.0,
+    "furos": 25,
+    "janela_display": false,
+    "parafusos_que_viram_entalhe_na_borda": 7,
+    "furos_fora_da_linha_de_corte": []
+  },
+  "massa": {
+    "hipotese_impressao": {
+      "material": "PETG 1,27 g/cm³",
+      "casca_mm": 1.6,
+      "preenchimento": 0.25,
+      "pes": "TPU 95A a 100 %"
+    },
+    "itens_g": {
+      "base": 289.5,
+      "tampo": 225.8,
+      "pes_tpu": 3.7,
+      "guia_de_luz": 0.9,
+      "botao_LEFT": 7.4,
+      "botao_DOWN": 7.4,
+      "botao_RIGHT": 7.4,
+      "botao_B3": 7.4,
+      "botao_B4": 7.4,
+      "botao_R1": 7.4,
+      "botao_L1": 7.4,
+      "botao_B1": 7.4,
+      "botao_B2": 7.4,
+      "botao_R2": 7.4,
+      "botao_L2": 7.4,
+      "botao_UP": 10.0,
+      "botao_S1": 7.4,
+      "botao_S2": 7.4,
+      "botao_A1": 7.4,
+      "botao_L3": 7.4,
+      "botao_R3": 7.4,
+      "placa_expansao_com_bornes": 45.0,
+      "devkit": 10.0,
+      "parafusos_da_placa": 1.2,
+      "fios": 25.0,
+      "insertos_m3": 2.8,
+      "parafusos_m3": 4.2,
+      "lastro_aco_maximo_1": 241.0,
+      "lastro_aco_maximo_2": 77.4
+    },
+    "total_sem_lastro_g": 736,
+    "total_com_lastro_g": 1055,
+    "centro_de_gravidade_sem_lastro_mm": [
+      79.5,
+      -26.3,
+      28.8
+    ],
+    "centro_de_gravidade_com_lastro_mm": [
+      88.8,
+      -33.6,
+      20.9
+    ],
+    "centro_do_contorno_mm": [
+      86.5,
+      -26.0
+    ],
+    "referencia_g": {
+      "Hit Box Beast Box (hitboxarcade.com)": 1700
+    },
+    "obs": "estimativa: peças impressas pelo volume do modelo; componentes comprados pelas massas de MASSA_G (botões e alavanca de revendedores, o resto estimado). z a partir da face de cima do fundo."
+  },
+  "apoio_na_mesa": {
+    "material": "TPU 95A, 4 pés (ou PU adesivo nos rebaixos)",
+    "area_de_contato_mm2": 804,
+    "pes_mm": [
+      [
+        -23.5,
+        -112.0
+      ],
+      [
+        196.5,
+        -112.0
+      ],
+      [
+        -23.5,
+        60.0
+      ],
+      [
+        196.5,
+        60.0
+      ]
+    ],
+    "distancia_do_cg_a_cada_pe_mm": [
+      137.0,
+      133.2,
+      146.2,
+      142.7
+    ],
+    "margem_do_cg_ate_a_borda_do_apoio_mm": 78.4,
+    "atrito_referencia": {
+      "PU adesivo (3M Bumpon SJ5744, fabricante)": 1.1
+    },
+    "obs": "CG com o lastro máximo; o atrito do TPU 95A citado (0,70–0,80) não tem método de teste publicado"
+  },
+  "malhas": {
+    "base.stl": "estanque",
+    "base.3mf": "estanque",
+    "apoio_palma_esq.stl": "estanque",
+    "apoio_palma_esq.3mf": "estanque",
+    "apoio_palma_dir.stl": "estanque",
+    "apoio_palma_dir.3mf": "estanque"
+  }
+}

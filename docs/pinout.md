@@ -39,13 +39,31 @@ Os números `J1-n` / `J3-n` contam a partir do lado da antena (pino 1 = 3V3 no J
 
 ## Extras opcionais
 
-Todos são opcionais: sem nada ligado, o controle funciona igual. Os pinos ficam em [firmware/include/pins.h](../firmware/include/pins.h); `-1` desliga o recurso.
+Todos são opcionais: sem nada ligado, o controle funciona igual. Os pinos ficam em [firmware/include/pins.h](../firmware/include/pins.h); `-1` desliga o recurso. Os marcados como "sugestão" vêm desligados (`-1`) no firmware: ponha o número do GPIO e grave de novo para usar.
 
-| GPIO | Borne | Uso |
-|------|-------|-----|
-| 48 | — (na DevKit) | LED RGB da placa: mostra o modo USB, a trava, o atalho ou menu em uso, o modo Wi-Fi, a espera da confirmação física e o modo seguro, sem usar o par vermelho/verde. Cores em [uso.md](uso.md#led-de-status). Na DevKitC-1 v1.1 oficial o LED fica no 38: mude `kStatusLed`. |
-| 41 | IO41 | **SDA** do display OLED SSD1306 128×64 I²C (endereço 0x3C) |
-| 42 | IO42 | **SCL** do display OLED |
-| 47 | IO47 | Medição de latência: o nível inverte a cada relatório entregue à USB, sempre (sem flag de compilação). `kLatencyPin = -1` em `include/pins.h` desliga. Ver [latencia.md](latencia.md) |
+| GPIO | Constante | Borne | Pino na DevKitC-1 | Uso |
+|------|-----------|-------|-------------------|-----|
+| 48 | `kStatusLed` | — (na DevKit) | — | LED RGB da placa: mostra o modo USB, a trava, o atalho ou menu em uso, o modo Wi-Fi, a espera da confirmação física, o modo seguro e as [piscadas de estado](uso.md#estado-sem-display-piscadas), sem usar o par vermelho/verde. Cores em [uso.md](uso.md#led-de-status). Na DevKitC-1 v1.1 oficial o LED fica no 38: mude `kStatusLed`. |
+| 41 | `kOledSda` | IO41 | J3-7 | **SDA** do display OLED SSD1306 128×64 I²C (endereço 0x3C) |
+| 42 | `kOledScl` | IO42 | J3-6 | **SCL** do display OLED |
+| 47 | `kLatencyPin` | IO47 | J3-17 | Medição de latência: o nível inverte a cada relatório entregue à USB, sempre (sem flag de compilação). `-1` desliga. Ver [latencia.md](latencia.md) |
+| 21 | `kLockSwitch` | IO21 | J3-18 | **Chave de trava (LOCK)**, já ativa no firmware (`kLockSwitch = 21`). Chave liga-desliga entre o `IO21` e o `GND` (pull-up interno; fechada = travado; debounce de 20 ms). Sem chave, o pino fica em 1 e nada muda. Ver [uso.md](uso.md#trava-modo-torneio) |
+| 39 (sugestão) | `kBuzzer` | IO39 | J3-9 | **Buzzer piezo** passivo (por PWM, LEDC), entre o pino e o `GND`. Toca as [piscadas de estado](uso.md#estado-sem-display-piscadas) em bipes; mudo com a trava. `-1` no firmware |
+| 40 (sugestão) | `kOverlayUartTx` | IO40 | J3-8 | **Saída serial para overlay** (só TX, 921600 baud, 3,3 V). Ligue no RX de um cabo USB-serial de 3,3 V, com o `GND` em comum. UART1, 8N1. A cada mudança da saída (depois do SOCD) sai um quadro de 6 bytes: `0xA5`, máscara dos botões (uint32, little-endian, bits de `buttons.h`) e o XOR dos 4 bytes da máscara (o `0xA5` não entra no XOR). A [página do overlay](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/overlay/) lê esse quadro pelo Web Serial. `-1` no firmware |
+| 40 (sugestão, alternativa) | `kHostReadPin` | IO40 | J3-8 | **Segundo pino de medição:** inverte o nível quando o host busca o relatório (fim da transferência, marcado na interrupção da USB). Tem de ser um GPIO **≥ 32** (o firmware escreve direto no registrador `GPIO_OUT1`). Usa o mesmo GPIO sugerido para a UART do overlay: **escolha um dos dois**, ou ponha a UART no 39 se não usar o buzzer (o 39 serve para a UART, que aceita qualquer GPIO livre). `-1` no firmware. Ver [latencia.md](latencia.md#2-osciloscópio-ou-analisador-lógico) |
 
-Livres: GPIO 39 e 40.
+Nenhum destes extras foi testado numa placa real. O GPIO de cada sugestão é escolha sua; o `pins.h` é a referência.
+
+Livres depois disso: nenhum dos GPIOs seguros. Os outros pinos da DevKit são de *strapping*, USB, flash, PSRAM, LED ou UART0 (tabela acima).
+
+## Conferência automática
+
+O script `firmware/tools/conferir_pinos.py` (roda no CI) compara o `pins.h` com esta página e com a netlist da carrier. Ele recusa:
+- botão em pino de *strapping* ou de USB (0, 3, 45, 46, 19, 20), de flash/PSRAM (26–37), da UART0 (43, 44) ou acima de 31;
+- botão no pino de medição (`kLatencyPin`);
+- dois recursos no mesmo GPIO;
+- pino que não existe no módulo ESP32-S3-MINI-1, ou o IO26 dele (para uma futura placa única).
+
+Ele também confere as duas cópias do `pins.h` usadas pela Arduino IDE, a coluna "Pino na DevKitC-1" desta página contra o esquemático da carrier e os bornes `IOn` do [wiring.md](wiring.md).
+
+Se você mudar um pino, mude esta página junto.

@@ -1,0 +1,53 @@
+name: HIL (bancada)
+
+# R2-P2.22: testes no controle de verdade, numa bancada com Raspberry Pi,
+# hub com uhubctl e um RP2040 apertando os botões (firmware/tools/hil/README.md).
+# Só roda à mão, num runner self-hosted com o rótulo "leverless-hil", e só no
+# repositório principal. Nunca em pull_request: código de um PR de fork não pode
+# rodar na máquina da bancada. Registrar o runner e montar a bancada é ação do
+# dono; enquanto isso, este workflow fica parado na fila se for disparado.
+on:
+  workflow_dispatch:
+    inputs:
+      gravar:
+        description: Compilar e gravar o firmware deste commit antes (pela UART0)
+        type: boolean
+        default: true
+      amostras:
+        description: Amostras do teste de latência
+        type: number
+        default: 1000
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hil
+  cancel-in-progress: false
+
+jobs:
+  bancada:
+    name: Testes na bancada
+    if: github.repository == 'AlanMartines/arcade-controller-leverless-using-esp32'
+    runs-on: [self-hosted, linux, leverless-hil]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Ferramentas (venv da bancada, locks com hashes)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r firmware/requirements-ci.txt
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r firmware/ferramentas-ci.txt
+      - name: Compilar e gravar (UART0 em HIL_UART)
+        if: inputs.gravar
+        working-directory: firmware
+        run: |
+          [ -n "${HIL_UART:-}" ] || { echo "::error::defina HIL_UART no ambiente do runner"; exit 1; }
+          "$RUNNER_TEMP/venv/bin/pio" run -e esp32s3 -t upload --upload-port "$HIL_UART"
+      - name: pytest na bancada
+        env:
+          HIL_LATENCIA_N: ${{ inputs.amostras }}
+        run: sudo -E "$RUNNER_TEMP/venv/bin/python" -m pytest -v -p no:cacheprovider -rs firmware/tools/hil

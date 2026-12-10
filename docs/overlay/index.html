@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  <title>Leverless ESP32-S3 — overlay de entradas</title>
+  <meta name="description" content="Overlay de entradas para OBS e streams com o layout exato do case: WebHID (modo HID), Gamepad API (XInput) ou UART com fio jogando em console.">
+  <link rel="icon" href="../configurar/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../gravar/estilo.css">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body class="fundo-transparente">
+  <main id="painel" class="pagina">
+    <header>
+      <h1>Overlay de entradas</h1>
+      <p class="sub">Leverless ESP32-S3 · os botões apertados na tela, com o layout do seu case · <a href="../configurar/">configurar</a> · <a href="../treino/">treino</a> · <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">repositório</a></p>
+    </header>
+
+    <section class="cartao" aria-labelledby="t-fonte">
+      <h2 id="t-fonte">1. De onde vêm as entradas</h2>
+      <fieldset class="opcoes">
+        <legend>Fonte</legend>
+        <label class="marcar"><input type="radio" name="fonte" value="gamepad" checked> <span><strong>Gamepad API</strong>: XInput, Switch e qualquer controle que o navegador enxergue (funciona também na fonte de navegador do OBS)</span></label>
+        <label class="marcar"><input type="radio" name="fonte" value="webhid"> <span><strong>WebHID</strong>: modo HID, relatórios do próprio controle (só Chrome e Edge, numa janela)</span></label>
+        <label class="marcar"><input type="radio" name="fonte" value="serial"> <span><strong>Serial (UART)</strong>: jogando em console, por um cabo USB-serial ligado à saída do overlay (Chrome, Edge ou Firefox 151+)</span></label>
+      </fieldset>
+      <p class="acoes">
+        <button id="conectar" type="button" class="botao">Conectar</button>
+        <button id="demo" type="button" class="botao secundario">Demonstração</button>
+      </p>
+      <p id="estado" class="estado" role="status">Aperte um botão do controle para o navegador o enxergar.</p>
+      <p id="sem-api" class="aviso" hidden></p>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-aparencia">
+      <h2 id="t-aparencia">2. Aparência</h2>
+      <div class="grade">
+        <label>Layout
+          <select id="layout"></select>
+        </label>
+        <label>Fundo
+          <select id="fundo">
+            <option value="transparente">Transparente (fonte de navegador)</option>
+            <option value="verde">Verde (chroma key)</option>
+            <option value="magenta">Magenta (chroma key)</option>
+            <option value="escuro">Escuro</option>
+            <option value="claro">Claro</option>
+          </select>
+        </label>
+        <label class="marcar"><input id="alavanca" type="checkbox"> Arcade stick (alavanca + Vewlix)</label>
+        <label class="marcar"><input id="mostrar-historico" type="checkbox" checked> Histórico em notação numérica</label>
+      </div>
+      <p id="descricao-layout" class="nota"></p>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-obs">
+      <h2 id="t-obs">3. No OBS</h2>
+      <label>Endereço com estas opções (sem o painel)
+        <input id="url" type="text" readonly>
+      </label>
+      <p class="acoes"><button id="copiar" type="button" class="botao secundario">Copiar endereço</button> <a id="abrir-limpo" href="./">Abrir sem o painel</a></p>
+      <p id="msg-copiar" class="estado" role="status"></p>
+      <details>
+        <summary>Fonte de navegador ou captura de janela?</summary>
+        <ul>
+          <li><strong>Gamepad API</strong> (XInput, Switch e modos que o sistema vê como controle): use uma <strong>fonte de navegador</strong> do OBS com o endereço acima. O fundo transparente já sai recortado. Em algumas versões do OBS a fonte de navegador para de ver o controle depois de um tempo; se acontecer, atualize a fonte ou use a captura de janela.</li>
+          <li><strong>WebHID</strong> e <strong>Serial</strong> pedem permissão ao usuário, e a fonte de navegador do OBS não mostra esse pedido. Abra o endereço numa janela do <strong>Chrome</strong> ou do <strong>Edge</strong>, clique em <em>Conectar</em>, escolha o controle (ou a porta serial) e use uma <strong>captura de janela</strong> no OBS com o fundo <strong>verde</strong> e o filtro <em>Chroma Key</em>. Da próxima vez a página reconecta sozinha ao mesmo controle.</li>
+          <li><strong>Jogando em console</strong>: o PC do stream não vê o controle, que está ligado no console. Ligue a saída do overlay (<code>kOverlayUartTx</code> no <code>pins.h</code>, sugestão GPIO40, desligada por padrão) a um cabo USB-serial (3,3 V): TX do controle no RX do cabo, com um resistor de 1 kΩ em série, e GND com GND. Não ligue o 5 V do cabo. São 921 600 baud; cada mudança dos botões sai num quadro de 6 bytes. Detalhes em <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/pinout.md">docs/pinout.md</a>.</li>
+          <li>No modo HID, o overlay mostra o que vai para o jogo (depois do SOCD e do remapeamento), igual à Serial. Na Gamepad API, o que o sistema recebeu.</li>
+        </ul>
+        <p class="nota">Nada foi testado com o controle de verdade nem dentro do OBS: confira antes de usar ao vivo.</p>
+      </details>
+    </section>
+  </main>
+
+  <div id="palco" class="palco">
+    <button id="conectar-limpo" type="button" class="botao conectar-limpo" hidden>Conectar</button>
+    <svg id="overlay" class="overlay" role="img" aria-label="Botões do controle; os apertados ficam acesos"></svg>
+    <p id="historico" class="historico" aria-hidden="true"></p>
+  </div>
+</body>
+</html>

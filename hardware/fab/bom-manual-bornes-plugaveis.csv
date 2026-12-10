@@ -1,0 +1,14 @@
+Comment,Designator,Footprint,LCSC Part # (sugerido),Quantity,Montagem
+1nF 50V X7R 0603 (filtro opcional),"C1,C2,C3,C4,C5,C6,C7,C8,C9,C10,C11,C12,C13,C14,C15,C16,C17",C_0603_1608Metric,C1588,17,"não montar (DNP, opcional)"
+"4.7nF >=200V 0805 (blindagem, opção RC)",C31,C_0805_2012Metric,,1,"não montar (DNP, opcional)"
+10k 1% 0603 (pull-up opcional),"R21,R22,R23,R24,R25,R26,R27,R28,R29,R30,R31,R32,R33,R34,R35,R36,R37",R_0603_1608Metric,C25804,17,"não montar (DNP, opcional)"
+"1M 1% 0805 (blindagem, opção RC)",R49,R_0805_2012Metric,C17514,1,"não montar (DNP, opcional)"
+"Barra de pinos macho 2x10 2,54 mm (chicote Brook de 20 vias)",J6,PinHeader_2x10_P2.54mm_Vertical,C492427,1,"opcional (THT, solda manual se quiser)"
+JST PH B2B-PH-K-S (2 vias; chave de trava),J7,JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,C131337,1,"opcional (THT, solda manual se quiser)"
+"JST PH S4B-PH-K-S (4 vias, entrada lateral; chicote Brook A2/L3/R3)",J8,JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal,C157926,1,"opcional (THT, solda manual se quiser)"
+"Jack 3,5 mm de placa (Switronic ST-005-G ou equivalente; chave assistiva)","J30,J31,J32",Jack_3.5mm_Switronic_ST-005-G_horizontal,,3,"opcional (THT, solda manual se quiser)"
+"Barra fêmea 1x22 2,54 mm, 8,5 mm de altura",J1,PinSocket_1x22_P2.54mm_Vertical,,1,solda manual (THT)
+"Barra de pinos macho 1x4 2,54 mm",J2,PinHeader_1x04_P2.54mm_Vertical,,1,solda manual (THT)
+"Barra fêmea 2x22 2,54 mm, 8,5 mm de altura",J3,PinSocket_2x22_P2.54mm_Vertical,,1,solda manual (THT)
+"JST NH B5P-SHF-1AA (5 vias, entrada por cima)",J4,JST_NH_B5P-SHF-1AA_1x05_P2.50mm_Vertical,C265087,1,solda manual (THT)
+"Borne plugável 2 vias 3,5 mm: header 15EDGRC-3.5-02P (ou MX15EDGRC-3.5-02P) + plugue 15EDGK-3.5-02P; mesma furação do borne de parafuso, confira o furo no datasheet","J10,J11,J12,J13,J14,J15,J16,J17,J18,J19,J20,J21,J22,J23,J24,J25,J26","TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal",C5188295,17,solda manual (THT)

@@ -1,0 +1,19 @@
+{
+  "name": "Leverless ESP32-S3 — configurador",
+  "short_name": "Leverless",
+  "description": "Configura o controle leverless ESP32-S3 pelo cabo USB (WebHID) e abre backups .json.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef1f5",
+  "theme_color": "#c53030",
+  "icons": [
+    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "file_handlers": [
+    { "action": "./", "accept": { "application/json": [".json"] } }
+  ],
+  "launch_handler": { "client_mode": "focus-existing" }
+}

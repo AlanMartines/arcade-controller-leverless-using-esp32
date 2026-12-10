@@ -1,0 +1,131 @@
+name: Hardware (regeneração)
+
+# R2-P2.25: a placa versionada é a que os scripts geram?
+#   - scripts/conferir_regeneracao.py copia hardware/ para uma pasta
+#     temporária, roda build.sh (footprints -> esquemático -> ERC -> placa ->
+#     DRC com as regras .kicad_dru da JLCPCB) e export_fab.sh --so-csv, e
+#     compara com o versionado: esquemático, projeto, regras e footprints byte a
+#     byte; netlist; posição de todas as peças (pcbnew); fab/*.csv. O
+#     .kicad_pcb não é comparado byte a byte (KIIDs mudam a cada geração).
+#   - scripts/conferir_fab.py cruza BOM e CPL de hardware/fab com a placa
+#     (LCSC, footprints, face, posição e rotação com a correção por footprint).
+#   - ERC e DRC da placa do botão hot-swap (hardware/botao_hotswap, R2-P3.16).
+#   - Em PR: SVG da carrier antes (base do PR) e depois (head), como artefato,
+#     para o revisor comparar (R2-P2.25, item 4).
+# Demora uns 5 min (roteador): só roda quando hardware/ ou o pinout mudam.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hardware/**"
+      - "docs/pinout.md"
+      - "firmware/tools/conferir_pinos.py"
+      - ".github/workflows/hardware.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "hardware/**"
+      - "docs/pinout.md"
+      - "firmware/tools/conferir_pinos.py"
+      - ".github/workflows/hardware.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hardware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regenerar:
+    name: Regeneração, BOM/CPL e botão hot-swap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: kicad/kicad:9.0.8@sha256:cd1c0b6f3b35a1ad61ccfab1a5243ef0f7db554a7b6908dc942fca779598f865
+      # a imagem roda como usuário "kicad"; o checkout precisa escrever no workspace
+      options: --user root
+    defaults:
+      run:
+        working-directory: hardware
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: BOM e CPL x placa (conferir_fab.py)
+        run: python3 scripts/conferir_fab.py
+      - name: Pinos dos botões pela netlist versionada
+        run: |
+          kicad-cli sch export netlist --format kicadsexpr -o "$RUNNER_TEMP/carrier.net" leverless_carrier.kicad_sch
+          python3 ../firmware/tools/conferir_pinos.py --netlist "$RUNNER_TEMP/carrier.net"
+      - name: Botão hot-swap - ERC
+        working-directory: hardware/botao_hotswap
+        run: |
+          kicad-cli sch erc --exit-code-violations --format json \
+            -o "$RUNNER_TEMP/botao_hotswap-erc.json" botao_hotswap.kicad_sch
+      - name: Botão hot-swap - DRC (com paridade com o esquemático)
+        working-directory: hardware/botao_hotswap
+        run: |
+          kicad-cli pcb drc --exit-code-violations --schematic-parity --severity-all \
+            --format json -o "$RUNNER_TEMP/botao_hotswap-drc.json" botao_hotswap.kicad_pcb
+      - name: Regenerar e comparar com o versionado (conferir_regeneracao.py)
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: python3 scripts/conferir_regeneracao.py
+      - name: Relatórios
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardware-relatorios
+          path: |
+            ${{ runner.temp }}/botao_hotswap-erc.json
+            ${{ runner.temp }}/botao_hotswap-drc.json
+            ${{ runner.temp }}/carrier.net
+          if-no-files-found: ignore
+
+  svg:
+    name: SVG da carrier (base x PR)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      image: kicad/kicad:9.0.8@sha256:cd1c0b6f3b35a1ad61ccfab1a5243ef0f7db554a7b6908dc942fca779598f865
+      options: --user root
+    steps:
+      - name: Checkout do PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: depois
+      - name: Checkout da base do PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: antes
+      - name: Exportar SVG (frente e verso) das duas versões
+        # A base pode não ter a placa (ou ter outra estrutura): aí só avisa.
+        run: |
+          mkdir -p "$RUNNER_TEMP/svg"
+          for lado in antes depois; do
+            pcb="$lado/hardware/leverless_carrier.kicad_pcb"
+            if [ ! -f "$pcb" ]; then
+              echo "::warning::$pcb não existe"
+              continue
+            fi
+            kicad-cli pcb export svg --mode-single --fit-page-to-board --exclude-drawing-sheet \
+              --layers F.Cu,F.SilkS,F.Mask,Edge.Cuts -o "$RUNNER_TEMP/svg/$lado-frente.svg" "$pcb"
+            kicad-cli pcb export svg --mode-single --fit-page-to-board --exclude-drawing-sheet --mirror \
+              --layers B.Cu,B.SilkS,B.Mask,Edge.Cuts -o "$RUNNER_TEMP/svg/$lado-verso.svg" "$pcb"
+          done
+          ls -la "$RUNNER_TEMP/svg"
+          {
+            echo "### SVG da carrier"
+            echo "Artefato \`carrier-svg-antes-depois\`: antes-frente/verso (base do PR) e depois-frente/verso (este PR)."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: carrier-svg-antes-depois
+          path: ${{ runner.temp }}/svg/
+          if-no-files-found: error

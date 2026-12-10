@@ -70,3 +70,41 @@ constexpr uint8_t kSwitchReportSize = 8;
 
 SwitchReport buildSwitchReport(uint32_t cleaned, DpadMode mode);
 void packSwitch(const SwitchReport& r, uint8_t* out);  // kSwitchReportSize bytes
+
+// ------------------------------------------------- XInput: nº do jogador ----
+// O host manda, no endpoint OUT do XInput, a mensagem de LED [0x01][0x03][p]:
+//   p = 0x02..0x05  pisca e acende o quadrante 1..4
+//   p = 0x06..0x09  acende o quadrante 1..4
+// Devolve o jogador (1..4) ou 0 se a mensagem não for de LED/jogador (outros
+// padrões, vibração [0x00][0x08]..., tamanho curto). A vibração é ignorada.
+uint8_t xinputPlayerFromLed(const uint8_t* buf, size_t len);
+
+// ------------------------------------------------------- minis retrô ----
+// Mesmos bytes do GP2040-CE (MIT), drivers de src/drivers/{astro,egret,
+// neogeo,mdmini,pcengine,psclassic} no commit
+// 8d1d58a56f28c4009c78b92fa98048a19efd8521 (dez/2026). `cleaned` é a
+// máscara depois do SOCD (buttons.h). O D-pad vira o que cada console
+// espera (eixos ou hat); direções opostas juntas (só no Bypass) = centro,
+// como no GP2040-CE (no Mega Drive mini, igual a ele, ganha → e ↓).
+// Mapeamento dos botões (nomes do GP2040-CE, os mesmos deste projeto):
+//   Astro City mini: B1=A B2=B B3=D B4=E R1=F R2=C S1=Crédito S2=Start
+//   Egret II mini:   o mesmo + A1=Menu
+//   NEOGEO mini:     B3=A B1=B B4=C B2=D S1=Select S2=Start A1=Options
+//                    L1 L2 R1 R2
+//   Mega Drive mini: B1=A B2=B B3=X B4=Y R1=Z R2=C S2=Start S1=Mode
+//   PC Engine mini:  B1=I B2=II S1=Select S2=Run
+//   PlayStation Classic: B1=✕ B2=○ B3=□ B4=△ L1 R1 L2 R2 S1=Select S2=Start
+constexpr uint8_t kAstroReportSize = 8;     // [1][7F][7F][x][y][botões LE][0]
+constexpr uint8_t kEgretReportSize = 4;     // [botões LE][x][y]
+constexpr uint8_t kNeoGeoReportSize = 21;   // [botões LE][hat][80 x4][0 x14]
+constexpr uint8_t kMdMiniReportSize = 8;    // como o Astro
+constexpr uint8_t kPcEngineReportSize = 8;  // [botões LE][hat][80 x4][0]
+constexpr uint8_t kPsClassicReportSize = 2; // [botões LE] (D-pad nos bits 10..13)
+constexpr uint8_t kRetroReportMax = kNeoGeoReportSize;
+
+// Tamanho do relatório do modo (0 se não for modo retrô; o modo é o valor
+// numérico de InputMode, 4..9).
+uint8_t retroReportSize(uint8_t inputMode);
+// Monta o relatório do modo em `out` (retroReportSize bytes). Devolve o
+// tamanho, ou 0 se o modo não for retrô.
+uint8_t buildRetroReport(uint8_t inputMode, uint32_t cleaned, uint8_t* out);

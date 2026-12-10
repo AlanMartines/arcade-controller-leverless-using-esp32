@@ -126,3 +126,142 @@ void packSwitch(const SwitchReport& r, uint8_t* out) {
   out[6] = r.ry;
   out[7] = 0;  // byte de fabricante
 }
+
+uint8_t xinputPlayerFromLed(const uint8_t* buf, size_t len) {
+  if (buf == nullptr || len < 3 || buf[0] != 0x01 || buf[1] != 0x03) return 0;
+  const uint8_t p = buf[2];
+  if (p >= 0x02 && p <= 0x05) return static_cast<uint8_t>(p - 0x01);
+  if (p >= 0x06 && p <= 0x09) return static_cast<uint8_t>(p - 0x05);
+  return 0;
+}
+
+// ------------------------------------------------------- minis retrô ----
+namespace {
+
+// Modos (valores de InputMode; consoles.h não inclui config.h).
+constexpr uint8_t kModeAstro = 4, kModeEgret = 5, kModeNeoGeo = 6, kModeMdMini = 7,
+                  kModePcEngine = 8, kModePsClassic = 9;
+
+constexpr Map16 kAstroMap[] = {
+    {btn::B1, 0x0040}, {btn::B2, 0x0020}, {btn::B3, 0x0080}, {btn::B4, 0x0010},
+    {btn::R1, 0x0100}, {btn::R2, 0x0200}, {btn::S1, 0x1000}, {btn::S2, 0x2000},
+};
+constexpr Map16 kEgretMap[] = {
+    {btn::B1, 1u << 4}, {btn::B2, 1u << 2}, {btn::B3, 1u << 8}, {btn::B4, 1u << 3},
+    {btn::R1, 1u << 0}, {btn::R2, 1u << 1}, {btn::S1, 1u << 7}, {btn::S2, 1u << 6},
+    {btn::A1, 1u << 9},
+};
+constexpr Map16 kNeoGeoMap[] = {
+    {btn::B3, 1u << 0}, {btn::B1, 1u << 1}, {btn::B4, 1u << 3},  {btn::B2, 1u << 4},
+    {btn::S1, 1u << 10}, {btn::S2, 1u << 11}, {btn::A1, 1u << 9}, {btn::L1, 1u << 6},
+    {btn::L2, 1u << 7}, {btn::R1, 1u << 2}, {btn::R2, 1u << 5},
+};
+constexpr Map16 kMdMiniMap[] = {
+    {btn::B1, 0x0040}, {btn::B2, 0x0020}, {btn::B3, 0x0080}, {btn::B4, 0x0010},
+    {btn::R1, 0x0100}, {btn::R2, 0x0200}, {btn::S2, 0x2000}, {btn::S1, 0x1000},
+};
+constexpr Map16 kPcEngineMap[] = {
+    {btn::B1, 1u << 1}, {btn::B2, 1u << 2}, {btn::S1, 1u << 8}, {btn::S2, 1u << 9},
+};
+constexpr Map16 kPsClassicMap[] = {
+    {btn::S2, 1u << 8}, {btn::S1, 1u << 9}, {btn::B1, 1u << 2}, {btn::B2, 1u << 1},
+    {btn::B3, 1u << 3}, {btn::B4, 1u << 0}, {btn::L1, 1u << 6}, {btn::R1, 1u << 7},
+    {btn::L2, 1u << 4}, {btn::R2, 1u << 5},
+};
+
+// Índice 0..7 (cima, cima-dir., dir., baixo-dir., baixo, baixo-esq., esq.,
+// cima-esq.) da combinação EXATA de direções, ou 8 (centro / outra).
+// É o switch(dpad) dos drivers do GP2040-CE.
+uint8_t dir8(uint32_t cleaned) {
+  switch (cleaned & btn::DIRECTIONS) {
+    case btn::UP: return 0;
+    case btn::UP | btn::RIGHT: return 1;
+    case btn::RIGHT: return 2;
+    case btn::DOWN | btn::RIGHT: return 3;
+    case btn::DOWN: return 4;
+    case btn::DOWN | btn::LEFT: return 5;
+    case btn::LEFT: return 6;
+    case btn::UP | btn::LEFT: return 7;
+    default: return 8;
+  }
+}
+
+// Eixos 0x00/0x7F/0xFF do Astro e do Egret a partir de dir8.
+void stickAxes(uint8_t d, uint8_t& x, uint8_t& y) {
+  constexpr uint8_t kMin = 0x00, kMid = 0x7F, kMax = 0xFF;
+  static constexpr uint8_t kX[9] = {kMid, kMax, kMax, kMax, kMid, kMin, kMin, kMin, kMid};
+  static constexpr uint8_t kY[9] = {kMin, kMin, kMid, kMax, kMax, kMax, kMid, kMin, kMid};
+  x = kX[d];
+  y = kY[d];
+}
+
+void put16(uint8_t* p, uint16_t v) {
+  p[0] = static_cast<uint8_t>(v & 0xFF);
+  p[1] = static_cast<uint8_t>(v >> 8);
+}
+
+}  // namespace
+
+uint8_t retroReportSize(uint8_t inputMode) {
+  switch (inputMode) {
+    case kModeAstro: return kAstroReportSize;
+    case kModeEgret: return kEgretReportSize;
+    case kModeNeoGeo: return kNeoGeoReportSize;
+    case kModeMdMini: return kMdMiniReportSize;
+    case kModePcEngine: return kPcEngineReportSize;
+    case kModePsClassic: return kPsClassicReportSize;
+    default: return 0;
+  }
+}
+
+uint8_t buildRetroReport(uint8_t inputMode, uint32_t cleaned, uint8_t* out) {
+  const uint8_t n = retroReportSize(inputMode);
+  if (n == 0 || out == nullptr) return 0;
+  for (uint8_t i = 0; i < n; ++i) out[i] = 0;
+  const uint8_t d = dir8(cleaned);
+  switch (inputMode) {
+    case kModeAstro:
+    case kModeMdMini: {
+      out[0] = 0x01;  // "id" do struct do GP2040-CE (vai junto nos dados)
+      out[1] = 0x7F;
+      out[2] = 0x7F;
+      if (inputMode == kModeAstro) {
+        stickAxes(d, out[3], out[4]);
+        put16(out + 5, static_cast<uint16_t>(0x0F | mapButtons(cleaned, kAstroMap)));
+      } else {
+        // Eixos independentes, na ordem do GP2040-CE (→ e ↓ ganham).
+        out[3] = 0x7F;
+        out[4] = 0x7F;
+        if (cleaned & btn::LEFT) out[3] = 0x00;
+        if (cleaned & btn::RIGHT) out[3] = 0xFF;
+        if (cleaned & btn::UP) out[4] = 0x00;
+        if (cleaned & btn::DOWN) out[4] = 0xFF;
+        put16(out + 5, static_cast<uint16_t>(0x0F | mapButtons(cleaned, kMdMiniMap)));
+      }
+      out[7] = 0;
+      break;
+    }
+    case kModeEgret:
+      put16(out, mapButtons(cleaned, kEgretMap));
+      stickAxes(d, out[2], out[3]);
+      break;
+    case kModeNeoGeo:
+    case kModePcEngine:
+      put16(out, inputMode == kModeNeoGeo ? mapButtons(cleaned, kNeoGeoMap)
+                                         : mapButtons(cleaned, kPcEngineMap));
+      out[2] = d == 8 ? 0x0F : d;  // hat: 0 = cima, horário; 0x0F = centro
+      for (uint8_t i = 3; i < 7; ++i) out[i] = 0x80;
+      break;
+    case kModePsClassic: {
+      // D-pad em dois campos de 2 bits: x (bits 10..11) e y (12..13), com
+      // 0 = esq./cima, 1 = centro, 2 = dir./baixo; centro = 0x1400.
+      static constexpr uint16_t kDpad[9] = {0x0400, 0x0800, 0x1800, 0x2800, 0x2400,
+                                           0x2000, 0x1000, 0x0000, 0x1400};
+      put16(out, static_cast<uint16_t>(kDpad[d] | mapButtons(cleaned, kPsClassicMap)));
+      break;
+    }
+    default:
+      break;
+  }
+  return n;
+}

@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "botao_hotswap")(type "KiCad")(uri "${KIPRJMOD}/botao_hotswap.pretty")(options "")(descr "Footprints gerados por scripts/gerar.py"))
+)

@@ -1,0 +1,9 @@
+{
+  "name": "core",
+  "description": "Lógica pura do controle (SOCD, configuração, relatórios, protocolo WebHID), sem Arduino; testada no PC (pio test -e native).",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "flags": ["-Wall", "-Wextra", "-Wshadow", "-Wformat=2", "-Werror"]
+  }
+}

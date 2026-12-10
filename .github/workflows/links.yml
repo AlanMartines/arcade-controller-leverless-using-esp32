@@ -1,0 +1,107 @@
+name: Links e fontes
+
+# R2-P3.26: links externos e âncoras dos .md e das páginas (lychee), toda
+# semana e nos PRs que mexem em documentação. R2-P2.17: lista as regras de
+# torneio conferidas há mais de 6 meses (firmware/tools/regras_idade.py).
+# No agendado, uma falha abre (ou comenta) uma issue em vez de só ficar no log.
+#
+# Exclusões: páginas que respondem 403 a robôs (o texto e a cópia no Wayback
+# estão em docs/torneio.md, e o Wayback é conferido normalmente), o endereço
+# do modo Wi-Fi (192.168.4.1), o site publicado (só existe depois do deploy) e
+# a pasta licencas/ do gravador (montada pelo pages.yml).
+on:
+  schedule:
+    - cron: "41 5 * * 3" # quarta-feira, 05:41 UTC
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.md"
+      - "docs/**"
+      - ".github/workflows/links.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: links-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lychee:
+    name: Links (lychee) e idade das regras
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write # só o agendado abre ou comenta a issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache do lychee
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lycheecache
+          key: lychee-${{ github.sha }}
+          restore-keys: lychee-
+      - name: Links e âncoras
+        id: lychee
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          fail: false
+          output: ${{ runner.temp }}/lychee.md
+          args: >-
+            --no-progress --cache --max-cache-age 1d --include-fragments
+            --max-concurrency 8 --retry-wait-time 5 --max-retries 2
+            --accept 200..=299,429
+            --root-dir ${{ github.workspace }}
+            --exclude '^https?://(www\.)?sf\.esports\.capcom\.com'
+            --exclude '^https?://(www\.)?combobreaker\.org'
+            --exclude '^https?://192\.168\.4\.1'
+            --exclude '^https://alanmartines\.github\.io/'
+            --exclude 'gravar/licencas'
+            --exclude-path 'docs/gravar/vendor'
+            --exclude-path 'docs/visualizador/vendor'
+            --exclude-path 'node_modules'
+            './**/*.md' 'docs/**/*.html'
+          token: ${{ github.token }}
+      - name: Regras de torneio com mais de 6 meses
+        id: regras
+        run: |
+          python3 firmware/tools/regras_idade.py --falhar > "$RUNNER_TEMP/regras.txt" && r=0 || r=$?
+          cat "$RUNNER_TEMP/regras.txt"
+          echo "codigo=$r" >> "$GITHUB_OUTPUT"
+      - name: Resultado
+        env:
+          LINKS: ${{ steps.lychee.outputs.exit_code }}
+          REGRAS: ${{ steps.regras.outputs.codigo }}
+        run: |
+          [ -f "$RUNNER_TEMP/lychee.md" ] && cat "$RUNNER_TEMP/lychee.md" >> "$GITHUB_STEP_SUMMARY"
+          [ "$LINKS" = "0" ] || echo "::error::links quebrados (veja o resumo)"
+          [ "$REGRAS" = "0" ] || echo "::warning::regras de torneio para reler (docs/torneio.md)"
+      - name: Abrir ou comentar a issue (agendado)
+        if: github.event_name == 'schedule' && (steps.lychee.outputs.exit_code != '0' || steps.regras.outputs.codigo != '0')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          titulo="Links quebrados ou regras de torneio vencidas"
+          {
+            echo "Relatório automático do workflow links.yml (execução $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            echo
+            [ -f "$RUNNER_TEMP/lychee.md" ] && cat "$RUNNER_TEMP/lychee.md"
+            echo
+            echo '### Regras de torneio'
+            echo '```'
+            cat "$RUNNER_TEMP/regras.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/corpo.md"
+          n=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$titulo\"" \
+                --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/corpo.md"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$titulo" --body-file "$RUNNER_TEMP/corpo.md"
+          fi
+      - name: Falhar no PR se houver link quebrado
+        if: github.event_name != 'schedule' && steps.lychee.outputs.exit_code != '0'
+        run: exit 1

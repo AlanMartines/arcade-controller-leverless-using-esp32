@@ -199,7 +199,7 @@ void test_config_validation() {
   c.active = kProfiles;
   TEST_ASSERT_FALSE(isValid(c));
   c = Config{};
-  c.mode = static_cast<InputMode>(9);
+  c.mode = static_cast<InputMode>(11);  // 10 = XInput composto, reservado
   TEST_ASSERT_FALSE(isValid(c));
   c = Config{};
   c.profiles[0].remap[3] = kButtons;  // fora da faixa
@@ -641,7 +641,7 @@ void test_menu_remap_screen() {
   Menu m;
   Config c;
   uint32_t t = openMenu(m, c);
-  for (int i = 0; i < 14; ++i) t = tap(m, c, DOWN, t);  // REMAPEAR
+  for (int i = 0; i < 19; ++i) t = tap(m, c, DOWN, t);  // REMAPEAR
   t = tap(m, c, B1, t);
   t = tap(m, c, R1, t);     // cursor vai até R1 (bit 9)
   t = tap(m, c, RIGHT, t);  // R1 -> L2 (bit 10)
@@ -667,7 +667,7 @@ void test_menu_confirm_commands() {
   Menu m;
   Config c;
   uint32_t t = openMenu(m, c);
-  for (int i = 0; i < 18; ++i) t = tap(m, c, DOWN, t);  // FABRICA
+  for (int i = 0; i < 25; ++i) t = tap(m, c, DOWN, t);  // FABRICA
   t = tap(m, c, B1, t);
   t = tap(m, c, B2, t);   // desiste
   TEST_ASSERT_TRUE(m.isOpen());
@@ -693,9 +693,9 @@ void test_menu_render_main_and_usb_note() {
   uint32_t t = openMenu(m, c);
   MenuView v;
   m.render(c, MenuInfo{}, v);
-  TEST_ASSERT_EQUAL_STRING("PERFIL             P1", v.line[1]);
+  TEST_ASSERT_EQUAL_STRING("PERFIL    P1 PERFIL 1", v.line[1]);
   TEST_ASSERT_EQUAL_STRING("SOCD           NEUTRO", v.line[2]);
-  for (int i = 0; i < 6; ++i) t = tap(m, c, DOWN, t);  // MODO USB
+  for (int i = 0; i < 8; ++i) t = tap(m, c, DOWN, t);  // MODO USB
   t = tap(m, c, RIGHT, t);
   TEST_ASSERT_EQUAL(static_cast<int>(InputMode::XInput), static_cast<int>(c.mode));
   m.render(c, MenuInfo{}, v);
@@ -707,7 +707,7 @@ void test_menu_telemetry_screen() {
   Menu m;
   Config c;
   uint32_t t = openMenu(m, c);
-  for (int i = 0; i < 16; ++i) t = tap(m, c, DOWN, t);  // TELEMETRIA
+  for (int i = 0; i < 21; ++i) t = tap(m, c, DOWN, t);  // TELEMETRIA
   t = tap(m, c, B1, t);
   TEST_ASSERT_TRUE(m.showsTelemetry());
   uint32_t presses[kButtons] = {}, bounces[kButtons] = {};

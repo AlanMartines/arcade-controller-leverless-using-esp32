@@ -17,5 +17,6 @@
 - [ ] Nada de turbo, macro nem "um botão, vários comandos"; o padrão de fábrica continua com SOCD Neutro
 - [ ] Nenhuma biblioteca nova no firmware (ou a justificativa está acima)
 - [ ] Arquivo novo coberto pelo `REUSE.toml` (`reuse lint` passa)
+- [ ] Página nova em `docs/` está no `nav` do `mkdocs.yml` (`PYTHONPATH=. mkdocs build --strict` passa)
 
 Ao enviar, você concorda em licenciar a contribuição sob a licença do caminho que ela altera (MIT para código, CERN-OHL-P-2.0 para hardware e case, CC BY 4.0 para documentação).

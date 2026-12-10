@@ -1,0 +1,62 @@
+# Formulário da categoria "Mostre seu controle" das Discussions (R2-P2.45).
+# O nome do arquivo tem de ser igual ao slug da categoria. Só passa a valer
+# quando o dono ligar as Discussions e criar a categoria com esse slug.
+title: "[montagem] "
+labels: ["montagem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Montou um? Mostre aqui! As melhores montagens entram na página [Montagens](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/montagens.md), com crédito a você.
+        Testou algum modo USB ou console? Abra também um **relato de hardware** (issue): é ele que atualiza a matriz de compatibilidade.
+  - type: dropdown
+    id: versao_controle
+    attributes:
+      label: Versão do controle
+      options:
+        - Leverless
+        - Arcade stick (alavanca)
+        - Outra (conte abaixo)
+    validations:
+      required: true
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do firmware (ou commit)
+      placeholder: "2.1.0"
+  - type: input
+    id: placa
+    attributes:
+      label: Placa e ligação
+      placeholder: "YD-ESP32-S3 N16R8 na placa de expansão de bornes; ou PCB carrier v2"
+    validations:
+      required: true
+  - type: textarea
+    id: case
+    attributes:
+      label: Case e impressão
+      description: Variante do gerar_case.py (flags), material, impressora, ajustes que você fez.
+      placeholder: "gerar_case.py --oled --acrilico; PETG, 0,2 mm; aumentei a folga dos botões em 0,2 mm"
+  - type: textarea
+    id: botoes
+    attributes:
+      label: Botões, alavanca e extras
+      placeholder: "Sanwa OBSF-30 e 24; display SSD1306; chave de trava"
+  - type: textarea
+    id: fotos
+    attributes:
+      label: Fotos
+      description: Arraste as imagens para cá. Uma de fora e uma por dentro ajudam muito.
+    validations:
+      required: true
+  - type: textarea
+    id: historia
+    attributes:
+      label: Como foi
+      description: O que deu certo, o que deu trabalho, o que você mudaria.
+  - type: checkboxes
+    id: galeria
+    attributes:
+      label: Galeria
+      options:
+        - label: Autorizo usar as fotos e o texto na página Montagens do projeto, sob CC BY 4.0, com crédito ao meu usuário do GitHub.

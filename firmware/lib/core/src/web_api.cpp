@@ -8,7 +8,7 @@
 #include "conformity.h"
 
 bool isWebConfigCombo(uint32_t held, const Config& cfg) {
-  return held == btn::S2 && !cfg.lockMenu;
+  return held == btn::S2 && !cfg.lockMenu && !cfg.wifiDisabled;
 }
 
 bool isDefaultWifiPassword(const char* s) {
@@ -214,7 +214,7 @@ size_t formatStatusJson(char* out, size_t cap, const WebStatus& s) {
         s.measuring ? "true" : "false");
   j.add(",\"avisos\":[");
   bool first = true;
-  for (uint8_t bit = 1; bit != 0 && bit <= conformity::kDirectionAndLever; bit <<= 1) {
+  for (uint8_t bit = 1; bit != 0 && bit <= conformity::kLast; bit <<= 1) {
     if (!(s.conformity & bit)) continue;
     if (!first) j.add(",");
     j.str(conformityCode(bit));
@@ -230,6 +230,42 @@ size_t formatStatusJson(char* out, size_t cap, const WebStatus& s) {
   j.add(",\"heap_min\":%lu,\"pilha_min\":[%u,%u,%u,%u],\"rejeitados\":%lu",
         static_cast<unsigned long>(s.minFreeHeap), s.stackFree[0], s.stackFree[1], s.stackFree[2],
         s.stackFree[3], static_cast<unsigned long>(s.rejected));
+  j.add(",\"perfil_nome\":");
+  if (s.profileName) j.str(s.profileName);
+  else j.add("null");
+  j.add(",\"jogo_alvo\":%u,\"trava_chave\":%s,\"teste_polling\":%s,\"config_restaurada\":%s",
+        s.targetGame, s.lockSwitch ? "true" : "false", s.pollingTest ? "true" : "false",
+        s.configRestored ? "true" : "false");
+  j.add(",\"pollings_s\":%lu,\"polling_p99_us\":%lu", static_cast<unsigned long>(s.pollsPerSecond),
+        static_cast<unsigned long>(s.pollIntervalP99Us));
+  j.hist("isr_usbd_us", s.isrToTask);
+  j.add(",\"gravacao_max_us\":%lu,\"gpio_divergencias\":%lu",
+        static_cast<unsigned long>(s.saveStallUs), static_cast<unsigned long>(s.gpioDivergences));
+  j.add(",\"entrada_presa\":{\"mascara\":%lu,\"motivo\":%u}",
+        static_cast<unsigned long>(s.stuckMask), static_cast<unsigned>(s.stuckReason));
+  j.add(",\"autoteste\":{\"estado\":%u,\"curtos\":%lu,\"nao_testados\":%lu,\"pares\":%u",
+        static_cast<unsigned>(s.shortTest.state), static_cast<unsigned long>(s.shortTest.shorted),
+        static_cast<unsigned long>(s.shortTest.untested), s.shortTest.pairs);
+  if (s.shortTest.firstA != 0xFF) j.add(",\"primeiro_par\":[%u,%u]}", s.shortTest.firstA, s.shortTest.firstB);
+  else j.add(",\"primeiro_par\":null}");
+  j.add(",\"travamento\":");
+  if (!s.coreDump) {
+    j.add("null");
+  } else {
+    j.add("{\"tarefa\":");
+    j.str(s.coreDumpTask ? s.coreDumpTask : "");
+    j.add(",\"pc\":\"0x%08lx\",\"enderecos\":[", static_cast<unsigned long>(s.coreDumpPc));
+    const uint8_t n = s.coreDumpAddrs ? (s.coreDumpAddrCount > 8 ? 8 : s.coreDumpAddrCount) : 0;
+    for (uint8_t i = 0; i < n; ++i)
+      j.add(i ? ",\"0x%08lx\"" : "\"0x%08lx\"", static_cast<unsigned long>(s.coreDumpAddrs[i]));
+    j.add("]}");
+  }
+  j.add(",\"elf_sha256\":");
+  if (s.elfSha) j.str(s.elfSha);
+  else j.add("null");
+  j.add(",\"build\":");
+  if (s.buildId) j.str(s.buildId);
+  else j.add("null");
   j.add("}");
   return j.done();
 }
@@ -264,10 +300,18 @@ size_t formatBackupJson(char* out, size_t cap, const Config& c, const char* vers
   j.add(",\"oled_contraste\":%u,\"oled_apagar_min\":%u,\"oled_layout\":%u,\"xinput_subtipo\":%u",
         c.oledContrast, c.oledSleepMin, static_cast<unsigned>(c.oledLayout),
         static_cast<unsigned>(c.xinputSubtype));
+  j.add(",\"nome_usb\":");
+  j.str(c.usbName);
+  j.add(",\"sem_radio\":%s,\"xinput_completo\":%s", c.wifiDisabled ? "true" : "false",
+        c.xinputFull ? "true" : "false");
   j.add(",\"perfis\":[");
   for (uint8_t i = 0; i < kProfiles; ++i) {
     const Profile& p = c.profiles[i];
-    j.add("%s{\"socd\":%u,\"dpad\":%u,\"quatro_direcoes\":%s,\"remap\":[", i ? "," : "",
+    j.add("%s{\"nome\":", i ? "," : "");
+    j.str(p.name);
+    j.add(",\"ativado\":%s,\"jogo_alvo\":%u,\"alternar\":%lu", p.enabled ? "true" : "false",
+          static_cast<unsigned>(p.targetGame), static_cast<unsigned long>(p.toggleMask));
+    j.add(",\"socd\":%u,\"dpad\":%u,\"quatro_direcoes\":%s,\"remap\":[",
           static_cast<unsigned>(p.socd), static_cast<unsigned>(p.dpad), p.fourWay ? "true" : "false");
     for (uint8_t b = 0; b < kButtons; ++b) j.add(b ? ",%u" : "%u", p.remap[b]);
     j.add("]}");

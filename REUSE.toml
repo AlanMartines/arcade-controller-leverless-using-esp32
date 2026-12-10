@@ -25,9 +25,12 @@ path = [
     "docs/**/*.html",
     "docs/**/*.css",
     "docs/gravar/manifest.json",
+    "docs/**/*.json",
     ".github/**",
     ".gitignore",
     "REUSE.toml",
+    "mkdocs.yml",
+    "docs_links.py",
 ]
 SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
 SPDX-License-Identifier = "MIT"
@@ -55,7 +58,7 @@ SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
 SPDX-License-Identifier = "CERN-OHL-P-2.0"
 
 [[annotations]]
-path = ["hardware/scripts/**", "hardware/**/*.py", "hardware/**/*.sh", "case/**/*.py", "case/**/*.sh", "case/requirements.txt"]
+path = ["hardware/scripts/**", "hardware/**/*.py", "hardware/**/*.sh", "case/**/*.py", "case/**/*.sh", "case/requirements.txt", "case/requirements.in"]
 SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
 SPDX-License-Identifier = "MIT"
 
@@ -63,6 +66,18 @@ SPDX-License-Identifier = "MIT"
 path = ["hardware/**/*.md", "case/**/*.md"]
 SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# Regras de DRC da JLCPCB: kicad-druid (https://github.com/Cimos/kicad-druid,
+# JLCPCB/JLCPCB-2L-1oz.kicad_dru, commit 8af046d), MIT. As cópias do projeto
+# (leverless_carrier.kicad_dru, botao_hotswap/botao_hotswap.kicad_dru) saem de
+# hardware/scripts/jlcpcb-2l-1oz.kicad_dru. Crédito no THIRD_PARTY_NOTICES.txt.
+[[annotations]]
+path = ["hardware/**/*.kicad_dru"]
+SPDX-FileCopyrightText = [
+    "2023 Cimos",
+    "2026 AlanMartines e colaboradores",
+]
+SPDX-License-Identifier = "MIT"
 
 # ---------------------------------------------------------------- binários do gravador web
 # Firmware compilado: o código do projeto (MIT) ligado ao núcleo Arduino-ESP32
@@ -75,13 +90,42 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "MIT AND LGPL-2.1-or-later AND Apache-2.0"
 
+# Avisos de terceiros que acompanham os binários (R2-P1.25).
+[[annotations]]
+path = ["THIRD_PARTY_NOTICES.txt"]
+SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
+SPDX-License-Identifier = "CC-BY-4.0"
+
 # ---------------------------------------------------------------- terceiros (vendor)
+# Versões fixadas; nome, versão e sha256 de cada arquivo em docs/vendor.json
+# (conferido no CI por firmware/tools/conferir_vendor.py). Ao atualizar o
+# vendor, atualize a versão nos comentários abaixo e no THIRD_PARTY_NOTICES.txt.
+
+# three.js r187 (https://github.com/mrdoob/three.js), texto em LICENSE-three.txt.
 [[annotations]]
 path = ["docs/visualizador/vendor/**"]
 SPDX-FileCopyrightText = "2010-2026 three.js authors"
 SPDX-License-Identifier = "MIT"
 
+# ESP Web Tools 10.5.2 (https://github.com/esphome/esp-web-tools), pacote
+# pronto do npm; texto em LICENSE-esp-web-tools.txt. O pacote inclui
+# esptool-js, @material/web e @improv-wifi/serial-sdk (Apache-2.0), lit
+# (BSD-3-Clause), tslib (0BSD), pako (MIT AND Zlib) e atob-lite (MIT), que
+# vêm minificados juntos; ver THIRD_PARTY_NOTICES.txt.
 [[annotations]]
 path = ["docs/gravar/vendor/**"]
-SPDX-FileCopyrightText = "esp-web-tools authors (ESPHome)"
+SPDX-FileCopyrightText = "esp-web-tools authors (ESPHome / Open Home Foundation)"
 SPDX-License-Identifier = "Apache-2.0"
+
+# Teste diferencial do SOCD (R2-P2.23): a pasta tem código do projeto e uma
+# cópia, fixada por commit, de runSOCDCleaner do GP2040-CE
+# (https://github.com/OpenStickCommunity/GP2040-CE, MIT). As duas partes
+# são MIT; o commit de origem fica no cabeçalho do arquivo copiado. Só
+# compila nos testes no PC; não vai no firmware.
+[[annotations]]
+path = ["firmware/test/test_diferencial/**"]
+SPDX-FileCopyrightText = [
+    "2026 AlanMartines e colaboradores",
+    "OpenStickCommunity e colaboradores do GP2040-CE",
+]
+SPDX-License-Identifier = "MIT"

@@ -10,35 +10,47 @@
 namespace {
 
 enum Item : uint8_t {
+  // do perfil ativo
   kProfile,
   kSocd,
   kDpad,
   kFourWay,
+  kGame,
+  kToggle,
+  // globais
   kOrientation,
   kLock,
   kUsb,
   kHidLayout,
   kXinput,
+  kXinputFull,
   kDebounce,
   kConfirm,
   kContrast,
   kSleep,
   kScreen,
+  kNoRadio,
+  // telas e ações
+  kProfileList,
   kRemap,
   kHistory,
   kTelemetry,
+  kShortTest,
+  kAbout,
   kWifi,
   kFactory,
   kExit,
   kItems,
 };
 
-constexpr uint8_t kLastValueItem = kScreen;
+constexpr uint8_t kLastValueItem = kNoRadio;
 
 constexpr const char* kLabels[kItems] = {
-    "PERFIL",     "SOCD",     "DIRECOES",  "4 DIRECOES", "ORIENTACAO", "TRAVA",     "MODO USB",
-    "LAYOUT HID", "XINPUT",   "DEBOUNCE",  "CONFIRMA",   "CONTRASTE",  "APAGA TELA", "TELA",
-    "REMAPEAR",   "HISTORICO", "TELEMETRIA", "MODO WIFI", "FABRICA",    "SAIR",
+    "PERFIL",     "SOCD",      "DIRECOES",   "4 DIRECOES", "JOGO",       "ALTERNAR",
+    "ORIENTACAO", "TRAVA",     "MODO USB",   "LAYOUT HID", "XINPUT",     "XINPUT COMPLETO",
+    "DEBOUNCE",   "CONFIRMA",  "CONTRASTE",  "APAGA TELA", "TELA",       "SEM RADIO",
+    "PERFIS ATIVADOS", "REMAPEAR", "HISTORICO", "TELEMETRIA", "AUTOTESTE", "SOBRE",
+    "MODO WIFI",  "FABRICA",   "SAIR",
 };
 
 constexpr const char* kButtonNames[kButtons] = {
@@ -97,9 +109,32 @@ __attribute__((format(printf, 3, 4))) void lineF(MenuView& v, uint8_t row, const
   char tmp[64];
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(tmp, sizeof(tmp), fmt, ap);
+  (void)vsnprintf(tmp, sizeof(tmp), fmt, ap);  // cortar é o esperado
   va_end(ap);
   setLine(v, row, tmp);
+}
+
+// Rótulo à esquerda e valor encostado à direita (kMenuCols letras). Com
+// rótulo de até 10 e valor de até 11 letras é o mesmo que "%-10s%11s".
+void labelValue(MenuView& v, uint8_t row, const char* label, const char* value) {
+  const size_t nl = strlen(label), nv = strlen(value);
+  const size_t gap = nl + nv < kMenuCols ? kMenuCols - nl - nv : 1;
+  lineF(v, row, "%s%*s%s", label, static_cast<int>(gap), "", value);
+}
+
+// Copia `in` em maiúsculas (a fonte do display não tem minúsculas).
+template <size_t N>
+void upperCopy(const char* in, size_t inSize, char (&out)[N]) {
+  memset(out, 0, N);
+  for (size_t i = 0; i + 1 < N && i < inSize && in[i]; ++i) {
+    const char c = in[i];
+    out[i] = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+  }
+}
+
+// Nome do perfil em maiúsculas (até 11 letras).
+void upperName(const Profile& p, char (&out)[kProfileNameSize]) {
+  upperCopy(p.name, sizeof(p.name), out);
 }
 
 // Primeira linha da janela de `rows` itens que mostra `cursor` no meio.
@@ -116,9 +151,20 @@ const char* yesNo(bool b) { return b ? "SIM" : "NAO"; }
 const char* valueText(uint8_t item, const Config& cfg, char* buf, size_t len) {
   const Profile& p = cfg.profile();
   switch (item) {
-    case kProfile:
-      snprintf(buf, len, "P%u", cfg.active + 1u);
+    case kProfile: {
+      // "P1 NOME" (nome em maiúsculas, cortado para caber em 11 letras)
+      char name[kProfileNameSize];
+      upperName(p, name);
+      (void)snprintf(buf, len, "P%u %.8s", cfg.active + 1u, name);
       return buf;
+    }
+    case kGame: return targetGameName(p.targetGame);
+    case kToggle: {
+      const int n = __builtin_popcount(p.toggleMask);
+      if (n == 0) return "NENHUM";
+      (void)snprintf(buf, len, "%d, B1 LIMPA", n);
+      return buf;
+    }
     case kSocd: return socdName(p.socd);
     case kDpad: return dpadName(p.dpad);
     case kFourWay: return yesNo(p.fourWay);
@@ -127,17 +173,19 @@ const char* valueText(uint8_t item, const Config& cfg, char* buf, size_t len) {
     case kUsb: return modeName(cfg.mode);
     case kHidLayout: return cfg.hidLayout == HidLayout::Android ? "ANDROID" : "PS3/DINPUT";
     case kXinput: return cfg.xinputSubtype == XInputSubtype::ArcadeStick ? "STICK" : "GAMEPAD";
+    case kXinputFull: return yesNo(cfg.xinputFull);
+    case kNoRadio: return yesNo(cfg.wifiDisabled);
     case kDebounce:
       if (cfg.debounceUs == 0) return "DESLIGADO";
-      snprintf(buf, len, "%u.%uMS", cfg.debounceUs / 1000u, (cfg.debounceUs % 1000u) / 100u);
+      (void)snprintf(buf, len, "%u.%uMS", cfg.debounceUs / 1000u, (cfg.debounceUs % 1000u) / 100u);
       return buf;
     case kConfirm: return yesNo(cfg.debounceConfirm);
     case kContrast:
-      snprintf(buf, len, "%u", cfg.oledContrast);
+      (void)snprintf(buf, len, "%u", cfg.oledContrast);
       return buf;
     case kSleep:
       if (cfg.oledSleepMin == 0) return "NUNCA";
-      snprintf(buf, len, "%u MIN", cfg.oledSleepMin);
+      (void)snprintf(buf, len, "%u MIN", cfg.oledSleepMin);
       return buf;
     case kScreen:
       switch (cfg.oledLayout) {
@@ -159,7 +207,7 @@ void changeValue(uint8_t item, int d, Config& cfg) {
   Profile& p = cfg.profile();
   switch (item) {
     case kProfile:
-      cfg.active = step(cfg.active, d, kProfiles);
+      cfg.active = nextEnabledProfile(cfg, cfg.active, d);  // pula desativados
       break;
     case kSocd:
       p.socd = stepEnum(p.socd, d, kLastSocdMode);
@@ -170,11 +218,14 @@ void changeValue(uint8_t item, int d, Config& cfg) {
     case kFourWay:
       p.fourWay = !p.fourWay;
       break;
+    case kGame:
+      p.targetGame = stepEnum(p.targetGame, d, kLastTargetGame);
+      break;
+    case kToggle:
+      p.toggleMask = 0;  // só limpa: a máscara é montada no configurador
+      break;
     case kOrientation:
       cfg.orientation = step(cfg.orientation, d, kOrientations);
-      break;
-    case kLock:
-      cfg.lockMenu = !cfg.lockMenu;
       break;
     case kUsb:
       cfg.mode = stepEnum(cfg.mode, d, kLastInputMode);
@@ -184,6 +235,12 @@ void changeValue(uint8_t item, int d, Config& cfg) {
       break;
     case kXinput:
       cfg.xinputSubtype = stepEnum(cfg.xinputSubtype, d, kLastXInputSubtype);
+      break;
+    case kXinputFull:
+      cfg.xinputFull = !cfg.xinputFull;
+      break;
+    case kNoRadio:
+      cfg.wifiDisabled = !cfg.wifiDisabled;
       break;
     case kDebounce:
       cfg.debounceUs = stepList(cfg.debounceUs, d, kDebounceSteps);
@@ -231,6 +288,13 @@ const char* modeName(InputMode m) {
     case InputMode::XInput: return "XINPUT";
     case InputMode::Switch: return "SWITCH";
     case InputMode::Keyboard: return "TECLADO";
+    case InputMode::AstroCityMini: return "ASTRO MINI";
+    case InputMode::EgretII: return "EGRET II";
+    case InputMode::NeoGeoMini: return "NEOGEO MINI";
+    case InputMode::MegaDriveMini: return "MD MINI";
+    case InputMode::PCEngineMini: return "PCE MINI";
+    case InputMode::PSClassic: return "PS CLASSIC";
+    case InputMode::XInputComposite: return "XINPUT+CFG";
   }
   return "?";
 }
@@ -240,6 +304,19 @@ const char* dpadName(DpadMode m) {
     case DpadMode::Dpad: return "DPAD";
     case DpadMode::LeftStick: return "ANALOG E";
     case DpadMode::RightStick: return "ANALOG D";
+  }
+  return "?";
+}
+
+const char* targetGameName(TargetGame g) {
+  switch (g) {
+    case TargetGame::Free: return "LIVRE";
+    case TargetGame::SF6: return "SF6";
+    case TargetGame::Tekken8: return "TEKKEN 8";
+    case TargetGame::TwoXKO: return "2XKO";
+    case TargetGame::FatalFury: return "FATAL FURY";
+    case TargetGame::EvoOther: return "OUTROS EVO";
+    case TargetGame::SnkOther: return "OUTROS SNK";
   }
   return "?";
 }
@@ -264,6 +341,12 @@ uint32_t Menu::process(uint32_t held, uint32_t nowUs, Config& cfg, MenuCommand& 
     }
     suppressed_ &= held;  // botão solto volta a valer
     return held & ~suppressed_;
+  }
+
+  // A trava ligou de fora (chave física, configurador): fecha já.
+  if (cfg.lockMenu && !lockByMenu_) {
+    close(held, MenuCommand::Closed, cmd);
+    return 0;
   }
 
   ignore_ &= held;
@@ -292,8 +375,18 @@ uint32_t Menu::process(uint32_t held, uint32_t nowUs, Config& cfg, MenuCommand& 
     case Screen::Main:
       handleMain(ev, cfg, held, cmd);
       break;
+    case Screen::Profiles:
+      handleProfiles(ev, cfg);
+      break;
     case Screen::Remap:
       handleRemap(ev, cfg);
+      break;
+    case Screen::ShortTest:
+      if (ev == btn::B1) cmd = MenuCommand::ShortTest;  // repete
+      if (ev == btn::B2) screen_ = Screen::Main;
+      break;
+    case Screen::About:
+      if (ev == btn::B2 || ev == btn::B1) screen_ = Screen::Main;
       break;
     case Screen::History:
       if (ev == btn::B1) cmd = MenuCommand::ClearHistory;
@@ -307,12 +400,17 @@ uint32_t Menu::process(uint32_t held, uint32_t nowUs, Config& cfg, MenuCommand& 
       break;
     case Screen::ConfirmWeb:
     case Screen::ConfirmFactory:
-      if (ev == btn::B1)
+      if (ev == btn::B1 && !cfg.lockMenu)
         close(held, screen_ == Screen::ConfirmWeb ? MenuCommand::WebMode : MenuCommand::Factory, cmd);
-      if (ev == btn::B2) screen_ = Screen::Main;
+      if (ev == btn::B2 || cfg.lockMenu) screen_ = Screen::Main;
       break;
   }
   return 0;
+}
+
+void Menu::forceClose(uint32_t held, MenuCommand& cmd) {
+  cmd = MenuCommand::None;
+  if (open_) close(held, MenuCommand::Closed, cmd);
 }
 
 void Menu::openMenu(uint32_t held, uint32_t nowUs, const Config& cfg) {
@@ -323,6 +421,9 @@ void Menu::openMenu(uint32_t held, uint32_t nowUs, const Config& cfg) {
   screen_ = Screen::Main;
   cursor_ = 0;
   openMode_ = cfg.mode;
+  openSubtype_ = cfg.xinputSubtype;
+  openXinputFull_ = cfg.xinputFull;
+  lockByMenu_ = false;
   lastInputUs_ = nowUs;
   ++revision_;
 }
@@ -330,6 +431,7 @@ void Menu::openMenu(uint32_t held, uint32_t nowUs, const Config& cfg) {
 void Menu::close(uint32_t held, MenuCommand reason, MenuCommand& cmd) {
   open_ = false;
   holding_ = false;
+  lockByMenu_ = false;
   suppressed_ = held;  // nada do que está segurado vaza para o jogo
   screen_ = Screen::Main;
   cmd = reason;
@@ -341,10 +443,26 @@ void Menu::handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd)
     cursor_ = step(cursor_, -1, kItems);
   } else if (ev == btn::DOWN) {
     cursor_ = step(cursor_, +1, kItems);
+  } else if (cursor_ == kLock && (ev == btn::LEFT || ev == btn::RIGHT || ev == btn::B1)) {
+    // Ligada de fora não desliga por aqui; ligada por este menu, sim.
+    if (cfg.lockMenu && !lockByMenu_) return;
+    cfg.lockMenu = !cfg.lockMenu;
+    lockByMenu_ = cfg.lockMenu;
   } else if ((ev == btn::LEFT || ev == btn::RIGHT) && hasValue(cursor_)) {
     changeValue(cursor_, ev == btn::LEFT ? -1 : +1, cfg);
   } else if (ev == btn::B1) {
     switch (cursor_) {
+      case kProfileList:
+        screen_ = Screen::Profiles;
+        profilesCursor_ = cfg.active;
+        break;
+      case kShortTest:
+        screen_ = Screen::ShortTest;
+        cmd = MenuCommand::ShortTest;
+        break;
+      case kAbout:
+        screen_ = Screen::About;
+        break;
       case kRemap:
         screen_ = Screen::Remap;
         remapCursor_ = 0;
@@ -356,10 +474,10 @@ void Menu::handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd)
         screen_ = Screen::Telemetry;
         break;
       case kWifi:
-        screen_ = Screen::ConfirmWeb;
+        if (!cfg.lockMenu && !cfg.wifiDisabled) screen_ = Screen::ConfirmWeb;
         break;
       case kFactory:
-        screen_ = Screen::ConfirmFactory;
+        if (!cfg.lockMenu) screen_ = Screen::ConfirmFactory;
         break;
       case kExit:
         close(held, MenuCommand::Closed, cmd);
@@ -370,6 +488,20 @@ void Menu::handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd)
     }
   } else if (ev == btn::B2) {
     close(held, MenuCommand::Closed, cmd);
+  }
+}
+
+// Perfis ativados: ↑ ↓ escolhe, ← → ou B1 liga/desliga. O ativo não desliga.
+void Menu::handleProfiles(uint32_t ev, Config& cfg) {
+  if (ev == btn::UP) {
+    profilesCursor_ = step(profilesCursor_, -1, kProfiles);
+  } else if (ev == btn::DOWN) {
+    profilesCursor_ = step(profilesCursor_, +1, kProfiles);
+  } else if (ev == btn::LEFT || ev == btn::RIGHT || ev == btn::B1) {
+    if (profilesCursor_ < kProfiles && profilesCursor_ != cfg.active)
+      cfg.profiles[profilesCursor_].enabled = !cfg.profiles[profilesCursor_].enabled;
+  } else if (ev == btn::B2) {
+    screen_ = Screen::Main;
   }
 }
 
@@ -400,7 +532,8 @@ void Menu::render(const Config& cfg, const MenuInfo& info, MenuView& v) const {
   switch (screen_) {
     case Screen::Main: {
       const uint8_t warn = conformityFlags(cfg.profile());
-      if (cfg.mode != openMode_)
+      if (cfg.mode != openMode_ || cfg.xinputSubtype != openSubtype_ ||
+          cfg.xinputFull != openXinputFull_)
         setLine(v, 0, "MENU REINICIA AO SAIR");
       else if (warn)
         lineF(v, 0, "MENU ! %s", conformityShortText(warn));
@@ -410,13 +543,77 @@ void Menu::render(const Config& cfg, const MenuInfo& info, MenuView& v) const {
       for (uint8_t r = 0; r < kItemRows; ++r) {
         const uint8_t item = first + r;
         if (hasValue(item))
-          lineF(v, r + 1, "%-10s%11s", kLabels[item], valueText(item, cfg, val, sizeof(val)));
+          labelValue(v, r + 1, kLabels[item], valueText(item, cfg, val, sizeof(val)));
+        else if (item == kWifi && (cfg.lockMenu || cfg.wifiDisabled))
+          labelValue(v, r + 1, kLabels[item], cfg.lockMenu ? "TRAVA" : "SEM RADIO");
+        else if (item == kFactory && cfg.lockMenu)
+          labelValue(v, r + 1, kLabels[item], "TRAVA");
         else if (item == kExit)
           setLine(v, r + 1, kLabels[item]);
         else
           lineF(v, r + 1, "%-20s>", kLabels[item]);
         if (item == cursor_) v.highlight = static_cast<int8_t>(r + 1);
       }
+      break;
+    }
+    case Screen::Profiles: {
+      setLine(v, 0, "PERFIS ATIVADOS");
+      for (uint8_t i = 0; i < kProfiles; ++i) {  // linhas 1..4
+        char name[kProfileNameSize];
+        upperName(cfg.profiles[i], name);
+        char left[kMenuCols + 1];
+        (void)snprintf(left, sizeof(left), "P%u %s", i + 1u, name);
+        labelValue(v, i + 1, left,
+                   i == cfg.active ? "ATIVO" : yesNo(cfg.profiles[i].enabled));
+        if (i == profilesCursor_) v.highlight = static_cast<int8_t>(i + 1);
+      }
+      setLine(v, kMenuLines - 1, "B1 LIGA/DESL B2 VOLTA");
+      break;
+    }
+    case Screen::ShortTest: {
+      setLine(v, 0, "AUTOTESTE  B1 REPETE");
+      const ShortTestResult* r = info.shortTest;
+      if (info.shortTestPending || r == nullptr || r->state == ShortTestState::Running ||
+          r->state == ShortTestState::NeverRun) {
+        setLine(v, 2, "SOLTE OS BOTOES...");
+        break;
+      }
+      switch (r->state) {
+        case ShortTestState::Ok:
+          setLine(v, 2, "SEM CURTOS");
+          break;
+        case ShortTestState::Shorted:
+          lineF(v, 2, "CURTO %s-%s", buttonName(r->firstA), buttonName(r->firstB));
+          lineF(v, 3, "%u PAR(ES)", static_cast<unsigned>(r->pairs));
+          break;
+        case ShortTestState::Untestable:
+          setLine(v, 2, "TUDO APERTADO:");
+          setLine(v, 3, "SOLTE E REPITA");
+          break;
+        case ShortTestState::Refused:
+          setLine(v, 2, "RECUSADO (TRAVA)");
+          break;
+        default:
+          break;
+      }
+      if (r->untested)
+        lineF(v, 4, "NAO TESTADOS %d", __builtin_popcount(r->untested));
+      break;
+    }
+    case Screen::About: {
+      lineF(v, 0, "SOBRE  V%s", info.version ? info.version : "");
+      char up[kMenuCols + 1];
+      upperCopy(info.build ? info.build : "", kMenuCols, up);
+      lineF(v, 1, "B %s", up);
+      upperCopy(info.elf ? info.elf : "", kMenuCols, up);
+      lineF(v, 2, "ELF %s", up);
+      char name[kProfileNameSize];
+      upperName(cfg.profile(), name);
+      lineF(v, 3, "P%u %s", cfg.active + 1u, name);
+      char usb[kUsbNameSize];
+      upperCopy(cfg.usbName, sizeof(cfg.usbName), usb);
+      lineF(v, 4, "USB %s", usb[0] ? usb : "(NOME PADRAO)");
+      setLine(v, 5, "B2 VOLTA");
       break;
     }
     case Screen::Remap: {

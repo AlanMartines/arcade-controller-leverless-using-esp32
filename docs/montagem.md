@@ -3,7 +3,7 @@
 Este guia monta o controle com a placa de expansão de bornes, sem solda. Com a PCB carrier v2 opcional, a ligação muda: veja [wiring.md](wiring.md#com-a-pcb-carrier-v2-opcional). Ainda não tem fotos: elas entram quando a primeira unidade for montada e testada. Até lá, use o [esquema de ligação](esquema_ligacao.svg) e o [modelo 3D aberto](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/visualizador/?aberto=1).
 
 **Tempo estimado:** 2 a 3 horas de montagem, mais a impressão.
-**Ferramentas:** chave de fenda pequena (bornes de 3,5 mm), alicate de crimpar terminais de aba de 2,8 mm, alicate de corte e desencapador, ferro de solda só para os insertos térmicos M3.
+**Ferramentas:** chave de fenda pequena (bornes de 3,5 mm), alicate de crimpar terminais de aba de 2,8 mm, alicate de ponteira (para as ponteiras dos bornes), alicate de corte e desencapador, ferro de solda só para os insertos térmicos M3.
 
 ## 1. Separar as peças
 
@@ -39,12 +39,13 @@ Grave pelo [gravador web](https://alanmartines.github.io/arcade-controller-lever
 Siga a tabela botão → borne em [wiring.md](wiring.md).
 
 1. Crimpe um terminal de aba de 2,8 mm em cada ponta de fio que vai ao botão.
-2. **Sinal:** um fio de cada botão até o borne do GPIO dele.
+2. **Sinal:** um fio de cada botão até o borne do GPIO dele. Na ponta do borne, crimpe uma **ponteira isolada** (0,34 mm² para AWG 22, 0,25 mm² para AWG 24). Não estanhe a ponta: a solda afrouxa sob o parafuso com o tempo ([wiring.md](wiring.md#passo-a-passo)).
 3. **GND em 2 ou 3 ramos:** cada ramo passa pelo segundo terminal de um grupo de botões (direções, ação, auxiliares) e termina num borne `GND` próprio. Uma cadeia só também funciona, mas pega mais ruído. Detalhes em [wiring.md](wiring.md#contra-ruído-botões-fantasma).
 4. **Trance os lances longos** (mais de ~15 cm) de sinal com o GND do mesmo ramo.
 5. **Não use** os bornes IO0, IO3, IO45, IO46, IO19, IO20, RX, TX, 5V, 3.3V nem RST. São de boot, de USB ou de alimentação.
 6. Opcional: **display OLED** no IO41 (SDA) e IO42 (SCL), mais 3V3 e GND. Detalhes em [wiring.md](wiring.md#display-oled-opcional).
-7. Prenda os fios com abraçadeiras, longe dos parafusos e da porta USB.
+7. Opcional: **chave de trava LOCK** entre o `IO21` e o `GND` ([wiring.md](wiring.md#extras-opcionais)).
+8. Prenda os fios com abraçadeiras, longe dos parafusos e da porta USB.
 
 ## 6. Testar antes de fechar
 
@@ -52,8 +53,9 @@ Siga a tabela botão → borne em [wiring.md](wiring.md).
 2. Teste o SOCD: segure Esquerda + Direita. A direção tem que ficar neutra (padrão de fábrica).
 3. Teste um atalho: segure Select + Start. O LED da placa fica **branco**. As outras cores estão em [uso.md](uso.md#led-de-status).
 4. **Teste de fantasma:** abra a telemetria, esfregue os feixes de fio por 30 s e encoste uma fonte chaveada (carregador de celular) no case por 1 minuto, sem apertar nada. Nenhum contador de apertos pode subir. Ver [wiring.md](wiring.md#contra-ruído-botões-fantasma).
+5. **Autoteste de curtos:** rode pelo menu do OLED ou pelo configurador. Nenhum par pode aparecer.
 
-Se um botão não responde, confira o borne e o GND em cadeia. Se dois botões respondem trocados, corrija a fiação ou use o remapeamento da página.
+Se um botão não responde, confira o borne e o GND em cadeia. Se dois botões respondem trocados, corrija a fiação ou use o remapeamento da página. Mais casos em [problemas.md](problemas.md).
 
 ## 7. Fechar
 
@@ -62,6 +64,7 @@ Se um botão não responde, confira o borne e o GND em cadeia. Se dois botões r
 3. Feche o tampo com os parafusos M3, apertando em cruz e sem forçar o inserto.
 4. Ponha os pés antiderrapantes e, se quiser, o lastro (chapa de aço de até 89 × 69 × 3 mm). Veja em [case-variantes.md](case-variantes.md).
 5. No arcade stick, o gate da alavanca se troca pelo alçapão do fundo (4 parafusos M3 × 6), sem abrir o tampo.
+6. Depois das primeiras horas de uso, abra e **reaperte os parafusos dos bornes**: os fios se acomodam.
 
 ## 8. Escolher o modo
 

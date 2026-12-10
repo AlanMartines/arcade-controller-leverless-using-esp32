@@ -12,3 +12,23 @@ hardware/**/__pycache__/
 
 # Python
 __pycache__/
+*.py[cod]
+
+# Site de documentação (mkdocs build)
+site/
+
+# Páginas web: dependências e saídas dos testes de interface (Playwright)
+firmware/web/node_modules/
+firmware/web/test-results/
+firmware/web/playwright-report/
+firmware/web/blob-report/
+node_modules/
+
+# Ferramentas baixadas e ambientes locais (não vão para o repositório)
+*.whl
+*.AppImage
+squashfs-root/
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/

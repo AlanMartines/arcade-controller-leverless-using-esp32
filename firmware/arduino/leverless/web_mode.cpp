@@ -39,6 +39,7 @@ volatile bool gWebDefaultPw = true;  // senha da rede ainda é a padrão
 TaskHandle_t gWebHttpTask = nullptr;
 constexpr int kWebRecvTries = 3;     // tempos limite de recv seguidos até o 408
 constexpr int kWebSockTimeoutS = 3;
+constexpr int8_t kWebTxPowerQdBm = 34;  // 8,5 dBm (R2-P2.19)
 
 uint32_t webNowUs() { return static_cast<uint32_t>(esp_timer_get_time()); }
 
@@ -74,7 +75,8 @@ bool webGuard(httpd_req_t* r, bool isPost) {
   size_t i = 0;
   for (; r->uri[i] && r->uri[i] != '?' && i + 1 < sizeof(path); ++i) path[i] = r->uri[i];
   path[i] = 0;
-  switch (webCheckRequest(isPost, path, host, hasOrigin ? origin : nullptr, nullptr, gWebDefaultPw)) {
+  const WebVerdict v = webCheckRequest(isPost, path, host, hasOrigin ? origin : nullptr, nullptr, gWebDefaultPw);
+  switch (v) {
     case WebVerdict::Allow:
       return true;
     case WebVerdict::BadHost:
@@ -87,10 +89,9 @@ bool webGuard(httpd_req_t* r, bool isPost) {
       }
       return false;
     case WebVerdict::BadOrigin:
-      httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "origem invalida");
-      return false;
     case WebVerdict::NeedNewPassword:
-      httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "troque a senha padrao primeiro");
+      httpd_resp_send_err(r, HTTPD_403_FORBIDDEN,
+                          v == WebVerdict::BadOrigin ? "origem invalida" : "troque a senha padrao primeiro");
       return false;
   }
   return false;
@@ -177,7 +178,7 @@ esp_err_t webStatus(httpd_req_t* r) {
   wifi_sta_list_t sta;
   if (esp_wifi_ap_get_sta_list(&sta) == ESP_OK) s.stations = static_cast<uint8_t>(sta.num);
   s.stackFree[3] = webTaskStackFree();
-  static char out[1024];  // só a tarefa do servidor usa
+  static char out[3072];  // só a tarefa do servidor usa (o JSON v4 passa de 1 KB)
   const size_t n = formatStatusJson(out, sizeof(out), s);
   if (n == 0) return httpd_resp_send_500(r);
   httpd_resp_set_type(r, "application/json");
@@ -222,7 +223,7 @@ esp_err_t webPostConfig(httpd_req_t* r) {
   uint8_t blob[kConfigSize];
   Config c;
   const size_t len = r->content_len;
-  if (len != kConfigSize && len != kConfigSizeV2 && len != kConfigSizeV1)
+  if (len != kConfigSize && len != kConfigSizeV3 && len != kConfigSizeV2 && len != kConfigSizeV1)
     return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "configuracao invalida");
   const int rc = webRecvAll(r, reinterpret_cast<char*>(blob), len);
   if (rc != kWebRecvOk) return webRecvError(r, rc, "configuracao invalida");
@@ -259,6 +260,15 @@ esp_err_t webPostPassword(httpd_req_t* r) {
 esp_err_t webPostCommand(httpd_req_t* r) {
   if (!webTrusted(r)) return ESP_OK;
   const auto cmd = static_cast<WebCommand>(reinterpret_cast<uintptr_t>(r->user_ctx));
+  if (cmd == WebCommand::ShortTest || cmd == WebCommand::ClearCrash) {
+    // Autoteste e apagar o core dump: recusados com a trava; o firmware
+    // executa num momento quieto (sem botão apertado).
+    if (webCurrentConfig().lockMenu) return httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "travado");
+    webSetCommand(cmd);
+    httpd_resp_set_status(r, "202 Accepted");
+    webCommonHeaders(r);
+    return httpd_resp_send(r, nullptr, 0);
+  }
   if (cmd == WebCommand::Factory) {
     // Trava ligada: recusado. Senão o controle pede "Segure Start 2 s".
     if (webCurrentConfig().lockMenu) return httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "travado");
@@ -315,6 +325,10 @@ bool webStartServer() {
       reinterpret_cast<void*>(static_cast<uintptr_t>(WebCommand::Factory)));
   add("/api/sair", HTTP_POST, webPostCommand,
       reinterpret_cast<void*>(static_cast<uintptr_t>(WebCommand::Restart)));
+  add("/api/autoteste", HTTP_POST, webPostCommand,
+      reinterpret_cast<void*>(static_cast<uintptr_t>(WebCommand::ShortTest)));
+  add("/api/travamento/apagar", HTTP_POST, webPostCommand,
+      reinterpret_cast<void*>(static_cast<uintptr_t>(WebCommand::ClearCrash)));
   add("/*", HTTP_GET, webRedirect);  // por último: o servidor testa na ordem
   return true;
 }
@@ -354,11 +368,13 @@ bool webStartAp(const char* password) {
 
   wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
   if (esp_wifi_init(&init) != ESP_OK) return false;
-  esp_wifi_set_storage(WIFI_STORAGE_RAM);  // nada de Wi-Fi gravado na flash
+  // Nada de Wi-Fi gravado na flash. Se falhar, a NVS do Wi-Fi seria usada:
+  // melhor não subir.
+  if (esp_wifi_set_storage(WIFI_STORAGE_RAM) != ESP_OK) return false;
 
   uint8_t mac[6] = {};
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
-  snprintf(gWebSsidBuf, sizeof(gWebSsidBuf), "Leverless-%02X%02X", mac[4], mac[5]);
+  (void)snprintf(gWebSsidBuf, sizeof(gWebSsidBuf), "Leverless-%02X%02X", mac[4], mac[5]);
 
   wifi_config_t wc = {};
   memcpy(wc.ap.ssid, gWebSsidBuf, strlen(gWebSsidBuf));
@@ -372,8 +388,14 @@ bool webStartAp(const char* password) {
   wc.ap.pmf_cfg.capable = true;  // o WPA3 exige PMF; o WPA2 continua sem
   wc.ap.pmf_cfg.required = false;
 
-  return esp_wifi_set_mode(WIFI_MODE_AP) == ESP_OK && esp_wifi_set_config(WIFI_IF_AP, &wc) == ESP_OK &&
-         esp_wifi_start() == ESP_OK;
+  if (esp_wifi_set_mode(WIFI_MODE_AP) != ESP_OK || esp_wifi_set_config(WIFI_IF_AP, &wc) != ESP_OK ||
+      esp_wifi_start() != ESP_OK)
+    return false;
+  // 8,5 dBm (unidade de 0,25 dBm): só depois de esp_wifi_start. Se falhar,
+  // segue com a potência padrão (avisa no log).
+  const esp_err_t ep = esp_wifi_set_max_tx_power(kWebTxPowerQdBm);
+  if (ep != ESP_OK) Serial.printf("leverless: potência do Wi-Fi não reduzida: %s\n", esp_err_to_name(ep));
+  return true;
 }
 
 }  // namespace

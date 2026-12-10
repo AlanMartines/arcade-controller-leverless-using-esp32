@@ -1,0 +1,10 @@
+# Ferramentas do build, dos testes nativos e da release (dependências diretas).
+# O lock com hashes é o requirements-ci.txt, gerado a partir deste arquivo:
+#   uv pip compile --generate-hashes --python-version 3.12 \
+#     --python-platform x86_64-manylinux_2_39 \
+#     firmware/requirements-ci.in -o firmware/requirements-ci.txt
+# Instale com: pip install --require-hashes -r firmware/requirements-ci.txt
+platformio==6.2.0
+# o mesmo esptool que o PlatformIO usa (tool-esptool 2.50400.0 = esptool 5.4.0)
+esptool==5.4.0
+gcovr==8.9

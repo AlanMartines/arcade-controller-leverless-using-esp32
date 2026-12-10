@@ -1,8 +1,19 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Dúvidas e ideias (Discussions)
-    url: https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/discussions
-    about: Perguntas sobre montagem, uso ou ideias ainda sem forma. Issues são para bugs, relatos de teste e pedidos concretos.
+  # As Discussions ainda não estão ligadas no repositório (o link
+  # /discussions dá 404). Quando o dono ligar (Settings → General → Features →
+  # Discussions, com as categorias "Perguntas" (Q&A), "Mostre seu controle",
+  # "Ideias" e "Anúncios"), troque os dois primeiros itens por este:
+  #
+  #  - name: Dúvidas e ideias (Discussions)
+  #    url: https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/discussions
+  #    about: Perguntas sobre montagem, uso ou ideias ainda sem forma. Issues são para bugs, relatos de teste e pedidos concretos.
+  - name: Problemas comuns (por sintoma)
+    url: https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/problemas.md
+    about: O controle não aparece, um botão não funciona, o modo não troca? Confira a lista de sintomas antes de abrir uma issue.
+  - name: Manual de uso
+    url: https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/uso.md
+    about: Modos USB, combos de boot, atalhos, trava, menu do OLED e Wi-Fi. Dúvida que o manual não responde pode virar issue de bug ou de recurso.
   - name: Vulnerabilidade de segurança (privado)
     url: https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/security/advisories/new
     about: Não abra issue pública para falha de segurança. Veja o SECURITY.md.

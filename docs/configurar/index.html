@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; require-trusted-types-for 'script'; trusted-types configurador">
   <title>Leverless ESP32-S3 — configurar o controle</title>
   <meta name="description" content="Configure modo USB, SOCD, perfis, remapeamento, debounce, tela e trava (modo torneio) do controle leverless pelo navegador (WebHID).">
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#c53030">
+  <link rel="icon" href="icone.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="../gravar/estilo.css">
   <link rel="stylesheet" href="estilo.css">
   <script type="module" src="app.js"></script>
@@ -15,183 +17,248 @@
 <body>
   <main class="pagina">
     <header>
-      <h1>Configurar o controle</h1>
-      <p class="sub">Leverless ESP32-S3 · pelo navegador, sem instalar nada · <a href="../gravar/">gravar firmware</a> · <a href="../visualizador/">modelo 3D</a> · <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">repositório</a></p>
+      <h1 data-t="titulo">Configurar o controle</h1>
+      <p class="sub"><span data-t="sub">Leverless ESP32-S3 · pelo navegador, sem instalar nada</span> · <a href="../gravar/" data-t="linkGravar">gravar firmware</a> · <a href="../visualizador/" data-t="linkModelo">modelo 3D</a> · <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32" data-t="linkRepo">repositório</a> · <a id="trocar-idioma" href="?lang=en" hreflang="en" lang="en">English</a></p>
     </header>
 
     <section class="cartao" aria-labelledby="t-conectar">
-      <h2 id="t-conectar">1. Conectar</h2>
-      <p>Use o <strong>Chrome</strong> ou o <strong>Edge</strong> no computador e ligue o controle pela porta <strong>USB</strong> (a nativa) no <strong>modo HID</strong>. Esta página <strong>só enxerga o controle no modo HID</strong>: em XInput, Switch ou Teclado, desconecte, segure <strong>B3</strong> e conecte de novo.</p>
-      <p class="nota">Esta página conversa com o controle pelo cabo USB, com o WebHID do navegador, e o que você salvar fica na flash do controle. Para configurar pelo celular, sem esta página, use o modo configuração por Wi-Fi: segure <strong>S2 (Start)</strong> ao conectar o controle e entre na rede <strong>Leverless-XXXX</strong> (a senha aparece na tela do controle; sem tela, é <code>leverless</code> e a página pede para trocar). Detalhes em <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/uso.md">docs/uso.md</a>.</p>
+      <h2 id="t-conectar" data-t="conectarT">1. Conectar</h2>
+      <p data-t="conectarTexto">Use o **Chrome** ou o **Edge** no computador e ligue o controle pela porta **USB** (a nativa) no **modo HID**. Esta página **só enxerga o controle no modo HID**: em XInput, Switch, Teclado ou nos modos de minis, desconecte, segure **B3** e conecte de novo.</p>
+      <p class="nota"><span data-t="conectarNota">Esta página conversa com o controle pelo cabo USB, com o WebHID do navegador, e o que você salvar fica na flash do controle. Para configurar pelo celular, sem esta página, use o modo configuração por Wi-Fi: segure **S2 (Start)** ao conectar o controle e entre na rede **Leverless-XXXX** (a senha aparece na tela do controle; sem tela, é `leverless` e a página pede para trocar). Detalhes em</span> <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/uso.md">docs/uso.md</a>.</p>
       <details id="linux">
-        <summary>No Linux, a conexão falha? Falta uma regra udev</summary>
-        <p>O Linux só deixa o root abrir dispositivos HID. Crie a regra abaixo (uma vez), depois desconecte e conecte o controle:</p>
+        <summary data-t="linuxT">No Linux, a conexão falha? Falta uma regra udev</summary>
+        <p data-t="linuxTexto">O Linux só deixa o root abrir dispositivos HID. Crie a regra abaixo (uma vez), depois desconecte e conecte o controle:</p>
         <pre><code>echo 'SUBSYSTEM==&quot;hidraw&quot;, ATTRS{idVendor}==&quot;303a&quot;, TAG+=&quot;uaccess&quot;' | sudo tee /etc/udev/rules.d/70-leverless.rules
 sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
-        <p class="nota">A regra vale para placas com o ID USB da Espressif (303a) e dá acesso só a quem está logado na máquina. No Windows e no macOS não precisa de nada.</p>
+        <p class="nota" data-t="linuxNota">A regra vale para placas com o ID USB da Espressif (303a) e dá acesso só a quem está logado na máquina. No Windows e no macOS não precisa de nada.</p>
       </details>
-      <p id="sem-webhid" class="aviso" hidden>Este navegador não tem WebHID (só o Chrome e o Edge do computador têm). Sem ele, use o <strong>modo configuração por Wi-Fi</strong> do próprio controle: segure <strong>S2 (Start)</strong> ao conectar, entre na rede <strong>Leverless-XXXX</strong> e abra <code>http://192.168.4.1</code>.</p>
+      <p id="sem-webhid" class="aviso" hidden data-t="semWebhid">Este navegador não tem WebHID (só o Chrome e o Edge do computador têm). Sem ele, use o **modo configuração por Wi-Fi** do próprio controle: segure **S2 (Start)** ao conectar, entre na rede **Leverless-XXXX** e abra `http://192.168.4.1`.</p>
+      <p id="so-serial" class="aviso" hidden data-t="soSerial">Seu navegador **grava o firmware** (pelo gravador), mas **não configura por USB**: ele não tem WebHID. Para configurar, use o **modo Wi-Fi** do controle (segure **S2** ao conectar e abra `http://192.168.4.1`) ou abra esta página no **Chrome** ou no **Edge** do computador.</p>
+      <p id="celular" class="aviso" hidden data-t="celular">No celular, configure pelo **modo Wi-Fi** do controle: segure **S2 (Start)** ao conectar o cabo na energia, entre na rede **Leverless-XXXX** e abra `http://192.168.4.1`.</p>
       <p class="acoes">
-        <button id="conectar" type="button" class="botao">Conectar ao controle</button>
-        <button id="esquecer" type="button" class="botao secundario" hidden>Esquecer este controle</button>
+        <button id="conectar" type="button" class="botao" data-t="conectar">Conectar ao controle</button>
+        <button id="esquecer" type="button" class="botao secundario" hidden data-t="esquecer">Esquecer este controle</button>
       </p>
-      <p id="estado" class="estado" role="status">Desconectado</p>
+      <p id="estado" class="estado" role="status" data-t="desconectado">Desconectado</p>
+      <p id="versao-nova" class="faixa" hidden></p>
       <ul id="alertas" class="alertas"></ul>
     </section>
 
-    <form id="config" class="cartao" hidden>
-      <h2>2. Ajustar <span id="nao-salvo" class="marca" hidden>não salvo</span></h2>
+    <form id="config" class="cartao" hidden novalidate>
+      <h2><span data-t="ajustarT">2. Ajustar</span> <span id="nao-salvo" class="marca" hidden data-t="naoSalvo">não salvo</span></h2>
       <div class="grade">
-        <label>Modo USB
-          <select id="modo">
-            <option value="0">HID / DirectInput (PC, configurável)</option>
-            <option value="1">XInput (Xbox 360 no PC)</option>
-            <option value="2">Nintendo Switch</option>
-            <option value="3">Teclado (setas e teclas do GP2040-CE)</option>
-          </select>
+        <label><span data-t="modoUsb">Modo USB</span>
+          <select id="modo" aria-describedby="aviso-modo"></select>
         </label>
-        <label>Perfil ativo
+        <label><span data-t="perfilAtivo">Perfil ativo</span>
           <select id="ativo"></select>
         </label>
-        <label>Orientação das direções (vale para todos os perfis)
+        <label><span data-t="orientacao">Orientação das direções (vale para todos os perfis)</span>
           <select id="orientacao">
-            <option value="0">Normal</option>
-            <option value="1">Girar 90° (horário)</option>
-            <option value="2">Girar 180°</option>
-            <option value="3">Girar 270° (90° anti-horário)</option>
-            <option value="4">Espelhar ← →</option>
-            <option value="5">Espelhar ← → e girar 90°</option>
-            <option value="6">Espelhar ← → e girar 180° (= espelhar ↑ ↓)</option>
-            <option value="7">Espelhar ← → e girar 270°</option>
+            <option value="0" data-t="o0">Normal</option>
+            <option value="1" data-t="o1">Girar 90° (horário)</option>
+            <option value="2" data-t="o2">Girar 180°</option>
+            <option value="3" data-t="o3">Girar 270° (90° anti-horário)</option>
+            <option value="4" data-t="o4">Espelhar ← →</option>
+            <option value="5" data-t="o5">Espelhar ← → e girar 90°</option>
+            <option value="6" data-t="o6">Espelhar ← → e girar 180° (= espelhar ↑ ↓)</option>
+            <option value="7" data-t="o7">Espelhar ← → e girar 270°</option>
           </select>
         </label>
-        <label class="marcar"><input id="trava" type="checkbox"> Trava (modo torneio): segura Select, Start e Home e desliga os atalhos</label>
+        <label class="marcar"><input id="trava" type="checkbox"> <span data-t="trava">Trava (modo torneio): segura Select, Start e Home e desliga os atalhos</span></label>
       </div>
       <p id="aviso-modo" class="aviso" hidden></p>
-      <p id="nota-trava" class="nota" hidden>Trava ligada: modo USB, gravador e padrão de fábrica ficam bloqueados, e ela não desliga por aqui. Para desligar, segure <strong>S1 + S2 + A1</strong> por 2 s no controle.</p>
+      <p id="nota-trava" class="nota" hidden data-t="notaTrava">Trava ligada: modo USB, gravador, teste de polling, autoteste e padrão de fábrica ficam bloqueados, e ela não desliga por aqui. Para desligar, segure **S1 + S2 + A1** por 2 s no controle.</p>
+      <p id="nota-chave" class="aviso" hidden data-t="notaChave">Trava pela chave: a chave **LOCK** do controle está fechada. Ela manda na trava; o atalho S1 + S2 + A1 não destrava. Abra a chave para destravar.</p>
 
       <details>
-        <summary>Debounce, layout dos botões e tela</summary>
+        <summary data-t="avancadoT">Debounce, layout dos botões, tela e USB</summary>
         <div class="grade">
-          <label>Debounce (µs, 0 a 10000)
+          <label><span data-t="debounce">Debounce (µs, 0 a 10000)</span>
             <input id="debounce_us" type="number" min="0" max="10000" step="250" inputmode="numeric">
           </label>
-          <label class="marcar"><input id="debounce_confirma" type="checkbox"> Confirmar a mudança numa 2ª leitura (~30 µs depois): corta ruído</label>
-          <label>Ordem dos botões no HID
+          <label class="marcar"><input id="debounce_confirma" type="checkbox"> <span data-t="confirma">Confirmar a mudança numa 2ª leitura (~30 µs depois): corta ruído</span></label>
+          <label><span data-t="layoutHid">Ordem dos botões no HID</span>
             <select id="layout_hid">
-              <option value="0">PS3 / DirectInput (padrão)</option>
+              <option value="0" data-t="lh0">PS3 / DirectInput (padrão)</option>
               <option value="1">Android / Linux</option>
             </select>
           </label>
-          <label>Tipo no XInput
+          <label><span data-t="subtipo">Tipo no XInput</span>
             <select id="xinput_subtipo">
-              <option value="0">Gamepad (padrão)</option>
+              <option value="0" data-t="xs0">Gamepad (padrão)</option>
               <option value="1">Arcade stick</option>
             </select>
           </label>
-          <label>Contraste da tela (0 a 255)
+          <label class="marcar"><input id="xinput_completo" type="checkbox"> <span data-t="xinputCompleto">XInput completo (4 interfaces, como um controle de Xbox 360; só no modo XInput)</span></label>
+          <label><span data-t="contraste">Contraste da tela (0 a 255)</span>
             <input id="oled_contraste" type="range" min="0" max="255">
           </label>
-          <label>Apagar a tela depois de (min, 0 = nunca)
+          <label><span data-t="apagar">Apagar a tela depois de (min, 0 = nunca)</span>
             <input id="oled_apagar_min" type="number" min="0" max="120" inputmode="numeric">
           </label>
-          <label>Tela de jogo
+          <label><span data-t="telaJogo">Tela de jogo</span>
             <select id="oled_layout">
-              <option value="0">Leverless (botões na posição física)</option>
-              <option value="1">Arcade stick (alavanca + 8 botões)</option>
-              <option value="2">Histórico de entradas</option>
+              <option value="0" data-t="ol0">Leverless (botões na posição física)</option>
+              <option value="1" data-t="ol1">Arcade stick (alavanca + 8 botões)</option>
+              <option value="2" data-t="ol2">Histórico de entradas</option>
             </select>
           </label>
+          <label><span data-t="nomeUsb">Nome do controle na USB (até 19 letras sem acento; vazio = padrão)</span>
+            <input id="nome_usb" type="text" maxlength="19" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="marcar"><input id="sem_radio" type="checkbox"> <span data-t="semRadio">Sem rádio: o modo Wi-Fi não sobe (a tela mostra SEM RADIO)</span></label>
         </div>
-        <p class="nota">Debounce 0 só para botões Hall ou ópticos. O padrão (3000 µs) serve para microswitch. A ordem Android/Linux evita que L3 e R3 virem Select e Start no Android.</p>
+        <p class="nota" data-t="avancadoNota">Debounce 0 só para botões Hall ou ópticos. O padrão (3000 µs) serve para microswitch. A ordem Android/Linux evita que L3 e R3 virem Select e Start no Android. O nome USB e o XInput completo só valem depois de reiniciar o controle. Com "sem rádio", só esta página (pelo cabo) e o menu da tela configuram.</p>
       </details>
 
-      <h3>Perfil <select id="editar" aria-label="Perfil em edição"></select></h3>
+      <h3><span data-t="perfilT">Perfil</span> <select id="editar" data-t-rotulo="perfilEdicao" aria-label="Perfil em edição"></select></h3>
       <div class="grade">
-        <label>SOCD (direções opostas)
-          <select id="socd">
-            <option value="1">Neutro (padrão; veja docs/torneio.md)</option>
-            <option value="0">Cima prioritário (exigido no Tekken do EWC)</option>
-            <option value="2">Última vence (proibido no 2XKO e no SNK)</option>
-            <option value="3">Primeira vence (proibido no 2XKO e no SNK)</option>
-            <option value="4">Bypass — sem limpeza (proibido na EVO)</option>
-          </select>
+        <label><span data-t="nomePerfil">Nome (até 11 letras sem acento)</span>
+          <input id="nome" type="text" maxlength="11" required autocomplete="off" spellcheck="false">
         </label>
-        <label>Direções saem como
+        <label class="marcar"><input id="ativado" type="checkbox"> <span data-t="ativado">Perfil ativado (o atalho de troca pula os desativados)</span></label>
+        <label><span data-t="jogoAlvo">Jogo-alvo (regra de torneio)</span>
+          <select id="jogo_alvo" aria-describedby="nota-jogo"></select>
+        </label>
+        <label><span data-t="socd">SOCD (direções opostas)</span>
+          <select id="socd"></select>
+        </label>
+        <label><span data-t="dpad">Direções saem como</span>
           <select id="dpad">
             <option value="0">D-pad</option>
-            <option value="1">Analógico esquerdo</option>
-            <option value="2">Analógico direito</option>
+            <option value="1" data-t="d1">Analógico esquerdo</option>
+            <option value="2" data-t="d2">Analógico direito</option>
           </select>
         </label>
-        <label class="marcar"><input id="quatro_direcoes" type="checkbox"> 4 direções (sem diagonais; a mais recente vence)</label>
+        <label class="marcar"><input id="quatro_direcoes" type="checkbox"> <span data-t="quatro">4 direções (sem diagonais; a mais recente vence)</span></label>
       </div>
-      <p class="nota">Qual modo cada evento aceita: <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/torneio.md">docs/torneio.md</a>. O organizador sempre tem a palavra final.</p>
+      <p id="nota-jogo" class="nota"><span data-t="notaJogo">O jogo-alvo só avisa (SOCD x REGRA na tela e aqui): o firmware não bloqueia nada. O organizador sempre tem a palavra final. Qual modo cada evento aceita:</span> <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/torneio.md">docs/torneio.md</a>.</p>
+      <fieldset class="preset">
+        <legend data-t="presetT">Preset de torneio para este perfil</legend>
+        <div class="linha">
+          <select id="preset" data-t-rotulo="presetRotulo" aria-label="Preset"></select>
+          <label class="marcar"><input id="preset-trava" type="checkbox" checked> <span data-t="presetTrava">ligar a trava também</span></label>
+          <button id="aplicar-preset" type="button" class="botao secundario" data-t="aplicarPreset">Aplicar preset</button>
+        </div>
+        <p class="nota" data-t="presetNota">Muda o jogo-alvo, o SOCD (o recomendado pela regra), as 4 direções (desligadas) e o nome. O remapeamento fica como está. Nada vai para o controle até salvar.</p>
+      </fieldset>
       <ul id="avisos" class="alertas"></ul>
 
       <details>
-        <summary>Remapeamento de botões</summary>
-        <p class="nota">Cada botão físico envia um único botão do jogo. Dá para trocar botões de lugar ou desligar algum; dois botões no mesmo direcional ou ataque geram aviso (proibido em alguns torneios).</p>
+        <summary data-t="remapT">Remapeamento e modo alternar</summary>
+        <p class="nota" data-t="remapNota">Cada botão físico envia um único botão do jogo. Dá para trocar botões de lugar ou desligar algum; dois botões no mesmo direcional ou ataque geram aviso (proibido em alguns torneios). "Alternar" (toggle) faz o botão ficar apertado até o próximo toque; é ignorado com a trava.</p>
         <table class="remap">
-          <thead><tr><th>Botão físico</th><th>Envia</th></tr></thead>
+          <thead><tr><th data-t="fisico">Botão físico</th><th data-t="envia">Envia</th><th data-t="alternar">Alternar</th></tr></thead>
           <tbody id="remap"></tbody>
         </table>
-        <p><button id="identidade" type="button" class="botao secundario">Voltar ao mapeamento original</button></p>
+        <p><button id="identidade" type="button" class="botao secundario" data-t="identidade">Voltar ao mapeamento original</button></p>
       </details>
 
       <p class="acoes">
-        <button id="salvar" type="submit" class="botao">Salvar no controle</button>
-        <button id="descartar" type="button" class="botao secundario">Descartar alterações</button>
-        <button id="exportar" type="button" class="botao secundario">Exportar backup</button>
-        <label class="botao secundario arquivo">Importar backup<input id="importar" type="file" accept="application/json,.json"></label>
+        <button id="salvar" type="submit" class="botao" data-t="salvar">Salvar no controle</button>
+        <button id="descartar" type="button" class="botao secundario" data-t="descartar">Descartar alterações</button>
+        <button id="exportar" type="button" class="botao secundario" data-t="exportar">Exportar backup</button>
+        <button id="importar-botao" type="button" class="botao secundario" data-t="importar">Importar backup</button>
+        <input id="importar" class="visualmente-oculto" type="file" accept="application/json,.json" tabindex="-1" aria-hidden="true">
       </p>
       <p id="mensagem" class="estado" role="status"></p>
+      <p id="erro" class="aviso" role="alert"></p>
     </form>
 
     <section id="painel-estat" class="cartao" aria-labelledby="t-estat" hidden>
-      <h2 id="t-estat">Estatísticas ao vivo</h2>
+      <h2 id="t-estat" data-t="estatT">Estatísticas ao vivo</h2>
       <p class="acoes">
-        <label class="marcar"><input id="medir" type="checkbox"> Medição contínua de latência (envia o relatório sem parar; desligue depois)</label>
-        <button id="zerar" type="button" class="botao secundario">Zerar</button>
+        <label class="marcar"><input id="medir" type="checkbox"> <span data-t="medir">Medição contínua de latência (envia o relatório sem parar; desligue depois)</span></label>
+        <label class="marcar"><input id="teste-polling" type="checkbox"> <span data-t="testePolling">Teste de polling (alterna o bit 0 do eixo Rz a cada relatório, para ferramentas de terceiros; só na RAM)</span></label>
+        <button id="zerar" type="button" class="botao secundario" data-t="zerar">Zerar</button>
       </p>
       <table class="tabela estat">
-        <thead><tr><th>Medida</th><th>p50</th><th>p99</th><th>máx.</th><th>amostras</th></tr></thead>
+        <thead><tr><th data-t="medida">Medida</th><th>p50</th><th>p99</th><th data-t="maximo">máx.</th><th data-t="amostras">amostras</th></tr></thead>
         <tbody>
-          <tr id="e-laco"><th>Intervalo do laço (µs)</th><td></td><td></td><td></td><td></td></tr>
-          <tr id="e-aperto"><th>Aperto → USB (µs)</th><td></td><td></td><td></td><td></td></tr>
-          <tr id="e-soltura"><th>Soltura → USB (µs)</th><td></td><td></td><td></td><td></td></tr>
+          <tr id="e-laco"><th data-t="eLaco">Intervalo do laço (µs)</th><td></td><td></td><td></td><td></td></tr>
+          <tr id="e-aperto"><th data-t="eAperto">Aperto → USB (µs)</th><td></td><td></td><td></td><td></td></tr>
+          <tr id="e-soltura"><th data-t="eSoltura">Soltura → USB (µs)</th><td></td><td></td><td></td><td></td></tr>
         </tbody>
       </table>
       <dl class="tele">
-        <div><dt>Voltas do laço por segundo</dt><dd id="e-voltas">–</dd></div>
-        <div><dt>Menor heap livre</dt><dd id="e-heap">–</dd></div>
-        <div><dt>Menor pilha livre (laço / USB / tela / Wi-Fi)</dt><dd id="e-pilhas">–</dd></div>
-        <div><dt>Pulsos curtos rejeitados</dt><dd id="e-rejeitados">–</dd></div>
-        <div><dt>Ligado há</dt><dd id="e-ligado">–</dd></div>
+        <div><dt data-t="eVoltas">Voltas do laço por segundo</dt><dd id="e-voltas">–</dd></div>
+        <div><dt data-t="ePolling">Pedidos do host por segundo (polling)</dt><dd id="e-polling">–</dd></div>
+        <div><dt data-t="ePollingP99">Intervalo entre entregas p99 (µs)</dt><dd id="e-polling-p99">–</dd></div>
+        <div><dt data-t="eIsr">ISR → tarefa USB p50 / p99 (µs)</dt><dd id="e-isr">–</dd></div>
+        <div><dt data-t="eNoTempo">"% on time" a 60 Hz (aperto)</dt><dd id="e-notempo">–</dd></div>
+        <div><dt data-t="eHeap">Menor heap livre</dt><dd id="e-heap">–</dd></div>
+        <div><dt data-t="ePilhas">Menor pilha livre (laço / USB / tela / Wi-Fi)</dt><dd id="e-pilhas">–</dd></div>
+        <div><dt data-t="eRejeitados">Pulsos curtos rejeitados</dt><dd id="e-rejeitados">–</dd></div>
+        <div><dt data-t="eLigado">Ligado há</dt><dd id="e-ligado">–</dd></div>
       </dl>
-      <p class="nota">Percentis são o limite do balde log2 (erro de até 2x para cima). A latência só é medida com a medição contínua ligada e conta da varredura até a USB confirmar a entrega; inclui o atraso da tarefa USB.</p>
+      <p class="nota"><span data-t="estatNota">Percentis são o limite do balde log2 (erro de até 2x para cima). A latência só é medida com a medição contínua ligada e conta da varredura até a USB confirmar a entrega; inclui o atraso da tarefa USB. O "% on time" segue o inputlag.science (chance de um aperto num instante qualquer do quadro de 16,7 ms chegar nesse quadro); como só há p50, p99 e máximo, sai uma faixa. Detalhes em</span> <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/latencia.md">docs/latencia.md</a>.</p>
+    </section>
+
+    <section id="painel-diag" class="cartao" aria-labelledby="t-diag" hidden>
+      <h2 id="t-diag" data-t="diagT">Diagnóstico</h2>
+      <dl class="tele">
+        <div><dt data-t="dPresa">Entrada presa</dt><dd id="d-presa">–</dd></div>
+        <div><dt data-t="dGravacao">Maior pausa ao gravar a flash (µs)</dt><dd id="d-gravacao">–</dd></div>
+        <div><dt data-t="dGpio">GPIOs reconfigurados (divergências)</dt><dd id="d-gpio">–</dd></div>
+        <div><dt data-t="dBuild">Build</dt><dd id="d-build">–</dd></div>
+        <div><dt data-t="dElf">ELF (sha256, 8 bytes)</dt><dd id="d-elf">–</dd></div>
+      </dl>
+      <h3 data-t="autotesteT">Autoteste de curtos</h3>
+      <p class="nota" data-t="autotesteNota">Põe cada pino solto em 0 por 50 µs e vê se outro cai junto (fio encostado ou solda em ponte). Leva ~3 ms; solte todos os botões antes. Recusado com a trava.</p>
+      <p class="acoes"><button id="autoteste" type="button" class="botao secundario" data-t="rodarAutoteste">Rodar o autoteste</button></p>
+      <p id="d-autoteste" class="estado" role="status"></p>
+      <div id="travamento" hidden>
+        <h3 data-t="travamentoT">Relatório de travamento</h3>
+        <p class="aviso" data-t="travamentoTexto">O controle travou e guardou um resumo (core dump). Copie e cole numa issue; só depois apague.</p>
+        <pre id="travamento-texto" tabindex="0"></pre>
+        <p class="acoes">
+          <button id="copiar-travamento" type="button" class="botao secundario" data-t="copiar">Copiar</button>
+          <button id="apagar-travamento" type="button" class="botao perigo" disabled data-t="apagarRelatorio">Apagar o relatório</button>
+        </p>
+        <p id="msg-travamento" class="estado" role="status"></p>
+      </div>
     </section>
 
     <section id="painel-manut" class="cartao" aria-labelledby="t-manut" hidden>
-      <h2 id="t-manut">Atualizar e restaurar</h2>
-      <p>Os dois pedem confirmação no próprio controle: depois de clicar, <strong>segure Start (S2) por 2 s no controle</strong> em até 10 s. Sem isso nada acontece.</p>
+      <h2 id="t-manut" data-t="manutT">Atualizar e restaurar</h2>
+      <p data-t="manutTexto">Os dois pedem confirmação no próprio controle: depois de clicar, **segure Start (S2) por 2 s no controle** em até 10 s. Sem isso nada acontece.</p>
       <p class="acoes">
-        <button id="gravador" type="button" class="botao">Atualizar firmware</button>
-        <button id="fabrica" type="button" class="botao perigo">Padrão de fábrica</button>
+        <button id="gravador" type="button" class="botao" data-t="gravador">Atualizar firmware</button>
+        <button id="fabrica" type="button" class="botao perigo" data-t="fabrica">Padrão de fábrica</button>
       </p>
-      <p id="confirmacao" class="confirmacao" role="status" hidden></p>
-      <p class="nota">"Atualizar firmware" põe o controle no gravador USB da ROM; depois abra o <a href="../gravar/">gravador</a> e escolha a porta que aparecer. O padrão de fábrica apaga perfis, remapeamentos e a senha do Wi-Fi.</p>
+      <p id="confirmacao" class="confirmacao" hidden></p>
+      <p id="anuncio" class="visualmente-oculto" role="status"></p>
+      <p class="nota"><span data-t="manutNota">"Atualizar firmware" põe o controle no gravador USB da ROM; depois abra o</span> <a href="../gravar/" data-t="gravadorLink">gravador</a> <span data-t="manutNota2">e escolha a porta que aparecer. O padrão de fábrica apaga perfis, remapeamentos, a cópia de segurança e a senha do Wi-Fi.</span></p>
     </section>
 
     <section class="cartao" aria-labelledby="t-teste">
-      <h2 id="t-teste">Testar os botões</h2>
-      <p>Aperte um botão do controle para ativar o teste (funciona em qualquer modo, pela API Gamepad do navegador).</p>
-      <p id="teste" class="teste">Nenhum controle detectado.</p>
+      <h2 id="t-teste" data-t="testeT">Testar os botões</h2>
+      <p id="teste-modo" data-t="testeTexto">Com o controle conectado aqui (modo HID), a página lê os relatórios do próprio controle e conta cada toque, até os mais curtos. Sem conexão, usa a API Gamepad do navegador (HID, XInput e Switch) ou o teclado (modo Teclado: clique nesta página e aperte).</p>
+      <p id="teste-fonte" class="nota"></p>
+      <p id="seletor-pad" class="linha" hidden><label><span data-t="qualControle">Qual controle</span> <select id="pad"></select></label></p>
+      <svg id="controle" class="controle" viewBox="-22 -68 220 156" role="img" data-t-rotulo="controleRotulo" aria-label="Botões apertados"></svg>
+      <p id="teste" class="teste" aria-live="off" data-t="nenhumControle">Nenhum controle detectado.</p>
+      <p id="fantasma" class="aviso" role="alert"></p>
+      <details>
+        <summary data-t="contagemT">Toques por botão (transições)</summary>
+        <p class="nota" data-t="contagemNota">Cada aperto conta 2 (desce e sobe). Um botão com muito mais transições que apertos de verdade está repicando; um que conta sem você apertar é fantasma ou curto.</p>
+        <table class="tabela contagem">
+          <thead><tr><th data-t="botao">Botão</th><th data-t="transicoes">Transições</th></tr></thead>
+          <tbody id="contagem"></tbody>
+        </table>
+        <p><button id="zerar-contagem" type="button" class="botao secundario" data-t="zerarContagem">Zerar a contagem</button></p>
+      </details>
+      <details id="esquema-det">
+        <summary data-t="esquemaT">Esquema de ligação (clique num botão para ver o fio)</summary>
+        <div id="esquema" class="esquema"></div>
+        <p id="esquema-detalhe" class="nota" role="status"></p>
+      </details>
     </section>
 
-    <section class="cartao">
-      <h2>Atalhos sem computador</h2>
-      <p>Com o controle ligado, segure <strong>Select + Start</strong> e aperte: ← Neutro, ↑ Cima prioritário, → Última vence, ↓ Primeira vence, B1–B4 perfil 1–4, R1 troca D-pad/analógicos, Home liga a trava. Com a trava ligada os atalhos não fazem nada; ela desliga segurando Select + Start + Home por 2 s. Lista completa em <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/uso.md">docs/uso.md</a>.</p>
+    <section class="cartao" aria-labelledby="t-atalhos">
+      <h2 id="t-atalhos" data-t="atalhosT">Atalhos sem computador</h2>
+      <p><span data-t="atalhosTexto">Com o controle ligado, segure **Select + Start** e aperte: ← Neutro, ↑ Cima prioritário, → Última vence, ↓ Primeira vence, B1–B4 perfil 1–4 (pula os desativados), R1 troca D-pad/analógicos, Home liga a trava. Com a trava ligada os atalhos não fazem nada; ela desliga segurando Select + Start + Home por 2 s. Segure **S1 + A1** por 2 s para ver o estado (piscadas do LED e tela Sobre). Lista completa em</span> <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/uso.md">docs/uso.md</a>.</p>
     </section>
   </main>
 </body>

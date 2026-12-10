@@ -46,15 +46,17 @@ CABECALHO = """\
 
 // Protótipos explícitos: sem eles o pré-processador do .ino insere os de
 // setup()/loop() e dos callbacks da TinyUSB dentro de um namespace anônimo.
+// Escritos IGUAIS às definições (nomes de parâmetro inclusive, numa linha
+// só): a Arduino IDE só deixa de gerar o protótipo dela quando o texto bate,
+// e o dela sai errado para "T const*" e antes dos tipos do núcleo.
 void setup();
 void loop();
-uint8_t const* tud_hid_descriptor_report_cb(uint8_t instance);
-uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type,
-                               uint8_t* buffer, uint16_t reqlen);
-void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type,
-                           uint8_t const* buffer, uint16_t bufsize);
-void tud_hid_report_complete_cb(uint8_t instance, uint8_t const* report, uint16_t len);
-extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_count);
+uint8_t const* tud_hid_descriptor_report_cb(uint8_t);
+uint16_t tud_hid_get_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t* buf, uint16_t len);
+void tud_hid_set_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t const* buf, uint16_t len);
+void tud_hid_report_complete_cb(uint8_t, uint8_t const*, uint16_t);
+void tud_event_hook_cb(uint8_t rhport, uint32_t eventid, bool in_isr);
+extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count);
 
 """
 
@@ -62,14 +64,18 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_cou
 SKETCH_UNICO = FW / "arduino" / "leverless_unico"
 # Headers na ordem de dependência (a do núcleo vem de notas-F1); os .cpp
 # depois, em qualquer ordem (todos os nomes são únicos no TU).
-_CORE_H = ["version.h", "buttons.h", "socd.h", "debounce.h", "report.h", "config.h",
-           "latency_stats.h", "conformity.h", "fourway.h", "hold_confirm.h",
+_CORE_H = ["version.h", "buttons.h", "socd.h", "ruleset.h", "debounce.h", "report.h", "config.h",
+           "latency_stats.h", "usb_timing.h", "short_test.h", "stuck_input.h", "toggle.h",
+           "save_scheduler.h", "boot_gate.h", "status_blink.h", "config_backup.h",
+           "conformity.h", "fourway.h", "hold_confirm.h",
            "input_history.h", "keyboard.h", "safe_mode.h", "screen_saver.h", "hotkeys.h",
-           "menu.h", "consoles.h", "telemetry.h", "feature.h", "web_api.h"]
+           "menu.h", "consoles.h", "telemetry.h", "feature.h", "input_log.h", "web_api.h"]
 _CORE_CPP = ["socd.cpp", "debounce.cpp", "report.cpp", "config.cpp", "latency_stats.cpp",
              "conformity.cpp", "fourway.cpp", "hold_confirm.cpp", "input_history.cpp",
              "keyboard.cpp", "safe_mode.cpp", "screen_saver.cpp", "hotkeys.cpp", "menu.cpp",
-             "consoles.cpp", "telemetry.cpp", "feature.cpp", "web_api.cpp"]
+             "consoles.cpp", "telemetry.cpp", "feature.cpp", "web_api.cpp", "boot_gate.cpp",
+             "config_backup.cpp", "input_log.cpp", "short_test.cpp", "status_blink.cpp",
+             "stuck_input.cpp", "usb_timing.cpp"]
 ORDEM = ([f"lib/core/src/{h}" for h in _CORE_H]
          + ["include/pins.h", "include/descritores.h",
             "src/usb_saida.h", "src/leds.h", "src/oled.h", "src/web_page.h", "src/web_mode.h"]
@@ -143,7 +149,45 @@ def montar_unico() -> dict:
     for rel, texto in fontes:
         partes.append(f"// {'=' * 74}\n// {rel}\n// {'=' * 74}\n")
         partes.append(sem_prototipo_automatico(sem_includes(texto)) + "\n")
+        if rel in REDECLARAR:
+            partes.append(REDECLARAR[rel])
     return {"leverless_unico.ino": "".join(partes)}
+
+
+# Funções declaradas com argumento padrão: a Arduino IDE não reconhece a
+# declaração (o texto difere da definição) e gera um protótipo antes do
+# primeiro tipo do núcleo. Uma redeclaração igual à definição, logo depois
+# do header, evita isso (redeclarar sem o padrão é C++ válido).
+REDECLARAR = {
+    # Funções definidas no header (inline/constexpr) e declarações com outro
+    # nome de parâmetro: o mesmo texto que a Arduino IDE geraria, depois do
+    # header (onde os tipos já existem).
+    "lib/core/src/ruleset.h":
+        "// Iguais às definições, para a Arduino IDE não gerar outros protótipos.\n"
+        "constexpr bool isValidTargetGame(uint8_t g);\n"
+        "constexpr const GameRule& ruleFor(TargetGame g);\n"
+        "constexpr bool socdAllowedBy(TargetGame g, SocdMode m);\n"
+        "constexpr bool fourWayAllowedBy(TargetGame g);\n\n",
+    "lib/core/src/report.h":
+        "// Iguais às definições, para a Arduino IDE não gerar outros protótipos.\n"
+        "void applyPollingTest(GamepadReport& r, bool phase);\n"
+        "GamepadReport buildReport(uint32_t cleaned, DpadMode mode, HidLayout layout);\n\n",
+    "lib/core/src/config.h":
+        "// Iguais às definições, para a Arduino IDE não gerar outros protótipos.\n"
+        "constexpr bool isRetroMode(InputMode m);\n"
+        "SocdMode effectiveSocd(const Config& c);\n"
+        "bool bypassActive(const Config& c);\n"
+        "uint32_t effectiveToggleMask(const Config& cfg);\n\n",
+    "lib/core/src/conformity.h":
+        "// Igual à definição, para a Arduino IDE não gerar outro protótipo.\n"
+        "uint8_t conformityFlags(const Profile& p);\n\n",
+    "lib/core/src/status_blink.h":
+        "// Igual à definição, para a Arduino IDE não gerar outro protótipo.\n"
+        "BlinkColor colorAt(const BlinkPlan& p, uint32_t t);\n\n",
+    "lib/core/src/input_history.h":
+        "// Igual à definição, para a Arduino IDE não gerar outro protótipo.\n"
+        "size_t formatHistoryLine(const InputHistory& h, char* out, size_t cap, uint32_t gapMs);\n\n",
+}
 
 
 def montar_abas() -> dict:

@@ -34,6 +34,18 @@ def u(s):
     return str(uuid.uuid5(NS, s))
 
 
+def export_step(model, path):
+    """Exporta o STEP com data fixa no cabeçalho, para a regeneração não mudar o arquivo à toa."""
+    import re
+    import cadquery as cq
+    cq.exporters.export(model, path)
+    with open(path, encoding="utf-8") as f:
+        t = f.read()
+    t = re.sub(r"(FILE_NAME\('[^']*',)'[^']*'", r"\1'2026-12-09T00:00:00'", t, count=1)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(t)
+
+
 def nh_footprint():
     a = NH_PITCH * (NH_N - 1)
     x1, x2 = -NH_END, a + NH_END
@@ -108,7 +120,7 @@ def nh_model():
         m = m.union(post)
     d = os.path.join(HW, PROJ + ".3dshapes")
     os.makedirs(d, exist_ok=True)
-    cq.exporters.export(m, os.path.join(d, NH_NAME + ".step"))
+    export_step(m, os.path.join(d, NH_NAME + ".step"))
 
 
 USBC_SRC = "/usr/share/kicad/footprints/Connector_USB.pretty/USB_C_Receptacle_HRO_TYPE-C-31-M-12.kicad_mod"
@@ -148,7 +160,7 @@ def usbc_model():
               .edges("|Y").fillet(0.9))
     d = os.path.join(HW, PROJ + ".3dshapes")
     os.makedirs(d, exist_ok=True)
-    cq.exporters.export(m, os.path.join(d, USBC_NAME + ".step"))
+    export_step(m, os.path.join(d, USBC_NAME + ".step"))
 
 
 if __name__ == "__main__":

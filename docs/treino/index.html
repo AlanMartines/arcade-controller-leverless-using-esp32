@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+  <title>Leverless ESP32-S3 — treino de execução</title>
+  <meta name="description" content="Treino de execução com os tempos marcados pelo próprio controle: 236, 623, 41236, dash, plink e reação, em microssegundos e quadros. Só leitura: nada volta ao jogo.">
+  <link rel="icon" href="../configurar/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../gravar/estilo.css">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="pagina">
+    <header>
+      <h1>Treino de execução</h1>
+      <p class="sub">Leverless ESP32-S3 · tempos marcados pelo próprio controle · <a href="../configurar/">configurar</a> · <a href="../overlay/">overlay</a> · <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">repositório</a></p>
+    </header>
+
+    <section class="cartao" aria-labelledby="t-conectar">
+      <h2 id="t-conectar">1. Conectar</h2>
+      <p>Use o <strong>Chrome</strong> ou o <strong>Edge</strong> do computador, com o controle no <strong>modo HID</strong> e o firmware 2.1 ou mais novo (protocolo 4). O controle anota cada mudança dos botões com o tempo em microssegundos, e esta página lê essas anotações cerca de 16 vezes por segundo.</p>
+      <p class="nota">Só leitura: a página não manda nada que chegue ao jogo e não faz macro. O tempo é o do controle, entre uma mudança e a seguinte. O quadro do jogo ele não conhece: 1 quadro aqui é 16,67 ms (60 Hz).</p>
+      <p class="acoes"><button id="conectar" type="button" class="botao">Conectar ao controle</button></p>
+      <p id="estado" class="estado" role="status">Desconectado.</p>
+      <p id="sem-webhid" class="aviso" hidden>Este navegador não tem WebHID (só o Chrome e o Edge do computador têm).</p>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-exercicio">
+      <h2 id="t-exercicio">2. Exercício</h2>
+      <div class="grade">
+        <label>O que treinar
+          <select id="exercicio"></select>
+        </label>
+      </div>
+      <p id="dica" class="nota"></p>
+      <div id="reacao" class="reacao" hidden>
+        <p id="sinal" class="sinal" aria-live="assertive">Espere…</p>
+        <p class="acoes"><button id="reacao-iniciar" type="button" class="botao secundario">Nova tentativa</button></p>
+      </div>
+      <p class="entradas">Últimas entradas: <span id="entradas" class="mono">–</span></p>
+      <p id="ultimo" class="ultimo" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-resultados">
+      <h2 id="t-resultados">3. Resultados</h2>
+      <dl id="resumo" class="resumo"></dl>
+      <div class="rolar" tabindex="0" role="region" aria-label="Tentativas">
+        <table class="tabela">
+          <caption class="visualmente-oculto">Tentativas do exercício escolhido, a mais recente primeiro</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Total</th><th scope="col">Etapas</th><th scope="col">Botões</th></tr></thead>
+          <tbody id="tentativas"></tbody>
+        </table>
+      </div>
+      <p class="acoes">
+        <button id="limpar" type="button" class="botao secundario">Limpar</button>
+        <button id="csv" type="button" class="botao secundario">Baixar CSV das entradas</button>
+      </p>
+      <p id="perdas" class="nota"></p>
+    </section>
+  </main>
+</body>
+</html>

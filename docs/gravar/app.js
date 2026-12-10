@@ -77,7 +77,10 @@ const TEXTOS = {
     "link-releases": "Releases",
     rodape:
       'Flashing done with <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> ' +
-      '(Apache-2.0, <a href="vendor/esp-web-tools/LICENSE-esp-web-tools.txt">license</a>), served by this page itself.',
+      '(Apache-2.0, <a href="vendor/esp-web-tools/LICENSE-esp-web-tools.txt">license</a>), served by this page itself. ' +
+      'The firmware includes the Arduino core (LGPL-2.1) and ESP-IDF (Apache-2.0): ' +
+      '<a href="licencas/THIRD_PARTY_NOTICES.txt">third-party notices</a> and <a href="licencas/">license texts</a>; ' +
+      'the source code is the version tag in the repository.',
   },
 };
 

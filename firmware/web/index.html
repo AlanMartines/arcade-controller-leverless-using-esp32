@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'; trusted-types 'none'">
   <title>Leverless</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/estilo.css">
@@ -10,20 +11,20 @@
 </head>
 <body>
   <main class="pagina">
-    <p id="portal" class="faixa" hidden data-t="portal">Esta janela de login da rede não baixa nem abre arquivos. Para o backup, abra <strong>http://192.168.4.1</strong> no navegador (Chrome, Safari…).</p>
+    <p id="portal" class="faixa" hidden data-t="portal">Esta janela de login da rede não baixa nem abre arquivos. Para o backup, abra **http://192.168.4.1** no navegador (Chrome, Safari…).</p>
     <header>
       <h1>Leverless ESP32-S3</h1>
-      <p class="sub"><span data-t="rede">Rede</span> <strong id="rede">…</strong> · firmware <span id="versao">…</span></p>
+      <p class="sub"><span data-t="rede">Rede</span> <strong id="rede">…</strong> · firmware <span id="versao">…</span> · <span id="perfil-atual"></span></p>
       <p id="conexao" class="estado" role="status" data-t="conectando">Conectando…</p>
       <ul id="alertas" class="alertas"></ul>
     </header>
 
     <section id="c-senha" class="cartao">
       <h2 data-t="senhaT">Senha da rede</h2>
-      <p id="senha-padrao" class="aviso" hidden data-t="senhaPadrao">A rede ainda usa a senha padrão <code>leverless</code>. Troque por uma sua para liberar a configuração.</p>
+      <p id="senha-padrao" class="aviso" hidden data-t="senhaPadrao">A rede ainda usa a senha padrão `leverless`. Troque por uma sua para liberar a configuração.</p>
       <p class="nota" data-t="senhaNota">De 8 a 63 caracteres, sem acento. Vale a partir da próxima vez que entrar neste modo. O padrão de fábrica apaga a senha.</p>
       <form id="form-senha" class="linha">
-        <input id="senha" type="password" minlength="8" maxlength="63" autocomplete="new-password" aria-label="Nova senha">
+        <input id="senha" type="password" minlength="8" maxlength="63" autocomplete="new-password" aria-label="Nova senha" data-t-rotulo="novaSenha">
         <button type="submit" class="botao secundario" data-t="trocarSenha">Trocar senha</button>
       </form>
       <p id="msg-senha" class="estado" role="status"></p>
@@ -31,7 +32,7 @@
 
     <section class="cartao">
       <h2 data-t="vivo">Botões ao vivo</h2>
-      <svg id="controle" class="controle" viewBox="-22 -68 220 156" role="img" aria-label="Botões"></svg>
+      <svg id="controle" class="controle" viewBox="-22 -68 220 156" role="img" aria-label="Botões" data-t-rotulo="botoes"></svg>
       <ul class="legenda">
         <li><span class="amostra cheio"></span> <span data-t="apertado">apertado</span></li>
         <li><span class="amostra anel"></span> <span data-t="saida">o que sai para o jogo (depois do remapeamento, da trava e do SOCD)</span></li>
@@ -50,8 +51,12 @@
         <div><dt data-t="pilhas">Menor pilha livre (laço / tela / Wi-Fi)</dt><dd id="pilhas">–</dd></div>
         <div><dt data-t="rejeitados">Pulsos curtos rejeitados</dt><dd id="rejeitados">–</dd></div>
         <div><dt data-t="reset">Último reinício</dt><dd id="reset">–</dd></div>
+        <div><dt data-t="gravacao">Maior pausa ao gravar a flash (µs)</dt><dd id="gravacao">–</dd></div>
+        <div><dt data-t="gpio">GPIOs reconfigurados</dt><dd id="gpio">–</dd></div>
+        <div><dt>Build</dt><dd id="build">–</dd></div>
+        <div><dt>ELF sha256</dt><dd id="elf">–</dd></div>
       </dl>
-      <p class="nota" data-t="teleNota">A latência até a USB só é medida no modo USB HID, pelo configurador do computador.</p>
+      <p class="nota" data-t="teleNota">A latência e o polling da USB só são medidos no modo USB HID, pelo configurador do computador.</p>
       <details>
         <summary data-t="contadores">Apertos e repiques por botão</summary>
         <p class="nota" data-t="repiqueNota">Muitos repiques num botão indicam microswitch gasto ou terminal frouxo.</p>
@@ -61,18 +66,26 @@
         </table>
         <p><button id="zerar" type="button" class="botao secundario" data-t="zerar">Zerar contadores</button></p>
       </details>
+      <h3 data-t="autotesteT">Autoteste de curtos</h3>
+      <p class="nota" data-t="autotesteNota">Vê se dois fios de botão se encostam. Solte todos os botões antes. Recusado com a trava.</p>
+      <p class="acoes"><button id="autoteste" type="button" class="botao secundario" data-t="rodarAutoteste">Rodar o autoteste</button></p>
+      <p id="msg-autoteste" class="estado" role="status"></p>
+      <div id="travamento" hidden>
+        <h3 data-t="travamentoT">Relatório de travamento</h3>
+        <textarea id="travamento-texto" rows="6" readonly spellcheck="false"></textarea>
+        <p class="acoes">
+          <button id="copiar-travamento" type="button" class="botao secundario" data-t="copiarTravamento">Copiar</button>
+          <button id="apagar-travamento" type="button" class="botao perigo" disabled data-t="apagarTravamento">Apagar o relatório</button>
+        </p>
+        <p id="msg-travamento" class="estado" role="status"></p>
+      </div>
     </section>
 
-    <form id="config" class="cartao" hidden>
+    <form id="config" class="cartao" hidden novalidate>
       <h2><span data-t="config">Configuração</span> <span id="nao-salvo" class="marca" hidden data-t="naoSalvo">não salvo</span></h2>
       <div class="grade">
         <label><span data-t="modo">Modo USB</span>
-          <select id="modo">
-            <option value="0">HID / DirectInput (PC)</option>
-            <option value="1">XInput (Xbox 360, PC)</option>
-            <option value="2">Nintendo Switch</option>
-            <option value="3" data-t="teclado">Teclado</option>
-          </select>
+          <select id="modo"></select>
         </label>
         <label><span data-t="ativo">Perfil ativo</span>
           <select id="ativo"></select>
@@ -92,9 +105,11 @@
         <label class="marcar"><input id="trava" type="checkbox"> <span data-t="trava">Trava (modo torneio)</span></label>
       </div>
       <p id="nota-trava" class="nota" hidden data-t="notaTrava">Trava ligada: o modo USB não muda e ela não desliga por aqui. No controle: segure S1 + S2 + A1 por 2 s.</p>
+      <p id="nota-chave" class="aviso" hidden data-t="notaChave">Trava pela chave: a chave LOCK do controle está fechada; abra a chave para destravar.</p>
+      <p id="aviso-config" class="aviso" hidden></p>
 
       <details>
-        <summary data-t="avancado">Debounce, botões e tela</summary>
+        <summary data-t="avancado">Debounce, botões, tela e USB</summary>
         <div class="grade">
           <label><span data-t="debounce">Debounce (µs, 0 a 10000)</span>
             <input id="debounce_us" type="number" min="0" max="10000" step="250" inputmode="numeric">
@@ -112,6 +127,7 @@
               <option value="1">Arcade stick</option>
             </select>
           </label>
+          <label class="marcar"><input id="xinput_completo" type="checkbox"> <span data-t="xinputCompleto">XInput completo (4 interfaces)</span></label>
           <label><span data-t="contraste">Contraste da tela</span>
             <input id="oled_contraste" type="range" min="0" max="255">
           </label>
@@ -125,20 +141,25 @@
               <option value="2" data-t="historico">Histórico de entradas</option>
             </select>
           </label>
+          <label><span data-t="nomeUsb">Nome na USB (até 19 letras; vazio = padrão)</span>
+            <input id="nome_usb" type="text" maxlength="19" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="marcar"><input id="sem_radio" type="checkbox"> <span data-t="semRadio">Sem rádio (este modo Wi-Fi deixa de subir)</span></label>
         </div>
-        <p class="nota" data-t="debounceNota">Debounce 0 só para botões Hall ou ópticos.</p>
+        <p class="nota" data-t="debounceNota">Debounce 0 só para botões Hall ou ópticos. Nome USB e XInput completo valem depois de reiniciar.</p>
       </details>
 
-      <h3><span data-t="perfil">Perfil</span> <select id="editar" aria-label="Perfil"></select></h3>
+      <h3><span data-t="perfil">Perfil</span> <select id="editar" aria-label="Perfil" data-t-rotulo="perfil"></select></h3>
       <div class="grade">
+        <label><span data-t="nomePerfil">Nome (1 a 11 letras)</span>
+          <input id="nome" type="text" maxlength="11" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="marcar"><input id="ativado" type="checkbox"> <span data-t="ativado">Ativado</span></label>
+        <label><span data-t="jogoAlvo">Jogo-alvo</span>
+          <select id="jogo_alvo"></select>
+        </label>
         <label>SOCD
-          <select id="socd">
-            <option value="1" data-t="s1">Neutro (padrão; veja docs/torneio.md)</option>
-            <option value="0" data-t="s0">Cima prioritário (exigido no Tekken do EWC)</option>
-            <option value="2" data-t="s2">Última vence (proibido no 2XKO e no SNK)</option>
-            <option value="3" data-t="s3">Primeira vence (proibido no 2XKO e no SNK)</option>
-            <option value="4" data-t="s4">Bypass, sem limpeza (proibido na EVO)</option>
-          </select>
+          <select id="socd"></select>
         </label>
         <label><span data-t="dpad">Direções saem como</span>
           <select id="dpad">
@@ -149,13 +170,18 @@
         </label>
         <label class="marcar"><input id="quatro_direcoes" type="checkbox"> <span data-t="quatro">4 direções (sem diagonais)</span></label>
       </div>
-      <p class="nota" data-t="torneio">Modos por evento: docs/torneio.md no repositório. O organizador tem a palavra final.</p>
+      <p class="linha">
+        <select id="preset" aria-label="Preset" data-t-rotulo="preset"></select>
+        <label class="marcar"><input id="preset-trava" type="checkbox" checked> <span data-t="presetTrava">e ligar a trava</span></label>
+        <button id="aplicar-preset" type="button" class="botao secundario" data-t="aplicarPreset">Aplicar preset</button>
+      </p>
+      <p class="nota" data-t="torneio">O jogo-alvo só avisa. Modos por evento: docs/torneio.md no repositório. O organizador tem a palavra final.</p>
       <ul id="avisos" class="alertas"></ul>
 
       <details>
-        <summary data-t="remapT">Remapeamento de botões</summary>
+        <summary data-t="remapT">Remapeamento e alternar</summary>
         <table class="tabela remap">
-          <thead><tr><th data-t="fisico">Botão físico</th><th data-t="envia">Envia</th></tr></thead>
+          <thead><tr><th data-t="fisico">Botão físico</th><th data-t="envia">Envia</th><th data-t="alternar">Alternar</th></tr></thead>
           <tbody id="remap"></tbody>
         </table>
         <p><button id="identidade" type="button" class="botao secundario" data-t="identidade">Voltar ao mapeamento original</button></p>
@@ -166,6 +192,7 @@
         <button id="descartar" type="button" class="botao secundario" data-t="descartar">Descartar alterações</button>
       </p>
       <p id="msg-config" class="estado" role="status"></p>
+      <p id="erro-config" class="aviso" role="alert"></p>
 
       <h3 data-t="backup">Backup</h3>
       <p class="acoes">

@@ -1,0 +1,13 @@
+# Snapshot dos pacotes do env:esp32s3 (R2-P1.21). Gerado por:
+#   cd firmware && pio pkg list -e esp32s3 | grep -v '^Resolving' > tools/pacotes.snapshot.txt  (depois recoloque este cabeçalho)
+# O CI e a release comparam a saída de hoje com este arquivo (ignorando as
+# linhas com #). Mudou de propósito? Regere e explique no commit.
+Platform espressif32 @ 9.0.0 (required: espressif32 @ 9.0.0)
+├── framework-arduinoespressif32 @ 4.40000.0 (required: platformio/framework-arduinoespressif32 @ 4.40000.0)
+├── framework-arduinoespressif32-esp32s3-libs @ 4.0.0 (required: platformio/framework-arduinoespressif32-esp32s3-libs @ 4.0.0)
+├── tool-esptool @ 2.50400.0 (required: platformio/tool-esptool @ 2.50400.0)
+├── tool-riscv32-esp-elf-gdb @ 12.1.0+20221002 (required: espressif/tool-riscv32-esp-elf-gdb @ ~12.1.0)
+├── tool-xtensa-esp-elf-gdb @ 12.1.0+20221002 (required: espressif/tool-xtensa-esp-elf-gdb @ ~12.1.0)
+├── toolchain-riscv32-esp @ 15.2.0+20251204 (required: platformio/toolchain-riscv32-esp @ 15.2.0+20251204)
+└── toolchain-xtensa-esp-elf @ 15.2.0+20251204 (required: platformio/toolchain-xtensa-esp-elf @ 15.2.0+20251204)
+

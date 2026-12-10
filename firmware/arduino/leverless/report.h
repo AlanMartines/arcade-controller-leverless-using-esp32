@@ -59,3 +59,12 @@ int hidButtonBit(uint32_t button, HidLayout layout);
 // Só as direções -> valor do hat. Espera entrada já limpa pelo SOCD;
 // se ainda houver direções opostas juntas, trata cada eixo como neutro.
 uint8_t directionsToHat(uint32_t cleaned);
+
+// Teste de polling (R2-P2.5, comando 8/9 do relatório 7; só HID, só RAM):
+// alterna o bit menos significativo do eixo rz a cada relatório, para que
+// evhz, Gamepadla e a Gamepad API vejam relatórios diferentes e contem a taxa
+// real (o evdev e o navegador descartam relatórios repetidos). Mede a taxa
+// de relatórios, não a latência. `phase` alterna a cada relatório enviado.
+inline void applyPollingTest(GamepadReport& r, bool phase) {
+  r.rz = static_cast<int8_t>((r.rz & ~1) | (phase ? 1 : 0));
+}

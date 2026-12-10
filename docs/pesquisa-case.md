@@ -388,3 +388,56 @@ Implementação dos itens P3 de [pesquisa-melhorias.md](pesquisa-melhorias.md) n
 ## 24. Correção sobre o "piso de 1,5 mm"
 
 O P3 diz que o tampo tem 4 − 2,5 = 1,5 mm de piso nos rebaixos. No gerador, o rebaixo é que tem 1,5 mm de profundidade; a chapa que sobra na zona da trava tem **2,5 mm** (`ESPESSURA_TRAVA`), dentro da faixa de 2,0–3,0 mm. O ponto fraco real é outro: os rebaixos de botões vizinhos (Ø30 a 29 mm de distância) se juntam, e a região dos botões fica toda com 2,5 mm. As nervuras reforçam o tampo em volta dessa região. Elas não entram no envelope dos botões, então não foi preciso reduzir o rebaixo, e a chapa na trava continua com 2,5 mm.
+
+# Parte 6 — Rodada 2 de melhorias do case (pesquisa de 09/12/2026)
+
+Itens R2 de [pesquisa-melhorias-2026-12-r2.md](pesquisa-melhorias-2026-12-r2.md) aplicados no gerador. Os números saem do [relatorio.json](../case/saida/relatorio.json) de cada geração. **Nada foi impresso nem montado.**
+
+## 25. Material por uso e temperatura do inserto (R2-P2.33)
+
+| Material | Quando usar | Limite de temperatura | Observação |
+|---|---|---|---|
+| **PETG** (padrão) | Uso em casa e em eventos | Amolece a 68–76 °C | Não deixe o controle no carro ao sol |
+| **ASA ou ABS** | Carro, sol, viagem em clima quente | ~95–100 °C | Só em impressora fechada (empena e solta vapores) |
+| **PLA** | Não recomendado | Amolece a ~59 °C | Os ressaltos com inserto cedem com o calor e o aperto |
+| **TPU 95A / 85A** | Só nos pés e no tapete | — | Pés a 100 % de preenchimento |
+
+- **Carro ao sol:** em dias quentes, o painel de um carro fechado chega, em média, a ~69 °C ([Live Science](https://www.livescience.com/62651-how-hot-cars-get.html)). Isso está no limite do PETG: o tampo empena e os ressaltos com inserto sofrem fluência (o parafuso afrouxa). Quem leva o controle no carro deve imprimir em ASA. A comparação PETG × ASA para caixas está em [GoodPrints3D](https://www.goodprints3d.com/blogs/3d/petg-vs-asa-for-3d-printed-enclosures-which-filament-makes-more-sense).
+- **Inserto:** ferro de solda a **+10 °C acima da temperatura de impressão do material**, como indica a Prusa para os insertos M3 dela ([Prusa](https://www.prusa3d.com/product/heat-set-inserts-m3-standard-100-pcs/)). O README antigo dizia "10–20 °C acima"; a faixa foi corrigida para +10 °C. Calor demais derrete o ressalto e o inserto entra torto.
+- **Ressalto:** 4 a 5 perímetros, para o inserto apoiar em material sólido. Com 0,4 mm de bico, 4 perímetros dão 1,6 mm; os ressaltos do case têm 2 mm de parede em volta do furo de 4 mm.
+
+## 26. Parafusos por baixo (R2-P1.15): por que é flag e não padrão
+
+O Hit Box comercial abre pelo fundo e deixa a face de cima lisa ([Hit Box](https://www.hitboxarcade.com/blogs/support/replacing-buttons-and-acrylic)). A flag `--parafusos-por-baixo` faz o mesmo: cada fixação vira um pilar de Ø8 mm impresso junto com o tampo, que desce até um ressalto baixo da base; o inserto fica na ponta do pilar e um M3 × 12 (ISO 7380) entra por baixo, num rebaixo de 6,5 × 2 mm no fundo. O engate no inserto é de 5 mm.
+
+Ficou como **flag**, não como padrão, por três motivos:
+
+1. **O pilar é novo e não foi impresso.** São ~43 mm de pilar de Ø8 em PETG, e é preciso acertar 6 pilares nos ressaltos sem ver. O padrão atual (parafuso por cima) é o mais simples de montar.
+2. **A documentação de montagem, a BOM e o visualizador 3D** descrevem os 7 M3 × 8 por cima, e esses arquivos são de outras áreas. Trocar o padrão pede mudar todos ao mesmo tempo.
+3. **Perde um ponto de fixação.** O canto da frente à esquerda fica livre da placa de expansão só com o ressalto colado na parede; o pilar, que fica 0,5 mm longe dela, cai na faixa dos fios. Sobram 6 fixações (o padrão tem 7). Os pilares dos cantos deslizam ao longo da parede para o rebaixo da cabeça não pegar o rebaixo dos pés.
+
+Depois de imprimir e validar uma unidade, vale tornar a flag o padrão.
+
+## 27. Pés e antiderrapante (R2-P1.16)
+
+- O pino antigo (Ø11,7 × 0,7 mm) só segurava com cola. O pé novo tem uma **haste em cogumelo**: haste de Ø3,3 mm num furo de 3,6 mm, que atravessa o fundo e um ressalto de Ø8 × 1,6 mm por dentro; a cabeça de Ø4,8 mm (com uma fenda de 1,2 mm para encolher ao entrar) trava 0,6 mm por lado. Calibre o furo no `teste_fixacao`.
+- Atrito: o 3M Bumpon SJ5744 (poliuretano) tem coeficiente cinético de **1,1** pelo fabricante ([RS](https://uk.rs-online.com/web/p/anti-slip-pads/2032396)). O 0,70–0,80 citado para o TPU 95A ([QIDI](https://qidi3d.com/ja/blogs/print-lab/tpu-furniture-feet-stop-sliding)) não tem método de teste publicado. O rebaixo raso da sapata (Ø16,6 × 0,6 mm) aceita pé adesivo de PU de 10 a 16 mm.
+- **Mais área:** `--tapete` gera um tapete de TPU 85A de 1,2 mm com o contorno do fundo, preso pelas 4 hastes (área de contato de ~48 000 mm², contra 804 mm² dos 4 pés). O Hit Box Cross|Up usa a mesma ideia de base emborrachada inteira ([Hit Box](https://www.hitboxarcade.com/products/cross-up)).
+- O relatório (`apoio_na_mesa`) dá a área de contato, a distância do centro de gravidade a cada pé e a margem até a borda do polígono de apoio.
+
+## 28. Lastro e antena (R2-P3.21 e R2-P3.22)
+
+- O case pesa ~735 g sem lastro; o Hit Box Beast Box tem 1,7 kg ([Hit Box](https://www.hitboxarcade.com/pages/hit-box-ultra)) e um Mixbox, ~2,5 kg ([The Arcade Stick](https://thearcadestick.com/mixbox/)). O lastro passou de uma moldura de 3 mm para **até três molduras de 5 mm** (a principal e mais duas candidatas, quando cabem). No padrão cabem duas: 89 × 69 e 39 × 50 mm, e o case chega a ~1050 g com as chapas. As molduras também aceitam esferas de aço coladas com epóxi.
+- A Espressif pede a antena do módulo longe de metal ([guia de layout do ESP32-S3](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/pcb-layout-design.html); [datasheet do WROOM-1](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)). O gerador confere, em planta, a distância da antena ao lastro (mínimo de 15 mm, `ANTENA_DIST_LASTRO`) e a insertos, ímãs, jacks e chave de trava (10 mm, `ANTENA_DIST_PEQUENOS`). Os limites são escolha de projeto. A medição de RSSI com o case fechado está no roteiro do [case/README.md](../case/README.md#antena-e-metal-do-case).
+
+## 29. Furos horizontais em gota (R2-P3.20)
+
+Furo redondo em parede vertical imprime com o teto caído ([All3DP](https://all3dp.com/2/3d-printing-holes-screw-guide/); [DigiKey](https://www.digikey.at/en/maker/blogs/2026/10-smart-3d-printing-tips-tolerances-holes-and-slicer-tricks)). Todos os furos horizontais redondos do gerador (parafusos do USB de painel, jacks P2, ímãs do apoio de palma) agora são em gota, com ponta de 45° para cima. As aberturas retangulares (USB, rasgo da chave, túnel da abraçadeira) são pontes curtas. O relatório lista cada furo horizontal com a forma, e o gerador falha se aparecer um redondo.
+
+## 30. Chave de trava, jacks P2, bisel, layouts e apoio de palma
+
+- **Chave de trava (R2-P2.11).** No Razer Kitsune e no Victrix Pro FS a trava é física e visível para o juiz ([Razer](https://mysupport.razer.com/app/answers/detail/a_id/14082); [PC Gamer](https://pcgamer.com/victrix-pro-fs-arcade-fightstick-review)). A SS12D00 é uma chave deslizante SPDT de PCB; as famílias SS-12 da C&K e SS12 da NKK dão 2 mm de curso ([C&K](https://www.ckswitches.com/media/1430/ss.pdf)). O corpo de 8,6 × 3,6 × 3,5 mm e a alavanca de 1,5 × 1,5 × 4 mm (G4) vêm de distribuidores: **estimativa, confira na chave comprada**.
+- **Jacks P2 (R2-P2.49).** O Xbox Adaptive Controller e o PlayStation Access usam jacks de 3,5 mm para chaves de contato seco ([PlayStation](https://www.playstation.com/en-us/support/hardware/access-expansion/); [Adafruit](https://learn.adafruit.com/diy-adaptive-game-controllers?view=all)). O furo de 6,2 mm é para a rosca M6 dos jacks de painel comuns (estimativa). Em torneio, uma entrada a mais em paralelo pode contar como "dois mecanismos para um input": veja [acessibilidade.md](acessibilidade.md).
+- **Bisel da frente (R2-P2.30).** As referências de ergonomia pedem bordas arredondadas ou chanfradas onde os pulsos apoiam ([DENIX](https://www.denix.osd.mil/ergo-wg/denix-files/sites/58/2016/04/FS18-2.pdf); [APHC](https://ph.health.mil/PHC%20Resource%20Library/ergo-computer-keyboard.pdf)). Um bisel de 45° com 6–10 mm não cabe num tampo de 4 mm sem engrossar a parede da frente. A flag usa 6 × 2,8 mm (~25°), que deixa 1,2 mm de borda sobre a parede, e quinas da frente com raio de 12 mm.
+- **Mixbox e polegar duplo (R2-P2.31).** O Mixbox usa WASD para as direções ([The Arcade Stick](https://thearcadestick.com/mixbox/), [lista de modelos](https://thearcadestick.com/top-mixboxes/)). As posições dos dois layouts novos são escolha de projeto.
+- **Apoio de palma (R2-P2.32).** Peça à parte em duas metades, com a face de cima no nível do tampo e 2,5° de queda para quem joga (faixa de 2–3° da proposta, escolha de projeto; ver [APHC](https://ph.health.mil/PHC%20Resource%20Library/ergo-computer-keyboard.pdf) e [The Arcade Stick](https://thearcadestick.com/top-ergonomic-controllers/)).

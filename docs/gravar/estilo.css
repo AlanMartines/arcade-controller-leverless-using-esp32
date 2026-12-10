@@ -64,10 +64,20 @@ h2 { margin: 0 0 12px; font-size: 1.1rem; }
   cursor: pointer;
 }
 .principal:hover { filter: brightness(1.08); }
-.principal:focus-visible, a:focus-visible {
+/* Foco visível pelo teclado em tudo que é interativo (WCAG 2.4.7), não só no
+   botão principal: o anel aparece com Tab, não com clique. */
+.principal:focus-visible,
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
+summary { cursor: pointer; }
 
 .aviso {
   margin: 12px 0 0;

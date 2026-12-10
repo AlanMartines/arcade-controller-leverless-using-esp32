@@ -2,7 +2,10 @@
 // (firmware/web/, compactada em web_page.h) em http://192.168.4.1.
 //
 // Só liga quando S2 está segurado sozinho no boot (ignorado com a trava
-// ligada) ou pelo menu do OLED. Nesse modo a USB de controle não é iniciada
+// ligada ou com o ajuste "Wi-Fi desativado", Config::wifiDisabled) ou pelo
+// menu do OLED. Potência de transmissão reduzida a 8,5 dBm
+// (esp_wifi_set_max_tx_power(34), R2-P2.19): a página fica a poucos metros e
+// os picos de corrente numa porta fraca caem. Nesse modo a USB de controle não é iniciada
 // (nada vai para o jogo) e o Wi-Fi desliga sozinho, reiniciando no modo
 // normal, depois de kWebIdleMinutes sem uso.
 //
@@ -21,15 +24,22 @@
 // API:
 //   GET  /                 página
 //   GET  /api/info         versão, rede, GPIOs (JSON)
-//   GET  /api/estado       telemetria e estado (JSON, até 1024 bytes)
-//   GET  /api/config       configuração (binário, formato v3 de config.h)
+//   GET  /api/estado       telemetria e estado (JSON, até 3072 bytes; inclui
+//                          entrada presa, autoteste, travamento, elf_sha256
+//                          e build — web_api.h)
+//   GET  /api/config       configuração (binário, formato v4 de config.h)
 //   GET  /api/backup.json  backup (JSON, Content-Disposition: attachment)
-//   POST /api/config       grava a configuração (93 bytes v3; aceita v1/v2).
+//   POST /api/config       grava a configuração (186 bytes v4; aceita v1..v3).
 //                          Trava ligada: trocar o modo USB ou desligar a
 //                          trava => 403 "travado"
 //   POST /api/senha        nova senha da rede (texto, 8 a 63 ASCII; vale no
 //                          próximo boot)
 //   POST /api/zerar        zera os contadores
+//   POST /api/autoteste    autoteste de curtos entre os botões (R2-P3.14):
+//                          202; o resultado sai em /api/estado ("autoteste").
+//                          Trava ligada => 403
+//   POST /api/travamento/apagar  apaga o relatório de travamento (core dump),
+//                          depois de a página copiar o resumo: 204
 //   POST /api/sair         reinicia no modo normal
 //   POST /api/fabrica      padrão de fábrica (inclui a senha): 202 e o
 //                          controle pede "Segure Start 2 s"; trava ligada => 403
@@ -45,7 +55,7 @@
 
 constexpr uint32_t kWebIdleMinutes = 10;
 
-enum class WebCommand : uint8_t { None, ResetCounters, Factory, Restart };
+enum class WebCommand : uint8_t { None, ResetCounters, Factory, Restart, ShortTest, ClearCrash };
 
 // Liga a rede e o servidor. `password` precisa ser válida (web_api.h).
 // Devolve false se algo falhar; aí o controle segue no modo normal.

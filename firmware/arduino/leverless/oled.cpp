@@ -205,6 +205,10 @@ char gOledConfirmWhat[22] = "";
 volatile uint32_t gOledHoldLeftMs = 0, gOledWindowLeftMs = 0;
 volatile bool gOledConfirmOn = false;
 volatile bool gOledMenuOpenFlag = false;  // com o menu aberto a tela não apaga
+// Tela Sobre (gesto de consulta)
+OledAbout gOledAboutText;
+volatile uint32_t gOledAboutUs = 0;
+volatile bool gOledAboutOn = false;
 
 // Menu: 6 linhas de 10 px; a linha em destaque vai invertida.
 void drawMenu(const MenuView& v) {
@@ -218,6 +222,14 @@ void drawMenu(const MenuView& v) {
     text(1, y, v.line[i], hl);
   }
   for (int x = 0; x < kW; x += 2) pixel(x, 9);  // linha pontilhada sob o título
+}
+
+void drawAbout(const OledAbout& a) {
+  memset(gFb, 0, sizeof(gFb));
+  for (int yy = 0; yy < 9; ++yy)  // faixa acesa do título
+    for (int x = 0; x < kW; ++x) pixel(x, yy);
+  text(1, 1, a.line[0], true);
+  for (uint8_t i = 1; i < kOledAboutLines; ++i) text(0, i * 10 + 2, a.line[i]);
 }
 
 void drawCentered2x(int y, const char* s) {
@@ -242,28 +254,65 @@ void drawConfirm(uint32_t holdLeftMs, uint32_t windowLeftMs) {
   const int fill = static_cast<int>(done * (kW - 4) / 2000);
   if (fill > 0) rect(2, 40, 2 + fill - 1, 44, true);
   char line[24];
-  snprintf(line, sizeof(line), "PRAZO %lu S", static_cast<unsigned long>((windowLeftMs + 999) / 1000));
+  (void)snprintf(line, sizeof(line), "PRAZO %lu S", static_cast<unsigned long>((windowLeftMs + 999) / 1000));
   text(0, 54, line);
+}
+
+// Sigla curta do jogo-alvo (ruleset.h) para o cabeçalho; "" = Livre.
+const char* oledGameTag(TargetGame g) {
+  switch (g) {
+    case TargetGame::Free: return "";
+    case TargetGame::SF6: return "SF6";
+    case TargetGame::Tekken8: return "T8";
+    case TargetGame::TwoXKO: return "2XKO";
+    case TargetGame::FatalFury: return "FF";
+    case TargetGame::EvoOther: return "EVO";
+    case TargetGame::SnkOther: return "SNK";
+  }
+  return "";
 }
 
 // Cabeçalho das telas de jogo (3 linhas de texto, até y = 27).
 void drawHeader(const OledGame& g, int ox) {
-  char line[24];
-  snprintf(line, sizeof(line), "%s  P%u", modeName(g.mode), g.active + 1u);
-  text(ox, 0, line);
-  if (g.bypass) {
-    tag(textRight("BYPASS") - 1, 0, "BYPASS");
-  } else if (g.noUsb) {
-    tag(textRight("SEM USB") - 1, 0, "SEM USB");
-  }
-  snprintf(line, sizeof(line), "SOCD %s", socdName(g.socd));
-  text(ox, 10, line);
+  char line[40];
+  text(ox, 0, modeName(g.mode));
+  char player[4] = "";
+  if (g.xinputPlayer >= 1 && g.xinputPlayer <= 4) (void)snprintf(player, sizeof(player), "P%u", g.xinputPlayer);
+  const char* tag0 = g.bypass ? "BYPASS" : g.noUsb ? "SEM USB" : g.wifiDisabled ? "SEM RADIO" : player;
+  if (tag0[0]) tag(textRight(tag0) - 1, 0, tag0);
+
+  // SOCD e jogo-alvo; sem espaço para "SOCD " ao lado da trava, só o valor.
+  const char* game = oledGameTag(g.targetGame);
+  (void)snprintf(line, sizeof(line), "SOCD %s%s%s", socdName(g.socd), game[0] ? " " : "", game);
+  const char* socdLine = line;
+  if (g.lock && strlen(line) > 15) socdLine = line + 5;
+  text(ox, 10, socdLine);
   if (g.lock) text(textRight("TRAVA") - 1, 10, "TRAVA");
-  if (g.warning && g.warning[0]) {
+
+  if (g.stuck[0]) {
+    tag(ox + 1, 20, g.stuck);
+  } else if (g.warning && g.warning[0]) {
     tag(ox + 1, 20, g.warning);
   } else {
-    snprintf(line, sizeof(line), "%s%s", dpadName(g.dpad), g.fourWay ? "  4 DIR" : "");
+    // "P1 NOME" à esquerda; à direita o modo das direções (fora do D-pad) e 4D.
+    char right[12];
+    (void)snprintf(right, sizeof(right), "%s%s%s",
+                   g.dpad == DpadMode::LeftStick    ? "AN.E"
+                   : g.dpad == DpadMode::RightStick ? "AN.D"
+                                                    : "",
+                   g.dpad != DpadMode::Dpad && g.fourWay ? " " : "", g.fourWay ? "4D" : "");
+    const size_t room = 21 - (right[0] ? strlen(right) + 1 : 0);
+    char name[kProfileNameSize];
+    size_t n = 0;
+    for (; n + 1 < sizeof(name) && g.profileName[n]; ++n) {
+      const char c = g.profileName[n];
+      name[n] = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+    }
+    name[n] = 0;
+    (void)snprintf(line, sizeof(line), "P%u %s", g.active + 1u, name);
+    if (strlen(line) > room) line[room] = 0;
     text(ox, 20, line);
+    if (right[0]) text(textRight(right) - 1, 20, right);
   }
 }
 
@@ -286,7 +335,20 @@ void drawStick(const OledGame& g, int ox) {
 
 void drawHistory(const OledGame& g, int ox) {
   // Abaixo do cabeçalho: a sequência compacta e as últimas entradas.
-  for (uint8_t i = 0; i < kOledHistoryLines; ++i) text(ox, 30 + i * 9, g.history[i]);
+  char line[40];
+  formatHistoryLine(g.history, line, sizeof(line), 500);
+  line[21] = 0;
+  text(ox, 30, line);
+  for (uint8_t i = 1; i < kOledHistoryLines; ++i) {
+    if (i - 1 >= g.history.size()) break;
+    const HistoryEntry& e = g.history.at(i - 1);
+    char entry[16];
+    formatHistoryEntry(e, entry, sizeof(entry));
+    const unsigned long ms = e.dtMs > 99999 ? 99999 : e.dtMs;
+    (void)snprintf(line, sizeof(line), "%-13s%5luMS", entry, ms);
+    line[21] = 0;
+    text(ox, 30 + i * 9, line);
+  }
   for (int x = 0; x < kW; x += 2) pixel(x, 28);
 }
 
@@ -312,7 +374,7 @@ void drawWeb(uint32_t physical) {
   text(0, 0, "CONFIG WIFI");
   text(0, 10, gOledWeb);
   if (gOledWebPw[0]) {
-    snprintf(line, sizeof(line), "SENHA %s", gOledWebPw);
+    (void)snprintf(line, sizeof(line), "SENHA %s", gOledWebPw);
     text(0, 20, line);
   }
   text(0, 30, "192.168.4.1");
@@ -359,6 +421,7 @@ bool panelRecover(Panel& p, uint32_t nowMs) {
 void task(void*) {
   Panel p;
   bool flashWasOn = false;
+  bool aboutWasOn = false;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(16));  // ~60 quadros/s no máximo
     const uint32_t nowMs = static_cast<uint32_t>(esp_timer_get_time() / 1000);
@@ -386,16 +449,21 @@ void task(void*) {
     }
     if (asleep) continue;
 
-    const bool flashOn =
-        gOledFlashOn && static_cast<uint32_t>(esp_timer_get_time()) - gOledFlashUs < kOledFlashUs;
+    const uint32_t nowUs = static_cast<uint32_t>(esp_timer_get_time());
+    const bool flashOn = gOledFlashOn && nowUs - gOledFlashUs < kOledFlashUs;
     if (flashOn != flashWasOn) gOledDirty = true;
     flashWasOn = flashOn;
     if (!flashOn) gOledFlashOn = false;
+    const bool aboutOn = gOledAboutOn && nowUs - gOledAboutUs < kOledAboutMs * 1000u;
+    if (aboutOn != aboutWasOn) gOledDirty = true;
+    aboutWasOn = aboutOn;
+    if (!aboutOn) gOledAboutOn = false;
     if (!gOledDirty) continue;
     gOledDirty = false;
 
     portENTER_CRITICAL(&gOledMux);
     const Snapshot s = gOledShared;
+    const OledAbout about = gOledAboutText;
     portEXIT_CRITICAL(&gOledMux);
     if (gOledConfirmOn) {
       drawConfirm(gOledHoldLeftMs, gOledWindowLeftMs);
@@ -405,6 +473,8 @@ void task(void*) {
       drawWeb(s.game.physical);
     } else if (flashOn) {
       drawFlash();
+    } else if (aboutOn) {
+      drawAbout(about);
     } else {
       drawGame(s.game, gOledShift);
     }
@@ -421,10 +491,13 @@ bool sameGame(const OledGame& a, const OledGame& b) {
   if (a.mode != b.mode || a.active != b.active || a.lock != b.lock || a.socd != b.socd ||
       a.dpad != b.dpad || a.fourWay != b.fourWay || a.bypass != b.bypass ||
       a.layout != b.layout || a.warning != b.warning || a.noUsb != b.noUsb || a.physical != b.physical ||
-      a.oriented != b.oriented)
+      a.oriented != b.oriented || a.wifiDisabled != b.wifiDisabled || a.xinputPlayer != b.xinputPlayer ||
+      a.targetGame != b.targetGame || strcmp(a.profileName, b.profileName) != 0 ||
+      strcmp(a.stuck, b.stuck) != 0)
     return false;
-  for (uint8_t i = 0; i < kOledHistoryLines; ++i)
-    if (strcmp(a.history[i], b.history[i]) != 0) return false;
+  if (a.layout == OledLayout::History &&
+      (a.history.revision() != b.history.revision() || a.history.size() != b.history.size()))
+    return false;
   return true;
 }
 
@@ -484,6 +557,16 @@ void oledFlash(const char* title, const char* value) {
   gOledFlashValue[sizeof(gOledFlashValue) - 1] = 0;
   gOledFlashUs = static_cast<uint32_t>(esp_timer_get_time());
   gOledFlashOn = true;
+  portEXIT_CRITICAL(&gOledMux);
+  gOledDirty = true;
+}
+
+void oledShowAbout(const OledAbout& a) {
+  if (!gOledPresent) return;
+  portENTER_CRITICAL(&gOledMux);
+  gOledAboutText = a;
+  gOledAboutUs = static_cast<uint32_t>(esp_timer_get_time());
+  gOledAboutOn = true;
   portEXIT_CRITICAL(&gOledMux);
   gOledDirty = true;
 }

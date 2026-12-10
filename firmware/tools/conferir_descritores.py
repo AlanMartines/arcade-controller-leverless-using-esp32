@@ -12,7 +12,11 @@
 3. Soma o tamanho de cada relatório (por tipo e ID) e confere contra o que o
    firmware espera: as constantes do próprio header (kHidInfoSize...), a tabela
    ESPERADO abaixo e os tamanhos dos vetores do protocolo
-   (firmware/test/vetores/protocolo3.json), que as páginas também usam.
+   (firmware/test/vetores/protocolo4.json), que as páginas também usam:
+   "vetor:x" = tamanhos.x; "retro:N" = tamanho do relatório do modo N
+   (minis retrô, seção "retro", bytes do GP2040-CE).
+4. Todo descritor do header precisa estar em ESPERADO (um descritor novo sem
+   conferência de tamanho é erro).
 
 Sai com código != 0 se algo divergir. Mudou um descritor de propósito? Confira
 o diff do snapshot, rode com --atualizar e versione o snapshot junto.
@@ -25,21 +29,51 @@ import sys
 FW = pathlib.Path(__file__).resolve().parent.parent
 HEADER = FW / "include" / "descritores.h"
 SNAPSHOT = FW / "tools" / "descritores.snapshot.txt"
-VETORES = FW / "test" / "vetores" / "protocolo3.json"
+VETORES = FW / "test" / "vetores" / "protocolo4.json"
 
 # Tamanho (bytes de dados, sem o byte de ID) de cada relatório que o firmware
 # monta. Chave: (tipo, ID); ID 0 = descritor sem IDs. Os nomes à direita são
-# constantes de descritores.h que têm de bater; "vetor:x" = tamanhos.x do JSON.
+# constantes de descritores.h que têm de bater; "vetor:x" = tamanhos.x do JSON;
+# "retro:N" = tamanho do relatório do modo N na seção "retro" do JSON.
+# O ID 0 de feature (resposta do PS3, 8 bytes) não vai no descritor.
 ESPERADO = {
     "kHidReportDesc": {
         ("Input", 1): (11, ["kHidGamepadReportSize"]),
-        ("Feature", 2): (24, ["kHidInfoSize", "vetor:info"]),
-        ("Feature", 3): (20, ["kHidProfileSize", "vetor:perfil"]),
-        ("Feature", 4): (20, ["kHidProfileSize", "vetor:perfil"]),
-        ("Feature", 5): (20, ["kHidProfileSize", "vetor:perfil"]),
-        ("Feature", 6): (20, ["kHidProfileSize", "vetor:perfil"]),
+        ("Feature", 2): (44, ["kHidInfoSize", "vetor:info"]),
+        ("Feature", 3): (38, ["kHidProfileSize", "vetor:perfil"]),
+        ("Feature", 4): (38, ["kHidProfileSize", "vetor:perfil"]),
+        ("Feature", 5): (38, ["kHidProfileSize", "vetor:perfil"]),
+        ("Feature", 6): (38, ["kHidProfileSize", "vetor:perfil"]),
         ("Feature", 7): (4, ["kHidCommandSize", "vetor:comando"]),
-        ("Feature", 8): (56, ["kHidStatsSize", "vetor:estatisticas"]),
+        ("Feature", 8): (63, ["kHidStatsSize", "vetor:estatisticas", "vetor:max_relatorio"]),
+        ("Feature", 9): (63, ["kHidHistorySize", "vetor:historico"]),
+        ("Feature", 10): (63, ["kHidDiagSize", "vetor:diagnostico"]),
+        ("Feature", 11): (56, ["kHidCoreDumpSize", "vetor:travamento"]),
+    },
+    # Minis retrô (descritores copiados do GP2040-CE 8d1d58a). As saídas
+    # (LEDs etc.) existem só porque o console espera; o firmware ignora.
+    "kAstroReportDesc": {
+        ("Input", 0): (8, ["kAstroInputSize", "retro:4"]),
+        ("Output", 0): (4, []),
+    },
+    "kEgretReportDesc": {
+        ("Input", 0): (4, ["kEgretInputSize", "retro:5"]),
+    },
+    "kNeoGeoReportDesc": {
+        ("Input", 0): (21, ["kNeoGeoInputSize", "retro:6"]),
+        ("Output", 0): (4, []),
+    },
+    "kMdMiniReportDesc": {
+        ("Input", 0): (8, ["kMdMiniInputSize", "retro:7"]),
+        ("Output", 0): (4, []),
+    },
+    "kPcEngineReportDesc": {
+        ("Input", 0): (8, ["kPcEngineInputSize", "retro:8"]),
+        ("Output", 0): (8, []),
+        ("Feature", 0): (8, []),
+    },
+    "kPsClassicReportDesc": {
+        ("Input", 0): (2, ["kPsClassicInputSize", "retro:9"]),
     },
     "kSwitchReportDesc": {
         ("Input", 0): (8, ["kSwitchInputSize"]),
@@ -178,6 +212,9 @@ def montar_snapshot(arrays):
 
 def conferir_tamanhos(arrays, consts, vetores):
     erros = []
+    for nome in sorted(set(arrays) - set(ESPERADO)):
+        erros.append(f"{nome}: descritor sem entrada em ESPERADO (conferir_descritores.py)")
+    retro = {r["modo"]: r["tamanho"] for r in vetores.get("retro", [])}
     for nome, esperado in ESPERADO.items():
         if nome not in arrays:
             erros.append(f"{nome} sumiu de descritores.h")
@@ -201,7 +238,10 @@ def conferir_tamanhos(arrays, consts, vetores):
             for f in fontes:
                 if f.startswith("vetor:"):
                     v = vetores["tamanhos"].get(f[6:])
-                    origem = f"protocolo3.json tamanhos.{f[6:]}"
+                    origem = f"protocolo4.json tamanhos.{f[6:]}"
+                elif f.startswith("retro:"):
+                    v = retro.get(int(f[6:]))
+                    origem = f"protocolo4.json retro modo {f[6:]}"
                 else:
                     v = consts.get(f)
                     origem = f"descritores.h {f}"

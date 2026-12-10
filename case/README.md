@@ -16,7 +16,9 @@ Cores só de exemplo: direcionais brancos, ataque vermelhos, auxiliares amarelos
 |------|----------|---------|---------------|
 | Tampo | [tampo.stl](saida/tampo.stl), `.3mf`, `.step` | 248 × 200 mm; chapa de 4 mm, 28,8 mm com o tubo da guia de luz | Face de cima **virada para a mesa** (nervuras e tubo para cima), sem suporte, brim de 5–8 mm |
 | Base | [base.stl](saida/base.stl), `.3mf`, `.step` | 248 × 200 × 52,4 mm | Fundo na mesa, sem suporte, brim de 5–8 mm (a abertura USB é uma ponte de 27 mm) |
-| Pés (4) | [pes_tpu.stl](saida/pes_tpu.stl), `.3mf` | Ø16 × 3,7 mm cada | **TPU 95A**, sapata na mesa |
+| Pés (4) | [pes_tpu.stl](saida/pes_tpu.stl), `.3mf` | Sapata Ø16 × 3,6 mm com haste em cogumelo | **TPU 95A**, sapata na mesa, 100 % de preenchimento |
+| Peça de teste de fixação | [teste_fixacao.stl](saida/teste_fixacao.stl), `.3mf`, `.step`, e [teste_fixacao_macho.stl](saida/teste_fixacao_macho.stl) | Placa com insertos, furos-guia, ímãs, furo do pé e caudas de andorinha | Face lisa na mesa. **Imprima junto com a peça de teste** |
+| Tampões (opcionais) | [tampao_24.stl](saida/tampao_24.stl), [tampao_30.stl](saida/tampao_30.stl), `.3mf` | Disco de 27 / 34 mm com tubo de 24 / 30 mm | Tampa um furo de botão que ficar sem uso. Disco na mesa |
 | Peça de teste | [teste_encaixe.stl](saida/teste_encaixe.stl), `.3mf`, `.step` | 112 × 94 × 4,6 mm | Face lisa na mesa. **Imprima esta primeiro** |
 | Guia de luz do LED | [guia_luz.stl](saida/guia_luz.stl), `.3mf` | Ø5 × 33,3 mm, cabeça Ø7 × 1 | **PETG natural ou transparente**, cabeça na mesa, 100 % de preenchimento (ou um bastão de acrílico de 5 mm) |
 | Gabarito da arte | [gabarito_arte.svg](saida/gabarito_arte.svg) | 244 × 196 mm (linha de corte) | Para a arte impressa do tampo, em escala 1:1 (veja abaixo) |
@@ -32,15 +34,19 @@ No GitHub, clique num `.stl` para girar o modelo no navegador.
 |---|---|
 | ![](saida/previa_base.png) | ![](saida/previa_teste_encaixe.png) |
 
+| Peça de teste de fixação | Tampões |
+|---|---|
+| ![](saida/previa_teste_fixacao.png) | ![](saida/previa_tampao.png) |
+
 ## Montagem
 
 1. Encaixe os botões no tampo, de cima para baixo, até as travas estalarem.
-2. Coloque 7 insertos M3 nos ressaltos da base (ferro de solda a 10–20 °C acima da temperatura de impressão).
+2. Coloque 7 insertos M3 nos ressaltos da base. Use o ferro de solda a **+10 °C acima da temperatura de impressão do material** (Prusa) e deixe o inserto descer pelo próprio peso, sem forçar.
 3. Encaixe a DevKit na placa de expansão (par interno de barramentos, USB-C para o lado dos bornes `GND/5V`) e parafuse a placa nos 4 suportes com M2 × 6 auto-atarraxante, com as portas USB-C viradas para a abertura.
 4. Ligue os fios dos botões (terminal fêmea para aba de 2,8 × 0,5 mm do lado do botão, por exemplo o TE 170048-2; fio solto apertado no borne do GPIO; GND em cadeia até um borne `GND`). Ver [../docs/wiring.md](../docs/wiring.md) e o [esquema](../docs/esquema_ligacao.svg).
 5. Encaixe a aba do tampo por dentro das paredes e feche com 7 parafusos M3 × 8 de cabeça abaulada.
-6. Encaixe os 4 pés de TPU nos rebaixos do fundo, com cola se ficarem folgados. Pés de borracha de 10–12 mm também servem.
-7. Opcional: cole com fita dupla-face uma chapa de aço de até 89 × 69 × 3 mm (ou moedas) na moldura de lastro do fundo.
+6. Empurre a haste de cada pé de TPU pelo furo de 3,6 mm do fundo até a cabeça em cogumelo passar e travar por dentro (a fenda deixa a cabeça encolher). Não precisa de cola. No lugar dos pés de TPU, servem pés adesivos de poliuretano de 10 a 16 mm (tipo 3M Bumpon) no rebaixo raso da sapata.
+7. Opcional: lastro. O fundo tem duas molduras de 5 mm de altura: uma de até 89 × 69 mm (à direita, na frente) e outra de até 39 × 50 mm (atrás, à esquerda). Cole nelas chapas de aço de 5 mm, ou esferas de aço com epóxi. Com as duas chapas, o case passa de ~735 g para ~1050 g.
 8. Encaixe a guia de luz pelo furo de 5,3 mm do tampo, de cima para baixo, até a cabeça assentar no rebaixo. A ponta fica 1 mm acima do LED RGB da DevKit.
 
 **LED de status visível.** O LED RGB da DevKit (GPIO48 no YD-ESP32-S3; GPIO38 na DevKitC-1 v1.1) fica 30 mm abaixo do tampo, dentro do case fechado. Um tubo sai da face de baixo do tampo até 3 mm acima da eletrônica, e o bastão de PETG natural leva a luz até a face de cima. Com o tampo de acrílico, o LED aparece através do acrílico (o gabarito da arte tem o furo dele). **A posição do LED no YD-ESP32-S3 é estimativa** (a 25 mm da borda das USB-C, no meio da largura): não há desenho do fabricante com ela. Meça a sua placa e ajuste `LED_DEVKIT` antes de imprimir o tampo. O bastão de 5 mm tolera uns 2 mm de erro.
@@ -49,13 +55,71 @@ No GitHub, clique num `.stl` para girar o modelo no navegador.
 
 **Gabarito da arte.** [gabarito_arte.svg](saida/gabarito_arte.svg) em escala 1:1 e em mm: linha de corte em preto (a face de cima do tampo, sem o chanfro), sangria de 3 mm em vermelho tracejado (a arte vai até ela) e zona segura de 3 mm em azul tracejado (texto e detalhes dentro dela). Os furos são os dos botões (24,3 / 30,3 mm), o da guia de luz e as cabeças dos parafusos (as que ficam junto da parede viram entalhe na borda). As variantes com acrílico e a do arcade stick têm o seu gabarito, com o contorno do acrílico e a janela do display quando houver.
 
-Material recomendado: **PETG** (suporta 68–76 °C; o PLA amolece a ~59 °C). Use 4 a 5 perímetros e 25 % ou mais de preenchimento no tampo, e brim de 5–8 mm nas peças grandes contra empenamento.
+## Material
 
-**Massa estimada:** cerca de **730 g sem lastro e 870 g com a chapa de aço máxima** (o Hit Box Beast Box tem 1,7 kg, pelo fabricante). A conta está em `massa` no [relatorio.json](saida/relatorio.json): PETG a 1,27 g/cm³ com a hipótese de 1,6 mm de casca e 25 % de preenchimento, botões Sanwa pelas massas dos revendedores e o resto estimado. O mesmo bloco dá o centro de gravidade: com o lastro, ele fica uns 9 mm à frente e 4 mm à direita do centro do contorno, a 24,5 mm do fundo.
+| Material | Quando usar | Observação |
+|---|---|---|
+| **PETG** (padrão) | Uso em casa e em eventos | Amolece a 68–76 °C |
+| **ASA ou ABS** | Se o controle for ficar no carro, no sol ou viajar em clima quente | Só em impressora fechada. Aguenta ~95–100 °C |
+| **PLA** | Não recomendado | Amolece a ~59 °C, e os ressaltos com inserto cedem |
+| **TPU 95A** (pés) / **TPU 85A** (`--tapete`) | Só no que toca a mesa | 100 % de preenchimento |
+
+**Carro fechado ao sol:** o painel chega, em média, a ~69 °C. É o limite do PETG: o tampo pode empenar e os insertos afrouxam. Use 4 a 5 perímetros (os ressaltos dos insertos ficam sólidos), 25 % ou mais de preenchimento no tampo e brim de 5–8 mm nas peças grandes, contra empenamento. Fontes na [parte 6 da pesquisa](../docs/pesquisa-case.md#25-material-por-uso-e-temperatura-do-inserto-r2-p233).
+
+## Antena e metal do case
+
+A antena da DevKit fica na ponta do módulo, sobre a placa de expansão. O gerador confere a distância, em planta, entre ela e o lastro (mínimo de 15 mm) e entre ela e as peças pequenas de metal: insertos, ímãs, jacks e chave (mínimo de 10 mm). No padrão, o lastro fica a 57 mm e os insertos, a 63 mm. Os números estão em `antena` no [relatorio.json](saida/relatorio.json). Os limites são escolha de projeto; a Espressif só pede a antena longe de metal.
+
+O rádio só é usado no modo web do firmware, que abre um ponto de acesso Wi-Fi. Para medir de verdade:
+
+1. Com o case aberto e sem lastro, ligue o modo web, deixe o celular a 3 m do controle e anote o RSSI da rede do controle num app analisador de Wi-Fi.
+2. Feche o case, ponha o lastro e meça de novo no mesmo lugar, três vezes, girando o controle 90° a cada vez.
+3. Se cair mais de 6 dB, tire a moldura de lastro mais próxima da antena (ou use o lastro só na outra) e meça de novo.
+
+**Massa estimada:** cerca de **735 g sem lastro e 1050 g com as duas chapas de aço de 5 mm** (o Hit Box Beast Box tem 1,7 kg, pelo fabricante). A conta está em `massa` no [relatorio.json](saida/relatorio.json): PETG a 1,27 g/cm³ com a hipótese de 1,6 mm de casca e 25 % de preenchimento, botões Sanwa pelas massas dos revendedores e o resto estimado. O mesmo bloco dá o centro de gravidade: com o lastro, ele fica em x = 88,8, y = −33,4 mm (o centro do contorno é 86,5; −26), a 20,9 mm do fundo. O bloco `apoio_na_mesa` dá a área de contato dos pés (804 mm²) e a margem entre o centro de gravidade e a borda do apoio (78,6 mm).
 
 ## Variantes
 
-Tampo de acrílico com ímãs (gabarito DXF/SVG), conector USB-C de painel com alívio de tensão, case em duas metades com cauda de andorinha (mesas a partir de 203 mm), espaçamento de 31 mm e grupos das mãos girados em sentidos opostos (`--lados-inclinados`), a versão arcade stick, com alavanca Sanwa JLF, layout Vewlix e alçapão no fundo para trocar o gate (`--alavanca`), a janela do display OLED (`--oled`), terminal bandeira com o case 8 mm mais baixo (`--terminal-bandeira`), anel contra aperto acidental em S1, S2 e A1 (`--protecao-aux`), os layouts espelhado (canhoto) e compacto (`--layout espelhado`, `--layout compacto`; as posições ficam em [layouts/](layouts/)) e a placa de expansão do projeto no lugar da pronta (`--carrier-v2`). Ative por flag; dá para combinar (por exemplo, arcade stick com acrílico e display). Ver [../docs/case-variantes.md](../docs/case-variantes.md).
+Ative por flag; dá para combinar (por exemplo, arcade stick com acrílico e display). Detalhes em [../docs/case-variantes.md](../docs/case-variantes.md).
+
+| Flag | O que faz |
+|---|---|
+| `--acrilico` | Tampo de acrílico preso por ímãs (gabarito DXF/SVG) |
+| `--usb-painel` | Conector USB-C de painel com alívio de tensão |
+| `--duas-metades` | Case em duas metades com cauda de andorinha (mesas a partir de 203 mm) |
+| `--espacamento-31`, `--lados-inclinados` | 31 mm entre centros; grupos das mãos girados em sentidos opostos |
+| `--alavanca` | Arcade stick com Sanwa JLF, layout Vewlix e alçapão no fundo para trocar o gate |
+| `--oled` | Janela e fixação do display OLED |
+| `--terminal-bandeira` | Terminal bandeira, com o case 8 mm mais baixo |
+| `--protecao-aux` | Anel contra aperto acidental em S1, S2 e A1 |
+| `--carrier-v2` | Placa de expansão do projeto no lugar da pronta |
+| `--parafusos-por-baixo` | Face de cima lisa: 6 M3 × 12 entram pelo fundo em pilares do tampo |
+| `--tapete` | Tapete antiderrapante de TPU 85A com o contorno do fundo |
+| `--chave-trava` | Furo para a chave deslizante SS12D00 na parede de trás, com "LOCK" gravado (GPIO21) |
+| `--jacks N` | De 1 a 8 jacks P2 (3,5 mm) para chaves de acessibilidade, em paralelo com os botões |
+| `--bisel-frente` | Chanfro de 6 × 2,8 mm e quinas de R12 na borda da frente do tampo, onde os pulsos apoiam |
+| `--apoio-palma` | Apoio de palma em duas metades, preso por ímãs na parede da frente |
+| `--layout <nome>` | `hitbox` (padrão), `espelhado` (canhoto), `compacto`, `mixbox` (WASD) e `polegar_duplo` (R3 na frente, para o polegar direito). Formato em [Layouts](#layouts) |
+
+## Layouts
+
+Cada layout é um JSON em [layouts/](layouts/). Também é a fonte para quem desenha a arte ou um overlay do visualizador:
+
+```json
+{
+  "nome": "mixbox",
+  "descricao": "texto livre",
+  "contorno_mm": [x_esquerda, x_direita, y_frente, y_tras],
+  "botoes": { "LEFT": [x, y, tamanho], "UP": [14.5, 29.0, 24] },
+  "oled": [x, y],
+  "alavanca": { }
+}
+```
+
+- Medidas em mm, no plano do tampo. **A origem é o centro do LEFT**; x cresce para a direita e y cresce para trás (para longe de quem joga). O `tamanho` é 24 ou 30 (o furo, sem a folga).
+- `contorno_mm` é a face externa do case. `oled` é o centro do display com `--oled`. `alavanca` (só no `hitbox.json`) tem o centro da haste, o Vewlix e os auxiliares do arcade stick.
+- Os nomes dos botões são os do firmware. O GPIO de cada um está em [../docs/pinout.md](../docs/pinout.md); mudar a posição não muda o GPIO.
+- O gerador confere a folga entre abas, a distância à parede e o layout contra os ressaltos; um layout novo que não caiba para com erro.
 
 ## Medidas usadas e de onde vieram
 
@@ -90,6 +154,9 @@ O gerador para com erro se alguma falhar. O resultado fica em [saida/relatorio.j
 - chapa na trava de 2,5 mm (faixa 2,0–3,0) e nervuras de 2 × 6 mm com passo entre 50 e 60 mm;
 - 20 mm entre a ponta dos terminais do botão mais fundo e o fundo; 3 mm entre a eletrônica e o tubo da guia de luz, a parte mais baixa do tampo (as nervuras ficam a 21,8 mm); portas USB-C a 15,8 mm da face externa da parede;
 - guia de luz sem tocar na eletrônica, no tampo nem nos botões, e o tubo fora do espaço dos botões; furos da arte dentro da linha de corte;
+- lastro a 15 mm ou mais da antena da DevKit, em planta, e insertos, ímãs, jacks e chave a 10 mm ou mais;
+- furos horizontais em gota (sem furo redondo em parede vertical) e aberturas retangulares listadas em `furos_horizontais`;
+- pés: haste do tamanho do furo do fundo, sapata 3 mm abaixo do fundo e pés longe das colunas dos fios dos botões;
 - todos os STL e 3MF são malhas estanques (conferidas com o trimesh a cada geração).
 
 **Nada disso substitui o teste físico.** O modelo ainda não foi impresso nem montado.
@@ -101,12 +168,38 @@ O gerador para com erro se alguma falhar. O resultado fica em [saida/relatorio.j
    - fileira de baixo, 24,3 com chapa de 2,0 e de 3,0, e o de 30,3: em qual a trava prende firme? Ajuste `ESPESSURA_TRAVA`;
    - as travas abriram sem raspar no rebaixo? Senão, aumente `REBAIXO_DIAM`.
 2. Meça com paquímetro e ajuste no gerador: posição dos furos da placa de expansão (`ADAPT_FURO`), altura do barramento fêmea (`ALTURA_BARRAMENTO`), a altura da porta USB-C (`ALTURA_CENTRO_USB`) e a posição do LED da DevKit (`LED_DEVKIT`). Confira se o seu cabo USB-C alcança a porta, que fica a ~16 mm da face externa. Se não alcançar, use uma extensão USB-C de painel (`--usb-painel`).
-3. Se a sua mesa não tiver 256 mm, ajuste `MESA`. O gerador avisa se a peça não couber; nesse caso, use `--duas-metades`.
+3. Imprima a **peça de teste de fixação** ([teste_fixacao.stl](saida/teste_fixacao.stl) e o macho [teste_fixacao_macho.stl](saida/teste_fixacao_macho.stl)). Cada furo tem a medida gravada:
+   - insertos M3 em furos de 4,0 / 4,1 / 4,2 mm: qual entra reto, sem derreter a borda, e não gira com o parafuso? Ajuste `INSERTO_FURO`;
+   - furos-guia de M2 (1,6 / 1,7 / 1,8) e de M3 (2,4 / 2,5 / 2,6): qual o parafuso auto-atarraxante entra sem rachar e aperta firme? Ajuste `FURO_GUIA_M2` e `FURO_GUIA_M3`;
+   - alojamentos dos ímãs de 10 × 3 com +0,1 / +0,2 / +0,3 mm: qual segura o ímã sem cola e sem trincar? Ajuste `FOLGA_ACRILICO` (ímãs do acrílico e do apoio de palma);
+   - caudas de andorinha com 0,15 / 0,20 / 0,25 mm de folga: em qual o macho entra com a mão e não balança? Ajuste `FOLGA_DOVETAIL` (`--duas-metades`);
+   - furo do pé (3,6 mm) com o ressalto: o pé de TPU entra e trava? Ajuste `PE_FURO`;
+   - furo de M3 passante com o rebaixo da cabeça: confere o `--parafusos-por-baixo`.
+4. Se a sua mesa não tiver 256 mm, ajuste `MESA`. O gerador avisa se a peça não couber; nesse caso, use `--duas-metades`.
 
 ## Como gerar de novo
 
 ```bash
 python3 -m venv .venv-cad
 .venv-cad/bin/pip install -r case/requirements.txt
-cd case && ../.venv-cad/bin/python gerar_case.py
+cd case && ../.venv-cad/bin/python gerar_case.py            # padrão (~2,5 min)
+../.venv-cad/bin/python gerar_case.py --variantes             # todas as variantes (38 gerações; demora)
 ```
+
+**Testes de propriedade (Hypothesis).** Perturbam o layout e as medidas e conferem as verificações do gerador:
+
+```bash
+.venv-cad/bin/pip install -r case/testes/requirements.txt
+.venv-cad/bin/python -m pytest case/testes -q                # rápidos
+CASE_TESTES_LENTOS=1 .venv-cad/bin/python -m pytest case/testes -q   # inclui o tampo completo
+```
+
+**Fatiamento (PrusaSlicer 2.8.1).** [fatiar.py](fatiar.py) fatia as peças com o perfil [perfis/petg_04.ini](perfis/petg_04.ini) (PETG, bico de 0,4 mm, camada de 0,2 mm, 4 perímetros, 25 %) e compara o tempo e os gramas de filamento com `case/fatiamento_base.json`, com 10 % de tolerância:
+
+```bash
+python3 case/fatiar.py --prusa /caminho/PrusaSlicer-2.8.1.AppImage            # compara com a base
+python3 case/fatiar.py --prusa /caminho/PrusaSlicer-2.8.1.AppImage --gravar   # grava a base
+python3 case/fatiar.py --pasta case/saida/variantes/alavanca                  # outra pasta (PRUSA_SLICER no ambiente)
+```
+
+A base ainda não foi gravada: o fatiamento não rodou neste ambiente.

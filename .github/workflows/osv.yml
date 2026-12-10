@@ -1,0 +1,41 @@
+name: Vulnerabilidades (OSV)
+
+# R2-P2.38: osv-scanner semanal nos locks Python (com hash) e, se existir, no
+# package-lock.json das páginas. O SBOM da release é atestado no release.yml;
+# este workflow só avisa de vulnerabilidades conhecidas nas ferramentas.
+on:
+  schedule:
+    - cron: "37 6 * * 5" # sexta-feira, 06:37 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osv
+  cancel-in-progress: true
+
+jobs:
+  osv:
+    name: osv-scanner
+    runs-on: ubuntu-24.04
+    env:
+      OSV_URL: https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+      OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: osv-scanner fixado
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" "$OSV_URL"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+      - name: Varredura
+        run: |
+          args=(-L firmware/requirements-ci.txt -L firmware/ferramentas-ci.txt -L case/requirements.txt)
+          [ -f firmware/web/package-lock.json ] && args+=(-L firmware/web/package-lock.json)
+          "$RUNNER_TEMP/osv-scanner" scan source "${args[@]}" --format markdown \
+            > "$RUNNER_TEMP/osv.md" && r=0 || r=$?
+          cat "$RUNNER_TEMP/osv.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$r"

@@ -18,8 +18,26 @@ constexpr Binding kBindings[] = {
 };
 
 constexpr uint32_t kUnlockCombo = btn::S1 | btn::S2 | btn::A1;
+constexpr uint32_t kStatusCombo = btn::S1 | btn::A1;
 
 }  // namespace
+
+void Hotkeys::trackStatus(uint32_t held, uint32_t nowUs, Action& action) {
+  const bool combo = (held & kUnlockCombo) == kStatusCombo;  // S1+A1, sem S2
+  if (!combo) {
+    statusHolding_ = statusFired_ = false;
+    return;
+  }
+  if (!statusHolding_) {
+    statusHolding_ = true;
+    statusStartUs_ = nowUs;
+    return;
+  }
+  if (!statusFired_ && nowUs - statusStartUs_ >= kStatusHoldUs && action == Action::None) {
+    statusFired_ = true;  // uma vez por aperto
+    action = Action::ShowStatus;
+  }
+}
 
 uint32_t Hotkeys::process(uint32_t held, uint32_t nowUs, const Config& cfg, Action& action) {
   action = Action::None;
@@ -52,6 +70,7 @@ uint32_t Hotkeys::process(uint32_t held, uint32_t nowUs, const Config& cfg, Acti
         suppressed_ = held;
       }
     }
+    trackStatus(held, nowUs, action);
     suppressed_ &= held;
     prev_ = held;
     return held & ~suppressed_;
@@ -61,6 +80,7 @@ uint32_t Hotkeys::process(uint32_t held, uint32_t nowUs, const Config& cfg, Acti
 
   const bool layer = (held & btn::S1) && (held & btn::S2);
   if (layer) {
+    statusHolding_ = false;  // com S2 não é a consulta
     const uint32_t pressed = held & ~prev_;
     for (const auto& b : kBindings) {
       if (pressed & b.button) {
@@ -82,6 +102,7 @@ uint32_t Hotkeys::process(uint32_t held, uint32_t nowUs, const Config& cfg, Acti
       changed_ = false;
     }
   }
+  trackStatus(held, nowUs, action);
   suppressed_ &= held;  // botão solto volta a valer
   prev_ = held;
   return held & ~suppressed_;
@@ -114,10 +135,12 @@ bool applyAction(Action a, Config& cfg) {
     case Action::Profile1:
     case Action::Profile2:
     case Action::Profile3:
-    case Action::Profile4:
-      cfg.active = static_cast<uint8_t>(static_cast<uint8_t>(a) -
-                                        static_cast<uint8_t>(Action::Profile1));
+    case Action::Profile4: {
+      const uint8_t i = static_cast<uint8_t>(static_cast<uint8_t>(a) -
+                                             static_cast<uint8_t>(Action::Profile1));
+      if (cfg.profiles[i].enabled) cfg.active = i;  // desativado: pula
       break;
+    }
     case Action::CycleDpad:
       p.dpad = static_cast<DpadMode>((static_cast<uint8_t>(p.dpad) + 1) % 3);
       break;
@@ -126,6 +149,8 @@ bool applyAction(Action a, Config& cfg) {
       break;
     case Action::Unlock:
       cfg.lockMenu = false;
+      break;
+    case Action::ShowStatus:
       break;
   }
   return cfg != before;

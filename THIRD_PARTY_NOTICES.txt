@@ -1,0 +1,135 @@
+AVISOS DE TERCEIROS / THIRD-PARTY NOTICES
+Leverless Arcade Controller — ESP32-S3
+https://github.com/AlanMartines/arcade-controller-leverless-using-esp32
+
+Este arquivo acompanha o firmware compilado (as partes .bin e o *-merged.bin
+das releases e de docs/gravar/firmware/) e as páginas publicadas no GitHub
+Pages. Ele lista o código de terceiros que vai dentro desses arquivos, a
+licença de cada um e onde está o código-fonte. Os textos completos das
+licenças do firmware (MIT, LGPL-2.1-or-later, Apache-2.0) estão na pasta
+LICENSES/ do repositório e vão junto da release; os das dependências das
+páginas web vêm nas pastas vendor/ ou nas fontes indicadas.
+Não é aconselhamento jurídico.
+
+This file ships with the compiled firmware (the .bin parts and the
+*-merged.bin in releases and in docs/gravar/firmware/) and with the pages
+published on GitHub Pages. It lists the third-party code inside them, its
+license and where to get the source. Full texts of the firmware licenses
+(MIT, LGPL-2.1-or-later, Apache-2.0) are in LICENSES/ and ship with the
+release. Not legal advice.
+
+=============================================================================
+1. CÓDIGO DESTE PROJETO / THIS PROJECT
+=============================================================================
+
+Firmware, scripts e páginas web: MIT (LICENSES/MIT.txt).
+Copyright (c) 2026 AlanMartines e colaboradores.
+Hardware e case: CERN-OHL-P-2.0. Documentação e imagens: CC-BY-4.0.
+A licença de cada caminho está no REUSE.toml.
+
+Código-fonte de cada binário: a tag da release (vX.Y.Z) neste repositório.
+O identificador do build (git describe) aparece no log serial, no
+configurador e na página do Wi-Fi; ele aponta o commit exato.
+Source for each binary: the release tag (vX.Y.Z) in this repository.
+
+=============================================================================
+2. DENTRO DO FIRMWARE COMPILADO / INSIDE THE COMPILED FIRMWARE
+=============================================================================
+
+O firmware é ligado estaticamente ao núcleo Arduino-ESP32 e às bibliotecas
+pré-compiladas do ESP-IDF que vêm com ele. Versões usadas no build do CI
+(PlatformIO; o snapshot exato fica em firmware/tools/pacotes.snapshot.txt):
+
+  framework-arduinoespressif32  4.40000.0  (arduino-esp32 release/v4.0.x)
+  esp32-arduino-libs (S3)       ESP-IDF v6.1.1 (051e4c4eb20),
+                                TinyUSB master (db48be663)
+
+-----------------------------------------------------------------------------
+2.1 arduino-esp32 (núcleo Arduino para ESP32)
+    Licença: LGPL-2.1-or-later (LICENSES/LGPL-2.1-or-later.txt)
+    Copyright (c) Espressif Systems (Shanghai) Co., Ltd. e colaboradores;
+    partes derivadas do núcleo Arduino (Copyright (c) Arduino LLC e outros).
+    Fonte: https://github.com/espressif/arduino-esp32 (ramo release/v4.0.x)
+
+    Relink (LGPL-2.1, seção 6): todo o código do projeto é aberto (MIT) e
+    compila com o PlatformIO (firmware/platformio.ini) ou com a Arduino IDE
+    (firmware/arduino/). Para usar uma versão modificada do núcleo, troque o
+    pacote framework-arduinoespressif32 (platform_packages no
+    platformio.ini) e compile de novo; o resultado grava pelo mesmo
+    caminho (esptool ou o gravador web).
+    Relinking (LGPL-2.1 §6): all project code is open (MIT) and builds with
+    PlatformIO or the Arduino IDE; swap the framework package and rebuild.
+
+-----------------------------------------------------------------------------
+2.2 ESP-IDF (framework da Espressif, pré-compilado no núcleo)
+    Licença: Apache-2.0 (LICENSES/Apache-2.0.txt)
+    Copyright (c) 2015-2026 Espressif Systems (Shanghai) Co., Ltd.
+    Fonte: https://github.com/espressif/esp-idf (v6.1.1)
+    Inclui componentes de terceiros com licenças próprias, entre eles:
+      - FreeRTOS kernel ............ MIT
+      - lwIP (pilha TCP/IP) ........ BSD-3-Clause
+      - Mbed TLS ................... Apache-2.0
+      - newlib (libc) .............. licenças BSD e similares
+      - bibliotecas de rádio (esp_wifi, phy) .. binários da Espressif
+        (https://github.com/espressif/esp32-wifi-lib), licença indicada
+        no COPYRIGHT.rst do ESP-IDF
+    A lista completa e os textos estão em
+    https://github.com/espressif/esp-idf/blob/v6.1.1/COPYRIGHT.rst
+
+-----------------------------------------------------------------------------
+2.3 TinyUSB
+    Licença: MIT
+    Copyright (c) 2018 hathach (tinyusb.org) e colaboradores
+    Fonte: https://github.com/hathach/tinyusb (commit db48be663)
+
+-----------------------------------------------------------------------------
+2.4 Ferramentas que NÃO vão no binário / tools NOT in the binary
+    O esptool (GPL-2.0-or-later) e o compilador (GCC, GPL-3.0-or-later com
+    a exceção de runtime) só são usados para compilar e gravar. Os binários
+    gerados não ficam sob a GPL por isso.
+
+=============================================================================
+3. NAS PÁGINAS PUBLICADAS / IN THE PUBLISHED PAGES (docs/)
+=============================================================================
+
+3.1 ESP Web Tools 10.5.2 — docs/gravar/vendor/esp-web-tools/
+    Licença: Apache-2.0 (cópia em LICENSE-esp-web-tools.txt na mesma pasta)
+    Copyright (c) ESPHome / Open Home Foundation e colaboradores
+    Fonte: https://github.com/esphome/esp-web-tools (tag 10.5.2)
+    O pacote pronto (bundle) inclui as dependências declaradas no npm:
+      - esptool-js .................. Apache-2.0
+      - @material/web ............... Apache-2.0
+      - @improv-wifi/serial-sdk ..... Apache-2.0
+      - lit ......................... BSD-3-Clause
+      - tslib ....................... 0BSD
+      - pako ........................ MIT AND Zlib
+      - atob-lite ................... MIT
+    A versão e os hashes dos arquivos ficam em docs/vendor.json.
+
+3.2 three.js r187 — docs/visualizador/vendor/
+    Licença: MIT (cópia em LICENSE-three.txt na mesma pasta)
+    Copyright 2010-2026 Three.js Authors
+    Fonte: https://github.com/mrdoob/three.js (r187)
+
+=============================================================================
+4. DADOS E REFERÊNCIAS / DATA AND REFERENCES
+=============================================================================
+
+- Teste diferencial do SOCD (firmware/test/test_diferencial/): contém uma
+  cópia, fixada por commit, de uma função do GP2040-CE
+  (https://github.com/OpenStickCommunity/GP2040-CE), MIT, Copyright (c)
+  OpenStickCommunity e colaboradores. Só é usada nos testes no PC; não vai
+  no firmware.
+- Regras de DRC da JLCPCB (hardware/scripts/jlcpcb-2l-1oz.kicad_dru e as
+  cópias hardware/leverless_carrier.kicad_dru e
+  hardware/botao_hotswap/botao_hotswap.kicad_dru): do kicad-druid
+  (https://github.com/Cimos/kicad-druid, JLCPCB/JLCPCB-2L-1oz.kicad_dru,
+  commit 8af046d), MIT (LICENSES/MIT.txt), Copyright (c) 2023 Cimos. Só
+  servem ao DRC do KiCad; não vão no firmware nem nas páginas.
+  JLCPCB DRC rules from kicad-druid, MIT, Copyright (c) 2023 Cimos.
+- Layout Vewlix (case/layouts/): só as medidas, do FightStickLayoutProject
+  (JasensCustoms, CC-BY-SA-4.0), traçado do slagcoin.com. Nenhum arquivo de
+  lá foi copiado; o crédito está na seção "Licença" do README.
+
+Os nomes Espressif, Arduino, Sanwa, Seimitsu, Qanba, Hit Box, Microsoft,
+Xbox, Nintendo, Switch, HORI e Sony pertencem aos respectivos donos.

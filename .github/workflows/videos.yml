@@ -1,0 +1,66 @@
+name: Capturas (vídeos e GIFs)
+
+# R2-P2.44: grava os vídeos curtos das páginas (visualizador, versão alavanca,
+# configurador com WebHID simulado, gravador, overlay) pelo Playwright
+# (firmware/web/test/e2e/videos.roteiro.ts, projeto "videos") e converte com o
+# ffmpeg em .webm (VP9) + .gif, direto em docs/visualizador/capturas.
+# Só à mão (workflow_dispatch): não roda em PR nem em push. O resultado sai
+# como artefato "capturas-videos"; quem disparou confere os arquivos e faz o
+# commit deles em docs/visualizador/capturas/ (este workflow não escreve no
+# repositório).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: videos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  videos:
+    name: Vídeos e GIFs das páginas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: firmware/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: ffmpeg (VP9 e paleta do GIF)
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libvpx-vp9 \
+            || { echo "::error::ffmpeg sem libvpx-vp9"; exit 1; }
+      - name: Dependências (npm ci, sem scripts de instalação)
+        run: npm ci --ignore-scripts
+      - name: Chromium do Playwright
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Gravar e converter
+        env:
+          SAIDA_VIDEOS: ../../docs/visualizador/capturas
+        run: |
+          npm run videos
+          ls -la ../../docs/visualizador/capturas
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capturas-videos
+          path: |
+            docs/visualizador/capturas/*.webm
+            docs/visualizador/capturas/*.gif
+          if-no-files-found: error
+      - name: Relatório do Playwright
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capturas-videos-relatorio
+          path: |
+            firmware/web/playwright-report/
+            firmware/web/test-results/
+          if-no-files-found: ignore

@@ -13,9 +13,18 @@
 // Os botões chegam já com a orientação aplicada (alavanca de lado ou
 // espelhada): ↑ é sempre o ↑ de quem joga.
 //
-// Telas: principal (valores com ← →), remapeamento, histórico de entradas
-// (B1 limpa), telemetria (← → percorre os 17 botões com nome e GPIO; B1
-// zera) e as confirmações de Wi-Fi e fábrica.
+// Telas: principal (valores com ← →), perfis ativados, remapeamento,
+// histórico de entradas (B1 limpa), telemetria (← → percorre os 17 botões
+// com nome e GPIO; B1 zera), autoteste de curtos (B1 repete), Sobre (versão,
+// build, elf) e as confirmações de Wi-Fi e fábrica.
+// Por perfil (o ativo): SOCD, direções, 4 direções, jogo-alvo, alternar (só
+// limpar: a máscara é por botão, montada no configurador) e o remapeamento.
+// Nome do perfil e nome USB só aparecem (editar, só no configurador).
+//
+// Trava: o menu não abre com ela. Se ela ligar de fora com o menu aberto
+// (chave física, configurador), o menu fecha na varredura seguinte. TRAVA,
+// MODO WIFI e FABRICA não fazem nada com a trava ligada (a TRAVA ligada pelo
+// próprio menu ainda pode ser desligada antes de sair).
 #pragma once
 
 #include <stddef.h>
@@ -23,6 +32,7 @@
 
 #include "config.h"
 #include "input_history.h"
+#include "short_test.h"
 
 constexpr uint32_t kMenuHoldUs = 2000000;         // S1+S2 até abrir
 constexpr uint32_t kMenuIdleUs = 60000000;        // fecha sozinho sem uso
@@ -39,6 +49,7 @@ enum class MenuCommand : uint8_t {
   Factory,         // fechou pedindo o padrão de fábrica
   ResetTelemetry,  // continua aberto: zere os contadores
   ClearHistory,    // continua aberto: limpe o histórico de entradas
+  ShortTest,       // continua aberto: rode o autoteste de curtos (sem botão apertado)
 };
 
 // Números da tela de telemetria (o menu só mostra).
@@ -51,6 +62,10 @@ struct MenuInfo {
   const uint32_t* bounces = nullptr;
   const int8_t* gpio = nullptr;       // GPIO de cada botão (-1 = sem pino), ou nullptr
   const InputHistory* history = nullptr;
+  const char* build = "";             // git describe (FW_BUILD)
+  const char* elf = "";               // elf_sha256 em hex (16 letras)
+  const ShortTestResult* shortTest = nullptr;  // último autoteste, ou nullptr
+  bool shortTestPending = false;      // pedido, esperando soltar os botões
 };
 
 // Texto pronto para o display: só maiúsculas, dígitos e alguns sinais.
@@ -66,23 +81,37 @@ class Menu {
   uint32_t process(uint32_t held, uint32_t nowUs, Config& cfg, MenuCommand& cmd);
 
   bool isOpen() const { return open_; }
+  // Fecha já (ex.: a chave de trava fechou). `cmd` vira Closed se estava aberto.
+  void forceClose(uint32_t held, MenuCommand& cmd);
   // Muda a cada mudança de tela, cursor ou valor: redesenhe quando mudar.
   uint32_t revision() const { return revision_; }
   // true nas telas de telemetria e de histórico (os números mudam sozinhos):
   // redesenhe a cada ~250 ms.
   bool showsTelemetry() const {
-    return open_ && (screen_ == Screen::Telemetry || screen_ == Screen::History);
+    return open_ && (screen_ == Screen::Telemetry || screen_ == Screen::History ||
+                     screen_ == Screen::ShortTest);
   }
 
   void render(const Config& cfg, const MenuInfo& info, MenuView& v) const;
 
  private:
-  enum class Screen : uint8_t { Main, Remap, History, Telemetry, ConfirmWeb, ConfirmFactory };
+  enum class Screen : uint8_t {
+    Main,
+    Profiles,
+    Remap,
+    History,
+    Telemetry,
+    ShortTest,
+    About,
+    ConfirmWeb,
+    ConfirmFactory,
+  };
 
   void openMenu(uint32_t held, uint32_t nowUs, const Config& cfg);
   void close(uint32_t held, MenuCommand reason, MenuCommand& cmd);
   void handleMain(uint32_t ev, Config& cfg, uint32_t held, MenuCommand& cmd);
   void handleRemap(uint32_t ev, Config& cfg);
+  void handleProfiles(uint32_t ev, Config& cfg);
 
   bool open_ = false;
   bool holding_ = false;
@@ -96,7 +125,11 @@ class Menu {
   uint8_t cursor_ = 0;       // item do menu principal
   uint8_t remapCursor_ = 0;  // botão físico na tela de remapeamento
   uint8_t telemetryCursor_ = 0;  // botão mostrado na telemetria
+  uint8_t profilesCursor_ = 0;   // perfil na tela de perfis ativados
   InputMode openMode_ = InputMode::Hid;
+  XInputSubtype openSubtype_ = XInputSubtype::Gamepad;
+  bool openXinputFull_ = false;
+  bool lockByMenu_ = false;  // a trava ligada agora foi ligada por este menu
   uint32_t revision_ = 0;
 };
 
@@ -106,3 +139,4 @@ const char* modeName(InputMode m);
 const char* dpadName(DpadMode m);
 const char* buttonName(uint8_t bit);  // bit de buttons.h; "--" se fora
 const char* orientationName(uint8_t o);  // "0", "90"... "E 270" (E = espelhado)
+const char* targetGameName(TargetGame g);  // "LIVRE", "SF6"... (até 11 letras)
