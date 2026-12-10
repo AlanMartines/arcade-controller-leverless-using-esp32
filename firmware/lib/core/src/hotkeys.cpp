@@ -17,12 +17,49 @@ constexpr Binding kBindings[] = {
     {btn::R1, Action::CycleDpad},     {btn::A1, Action::ToggleLock},
 };
 
+constexpr uint32_t kUnlockCombo = btn::S1 | btn::S2 | btn::A1;
+
 }  // namespace
 
-uint32_t Hotkeys::process(uint32_t held, Action& action) {
+uint32_t Hotkeys::process(uint32_t held, uint32_t nowUs, const Config& cfg, Action& action) {
   action = Action::None;
-  const bool layer = (held & btn::S1) && (held & btn::S2);
+  capture_ = false;
 
+  if (cfg.lockMenu) {
+    // Modo torneio: a camada não existe. Só conta o tempo de S1+S2+A1.
+    // (Se a trava acabou de ser ligada pela camada, espera soltar S1 ou S2
+    // para pedir o salvamento.)
+    if (layer_ && !((held & btn::S1) && (held & btn::S2))) {
+      layer_ = false;
+      if (changed_) {
+        saveRequest_ = true;
+        changed_ = false;
+      }
+    }
+    const bool combo = (held & kUnlockCombo) == kUnlockCombo;
+    if (!combo) {
+      unlockArmed_ = true;
+      unlockHolding_ = false;
+    } else if (unlockArmed_) {
+      if (!unlockHolding_) {
+        unlockHolding_ = true;
+        unlockStartUs_ = nowUs;
+      } else if (nowUs - unlockStartUs_ >= kUnlockHoldUs) {
+        action = Action::Unlock;
+        unlockArmed_ = unlockHolding_ = false;
+        // O que está segurado fica fora do jogo até soltar; ao soltar S1 ou
+        // S2 (já destravado), a camada fecha e pede para salvar.
+        suppressed_ = held;
+      }
+    }
+    suppressed_ &= held;
+    prev_ = held;
+    return held & ~suppressed_;
+  }
+  unlockArmed_ = false;  // ao ligar a trava, o combo precisa ser solto antes
+  unlockHolding_ = false;
+
+  const bool layer = (held & btn::S1) && (held & btn::S2);
   if (layer) {
     const uint32_t pressed = held & ~prev_;
     for (const auto& b : kBindings) {
@@ -31,6 +68,7 @@ uint32_t Hotkeys::process(uint32_t held, Action& action) {
         break;  // um atalho por varredura
       }
     }
+    capture_ = cfg.mode == InputMode::Switch && (held & btn::R3);
     suppressed_ = held;  // tudo o que está segurado fica fora do jogo
     layer_ = true;
     prev_ = held;
@@ -84,7 +122,10 @@ bool applyAction(Action a, Config& cfg) {
       p.dpad = static_cast<DpadMode>((static_cast<uint8_t>(p.dpad) + 1) % 3);
       break;
     case Action::ToggleLock:
-      cfg.lockMenu = !cfg.lockMenu;
+      cfg.lockMenu = true;  // desligar só por Action::Unlock
+      break;
+    case Action::Unlock:
+      cfg.lockMenu = false;
       break;
   }
   return cfg != before;

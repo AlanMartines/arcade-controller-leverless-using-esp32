@@ -1,0 +1,34 @@
+# Atualizações das actions (fixadas por SHA) e das ferramentas Python com
+# versão exata. Uma PR por grupo, uma vez por semana.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"
+
+  - package-ecosystem: pip
+    directory: /firmware
+    schedule:
+      interval: weekly
+    groups:
+      ferramentas-firmware:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"
+
+  - package-ecosystem: pip
+    directory: /case
+    schedule:
+      interval: weekly
+    groups:
+      case:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Case"
+

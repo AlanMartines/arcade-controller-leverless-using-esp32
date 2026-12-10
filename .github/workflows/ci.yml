@@ -14,48 +14,187 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  firmware:
-    name: Firmware (testes nativos + build ESP32-S3)
+  gerados:
+    name: Gerados em dia + versão + descritores
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Versão igual em VERSION, version.h, manifest.json e CHANGELOG (e nada na NVS)
+        run: python firmware/tools/conferir_versao.py
+      - name: Página embutida em dia (firmware/web -> src/web_page.h)
+        run: python firmware/tools/gerar_pagina.py --conferir
+      - name: Sketch da Arduino IDE em dia (firmware/arduino)
+        run: python firmware/arduino/gerar_sketch.py --conferir
+      - name: Descritores HID iguais ao snapshot
+        run: python firmware/tools/conferir_descritores.py
+      - name: Scripts de shell (sintaxe)
+        run: |
+          for f in firmware/tools/*.sh; do bash -n "$f"; done
+
+  web:
+    name: Protocolo WebHID (node --test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Testes do protocolo (vetores compartilhados com o C++)
+        # "node --test firmware/web/test/": no Node 22 o argumento é um glob e
+        # uma pasta não vale; rodado de firmware/web, o padrão do Node pega
+        # tudo o que está em test/.
+        working-directory: firmware/web
+        run: node --test
+
+  testes:
+    name: Testes nativos (Unity, ASan/UBSan, cobertura)
     runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: firmware
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: firmware/requirements-ci.txt
       - name: Cache do PlatformIO
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.platformio
-            ~/.cache/pip
-          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
-          restore-keys: pio-${{ runner.os }}-
-      - name: Instalar PlatformIO
-        run: pip install --upgrade platformio
-      - name: Página embutida em dia (firmware/web -> src/web_page.h)
-        run: python3 tools/gerar_pagina.py --conferir
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/requirements-ci.txt', 'firmware/platformio.ini') }}
+      - name: Instalar PlatformIO e ferramentas (versões fixas)
+        run: pip install -r requirements-ci.txt
       - name: Testes da lógica (Unity, no PC)
         run: pio test -e native
+      - name: Testes com AddressSanitizer + UBSan (-Werror)
+        run: pio test -e native_asan
+      - name: Testes com cobertura
+        run: pio test -e native_cov
+      - name: Cobertura (gcovr; o limite fica em firmware/gcovr.cfg)
+        run: gcovr --print-summary
+
+  firmware:
+    name: Build ESP32-S3 + partes do gravador web
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: firmware/requirements-ci.txt
+      - name: Cache do PlatformIO
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/requirements-ci.txt', 'firmware/platformio.ini') }}
+      - name: Instalar PlatformIO e ferramentas (versões fixas)
+        run: pip install -r firmware/requirements-ci.txt
       - name: Build do firmware
+        working-directory: firmware
         run: pio run -e esp32s3
-      - name: Script do binário web (sintaxe)
-        run: bash -n tools/gerar_bin_web.sh
+      - name: Partes do gravador web (falha se alguma cair na NVS)
+        # Gera as partes e um manifest numa pasta temporária: o script para
+        # com erro se bootloader, partições, boot_app0 ou app cobrirem a NVS
+        # da tabela de partições deste build. O resultado não é publicado.
+        run: |
+          firmware/tools/gerar_bin_web.sh --sem-build \
+            --dir "$RUNNER_TEMP/gravar/firmware" --manifest "$RUNNER_TEMP/gravar/manifest.json"
+
+  arduino:
+    name: Sketch da Arduino IDE (arduino-cli)
+    runs-on: ubuntu-24.04
+    env:
+      ARDUINO_CLI_VERSAO: "1.6.0"
+      # Mesmo core do PlatformIO: platform espressif32 9.0.0 traz o
+      # framework-arduinoespressif32 4.40000.0 (platform.txt: version=4.0.0).
+      ESP32_CORE: "esp32:esp32@4.0.0"
+      ESP32_INDICE: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      # ESP32S3 Dev Module com USB-OTG (TinyUSB), CDC desligado no boot e a
+      # tabela de 8 MB da DevKitC-1 (a mesma do PlatformIO).
+      FQBN: esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default,FlashSize=8M,PartitionScheme=default_8MB
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache do core esp32
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.arduino15
+          key: arduino-${{ runner.os }}-${{ env.ESP32_CORE }}
+      - name: Instalar o arduino-cli (script oficial, versão fixa)
+        # install.sh da própria tag v1.6.0 (commit fixo); baixa de downloads.arduino.cc
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/50a0e80daf5d5a4e6cdf57b51fbfd71f07a43462/install.sh \
+            | BINDIR="$HOME/.local/bin" sh -s "$ARDUINO_CLI_VERSAO"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Instalar o core esp32
+        run: |
+          arduino-cli core update-index --additional-urls "$ESP32_INDICE"
+          arduino-cli core install "$ESP32_CORE" --additional-urls "$ESP32_INDICE"
+      - name: Compilar o sketch com abas (firmware/arduino/leverless)
+        run: arduino-cli compile --fqbn "$FQBN" --warnings default firmware/arduino/leverless
+      - name: Compilar o sketch de arquivo único (firmware/arduino/leverless_unico)
+        run: arduino-cli compile --fqbn "$FQBN" --warnings default firmware/arduino/leverless_unico
+
+  reuse:
+    name: Licenças (reuse lint)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install reuse==6.3.0
+      - run: reuse lint
+
+  zizmor:
+    name: Workflows (zizmor)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install zizmor==1.33.1
+      - name: Auditar .github/workflows
+        env:
+          # só leitura; usado nas checagens online (actions com falhas conhecidas, commits impostores)
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --format=github .github/workflows/
 
   kicad:
     name: KiCad (ERC + DRC)
     runs-on: ubuntu-24.04
     container:
-      image: kicad/kicad:9.0.8
+      image: kicad/kicad:9.0.8@sha256:cd1c0b6f3b35a1ad61ccfab1a5243ef0f7db554a7b6908dc942fca779598f865
       # a imagem roda como usuário "kicad"; o checkout precisa escrever no workspace
       options: --user root
     defaults:
       run:
         working-directory: hardware
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: ERC do esquemático
         run: |
           kicad-cli sch erc --exit-code-violations --format json \
@@ -68,7 +207,7 @@ jobs:
             --format json -o "$RUNNER_TEMP/drc.json" leverless_carrier.kicad_pcb
       - name: Relatórios
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kicad-relatorios
           path: |
@@ -80,8 +219,10 @@ jobs:
     name: Case (CadQuery + verificações)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -95,7 +236,7 @@ jobs:
         run: python case/gerar_case.py
       - name: STL e relatório
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: case-saida
           path: |

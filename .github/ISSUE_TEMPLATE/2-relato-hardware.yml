@@ -1,0 +1,77 @@
+name: Relato de hardware
+description: Resultado de um teste numa placa real ou num console. Preenche a matriz de compatibilidade.
+title: "[hardware] "
+labels: ["relato de hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por testar! Siga o roteiro de [docs/compatibilidade.md](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/compatibilidade.md#roteiro-de-teste-em-hardware) e conte o que viu, inclusive o que funcionou.
+        Relatos parciais também ajudam.
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do firmware
+      placeholder: "2.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: versao_controle
+    attributes:
+      label: Versão do controle
+      options:
+        - Leverless
+        - Arcade stick (alavanca)
+        - Só a placa, sem case
+    validations:
+      required: true
+  - type: input
+    id: placa
+    attributes:
+      label: Placa e memória
+      placeholder: "YD-ESP32-S3 N16R8, na placa de expansão MRD076A"
+    validations:
+      required: true
+  - type: dropdown
+    id: modos
+    attributes:
+      label: Modos testados
+      multiple: true
+      options:
+        - HID / DirectInput
+        - XInput
+        - Nintendo Switch
+        - Teclado
+        - Modo Wi-Fi
+        - Configurador (WebHID)
+        - Gravador web
+        - Display OLED
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Sistema ou console, com versão
+      placeholder: "Switch 2 (sistema 21.0), Windows 11 24H2, Steam Deck (SteamOS 3.7)"
+    validations:
+      required: true
+  - type: input
+    id: conexao
+    attributes:
+      label: Cabo direto ou hub
+      placeholder: "Cabo direto; depois hub Ugreen sem fonte"
+  - type: textarea
+    id: roteiro
+    attributes:
+      label: Resultado do roteiro
+      description: Um item por passo do roteiro (1. Boot e enumeração, 2. Reinício, 3. Estado depois de reconectar, 4. Botões e modos, 5. Trava). Marque ✔, ⚠ ou ✘ e explique.
+      placeholder: |
+        1. Boot: a ROM aparece por ~0,5 s como 303A:1001; o controle aparece depois. 10/10 com cabo direto, 9/10 com hub.
+        2. Reinício: ...
+    validations:
+      required: true
+  - type: textarea
+    id: anexos
+    attributes:
+      label: Logs, fotos ou vídeo
+      description: Log da porta UART, saída do dmesg, foto da montagem.

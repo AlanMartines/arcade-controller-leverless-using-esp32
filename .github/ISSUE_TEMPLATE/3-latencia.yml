@@ -1,0 +1,65 @@
+name: Medição de latência
+description: Publicar uma medição de latência feita com o método de docs/latencia.md.
+title: "[latência] "
+labels: ["latência"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Siga [docs/latencia.md](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/latencia.md). Publique aperto e soltura em separado.
+        Números sem método e sem amostras não entram no README.
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do firmware
+    validations:
+      required: true
+  - type: dropdown
+    id: modo
+    attributes:
+      label: Modo USB
+      options:
+        - HID / DirectInput
+        - XInput
+        - Nintendo Switch
+        - Teclado
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host (sistema ou console), e se havia hub
+      placeholder: "Windows 11, cabo direto, porta USB 2.0 da placa-mãe"
+    validations:
+      required: true
+  - type: dropdown
+    id: metodo
+    attributes:
+      label: Método
+      options:
+        - "1. Medições do próprio firmware"
+        - "2. Osciloscópio ou analisador lógico (IO47)"
+        - "3. Bancada aberta (fx2lafw/sigrok ou esp-usb-latency-test)"
+        - "4. LED e câmera lenta"
+    validations:
+      required: true
+  - type: textarea
+    id: resultados
+    attributes:
+      label: Resultados
+      description: Número de amostras, média, mínimo, máximo e desvio padrão, para aperto e para soltura.
+      placeholder: |
+        Aperto:  n=1000, média=..., mín=..., máx=..., desvio=...
+        Soltura: n=1000, média=..., mín=..., máx=..., desvio=...
+    validations:
+      required: true
+  - type: textarea
+    id: referencia
+    attributes:
+      label: Controle de referência na mesma bancada (se houver)
+      placeholder: "GP2040-CE 0.7.12 num Pico, mesmo host e mesmo método: ..."
+  - type: textarea
+    id: anexos
+    attributes:
+      label: Fotos, capturas ou arquivos
+      description: Foto da montagem, captura do osciloscópio, arquivo .sr ou CSV.

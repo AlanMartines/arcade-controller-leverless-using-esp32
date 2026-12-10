@@ -1,16 +1,23 @@
 // Só TinyUSB direto (a que vem no núcleo Arduino-ESP32): nada das classes
 // USBHID/USBHIDGamepad. O XInput é um driver de classe próprio, registrado
 // por usbd_app_driver_get_cb (símbolo fraco da TinyUSB), como no GP2040-CE.
+// Os tud_*_cb que o núcleo já define com símbolo forte (montagem, suspensão)
+// NÃO são redefinidos aqui: as transições são lidas com tud_mounted() e
+// tud_suspended() a cada envio.
 #include "usb_saida.h"
 
 #include <Arduino.h>
 #include <string.h>
 
 #include "consoles.h"
+#include "descritores.h"
 #include "device/usbd_pvt.h"
 #include "esp32-hal-tinyusb.h"
 #include "esp_mac.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "keyboard.h"
 #include "report.h"
 #include "version.h"
 
@@ -22,91 +29,89 @@ static_assert(GAMEPAD_HAT_CENTERED == hat::CENTER && GAMEPAD_HAT_UP == hat::UP &
                   GAMEPAD_HAT_DOWN_LEFT == hat::DOWN_LEFT &&
                   GAMEPAD_HAT_LEFT == hat::LEFT && GAMEPAD_HAT_UP_LEFT == hat::UP_LEFT,
               "valores de hat diferentes da TinyUSB");
-static_assert(sizeof(hid_gamepad_report_t) == 11, "relatório HID de gamepad inesperado");
+static_assert(sizeof(hid_gamepad_report_t) == desc::kHidGamepadReportSize,
+              "relatório HID de gamepad inesperado");
 
+// ------------------------------------- descritores x TinyUSB x protocolo --
+// include/descritores.h tem os bytes crus (lidos também pelo CI). Aqui o
+// compilador confere que eles são exatamente o que as macros da TinyUSB e os
+// tamanhos do protocolo 3 (feature.h) geram.
 namespace {
-
-InputMode gMode = InputMode::Hid;
-
-// ================================================================ HID =====
-// Relatório 1: gamepad | X | Y | Z | Rz | Rx | Ry | hat | 32 botões |
-// Relatórios de característica (feature) numa coleção de fabricante 0xFF00,
-// lidos e gravados pela página docs/configurar/ via WebHID:
-//   2  info:    [protocolo=2][versão x3][modo][trava][perfil ativo][nº perfis][giro]
-//               (protocolo 1, do firmware 2.0, não tinha o giro)
-//   3..6 perfil 1..4: [socd][dpad][remap x17]
-//   7  comando: 1 = aplicar e salvar, 2 = salvar e reiniciar,
-//               3 = padrão de fábrica e reiniciar
-constexpr uint8_t kIdGamepad = 1;
-constexpr uint8_t kIdInfo = 2;
-constexpr uint8_t kIdProfile0 = 3;
-constexpr uint8_t kIdCommand = kIdProfile0 + kProfiles;
-constexpr uint8_t kInfoSize = 9;
-constexpr uint8_t kProtocol = 2;
 
 #define FEATURE_BYTES(id, n)                                              \
   HID_REPORT_ID(id) HID_USAGE(id), HID_REPORT_COUNT(n),                   \
       HID_FEATURE(HID_DATA | HID_VARIABLE | HID_ABSOLUTE)
 
-const uint8_t kHidReportDesc[] = {
-    TUD_HID_REPORT_DESC_GAMEPAD(HID_REPORT_ID(kIdGamepad)),
+constexpr uint8_t kRefGamepad[] = {TUD_HID_REPORT_DESC_GAMEPAD(HID_REPORT_ID(feature::kIdGamepad))};
+constexpr uint8_t kRefVendor[] = {
     HID_USAGE_PAGE_N(0xFF00, 2),
     HID_USAGE(0x01),
     HID_COLLECTION(HID_COLLECTION_APPLICATION),
     HID_LOGICAL_MIN(0x00),
     HID_LOGICAL_MAX_N(0xFF, 2),
     HID_REPORT_SIZE(8),
-    FEATURE_BYTES(kIdInfo, kInfoSize),
-    FEATURE_BYTES(kIdProfile0 + 0, kProfileSize),
-    FEATURE_BYTES(kIdProfile0 + 1, kProfileSize),
-    FEATURE_BYTES(kIdProfile0 + 2, kProfileSize),
-    FEATURE_BYTES(kIdProfile0 + 3, kProfileSize),
-    FEATURE_BYTES(kIdCommand, 1),
+    FEATURE_BYTES(feature::kIdInfo, feature::kInfoSize),
+    FEATURE_BYTES(feature::kIdProfile0 + 0, kProfileSize),
+    FEATURE_BYTES(feature::kIdProfile0 + 1, kProfileSize),
+    FEATURE_BYTES(feature::kIdProfile0 + 2, kProfileSize),
+    FEATURE_BYTES(feature::kIdProfile0 + 3, kProfileSize),
+    FEATURE_BYTES(feature::kIdCommand, feature::kCommandSize),
+    FEATURE_BYTES(feature::kIdStats, feature::kStatsSize),
     HID_COLLECTION_END,
 };
-static_assert(kIdCommand == 7, "IDs dos relatórios de configuração mudaram");
+constexpr uint8_t kRefKeyboard[] = {TUD_HID_REPORT_DESC_KEYBOARD()};
 
-// ============================================================= Switch =====
-// Descritor do HORIPAD/Pokken (VID 0x0F0D, PID 0x0092), reconhecido pelo
-// Switch como controle com fio. 8 bytes: botões(16) hat(4)+pad(4) LX LY RX RY fab.
-const uint8_t kSwitchReportDesc[] = {
-    0x05, 0x01, 0x09, 0x05, 0xA1, 0x01,                    // Gamepad
-    0x15, 0x00, 0x25, 0x01, 0x35, 0x00, 0x45, 0x01,        // 0..1
-    0x75, 0x01, 0x95, 0x10, 0x05, 0x09, 0x19, 0x01,        // 16 botões
-    0x29, 0x10, 0x81, 0x02,                                //
-    0x05, 0x01, 0x25, 0x07, 0x46, 0x3B, 0x01, 0x75, 0x04,  // hat 0..7
-    0x95, 0x01, 0x65, 0x14, 0x09, 0x39, 0x81, 0x42,        //   (nulo = 8)
-    0x65, 0x00, 0x95, 0x01, 0x81, 0x01,                    // 4 bits de enchimento
-    0x26, 0xFF, 0x00, 0x46, 0xFF, 0x00, 0x09, 0x30,        // X Y Z Rz 0..255
-    0x09, 0x31, 0x09, 0x32, 0x09, 0x35, 0x75, 0x08,        //
-    0x95, 0x04, 0x81, 0x02,                                //
-    0x06, 0x00, 0xFF, 0x09, 0x20, 0x95, 0x01, 0x81, 0x02,  // byte de fabricante
-    0x0A, 0x21, 0x26, 0x95, 0x08, 0x91, 0x02,              // saída de 8 bytes
-    0xC0,
-};
+static_assert(sizeof(kRefGamepad) == desc::kHidGamepadDescLen &&
+                  desc::sameBytes(desc::kHidReportDesc, kRefGamepad, sizeof(kRefGamepad)),
+              "descritores.h: gamepad diferente de TUD_HID_REPORT_DESC_GAMEPAD");
+static_assert(sizeof(desc::kHidReportDesc) == sizeof(kRefGamepad) + sizeof(kRefVendor) &&
+                  desc::sameBytes(desc::kHidReportDesc + sizeof(kRefGamepad), kRefVendor,
+                                  sizeof(kRefVendor)),
+              "descritores.h: relatórios de feature diferentes do protocolo (feature.h)");
+static_assert(sizeof(desc::kKeyboardReportDesc) == sizeof(kRefKeyboard) &&
+                  desc::sameBytes(desc::kKeyboardReportDesc, kRefKeyboard, sizeof(kRefKeyboard)),
+              "descritores.h: teclado diferente de TUD_HID_REPORT_DESC_KEYBOARD");
+static_assert(desc::kHidInfoSize == feature::kInfoSize && desc::kHidProfileSize == kProfileSize &&
+                  desc::kHidCommandSize == feature::kCommandSize &&
+                  desc::kHidStatsSize == feature::kStatsSize,
+              "tamanhos de descritores.h diferentes de feature.h");
+static_assert(desc::kSwitchInputSize == kSwitchReportSize, "relatório do Switch");
+static_assert(desc::kKeyboardInputSize == kKeyboardReportSize, "relatório do teclado");
+static_assert(feature::kIdCommand == 7 && feature::kIdStats == 8, "IDs do protocolo mudaram");
+// CONFIG_TINYUSB_HID_BUFSIZE = 64, com o byte de ID.
+static_assert(feature::kStatsSize < 64 && feature::kInfoSize < 64, "relatório não cabe no buffer");
+
+InputMode gMode = InputMode::Hid;
+bool gStarted = false;
 
 uint16_t loadHidInterface(uint8_t* dst, uint8_t* itf) {
   const bool sw = gMode == InputMode::Switch;
-  const uint8_t str = tinyusb_add_string_descriptor(sw ? "Leverless Switch" : "Leverless HID");
+  const bool kb = gMode == InputMode::Keyboard;
+  const uint8_t str = tinyusb_add_string_descriptor(sw   ? "Leverless Switch"
+                                                    : kb ? "Leverless Teclado"
+                                                         : "Leverless HID");
   const uint8_t epIn = tinyusb_get_free_in_endpoint();
   TU_VERIFY(epIn != 0);
   if (sw) {
     const uint8_t epOut = tinyusb_get_free_out_endpoint();
     TU_VERIFY(epOut != 0);
-    const uint8_t desc[TUD_HID_INOUT_DESC_LEN] = {TUD_HID_INOUT_DESCRIPTOR(
-        *itf, str, HID_ITF_PROTOCOL_NONE, sizeof(kSwitchReportDesc), epOut,
+    const uint8_t d[TUD_HID_INOUT_DESC_LEN] = {TUD_HID_INOUT_DESCRIPTOR(
+        *itf, str, HID_ITF_PROTOCOL_NONE, sizeof(desc::kSwitchReportDesc), epOut,
         static_cast<uint8_t>(0x80 | epIn), 64, 1)};
-    memcpy(dst, desc, sizeof(desc));
+    memcpy(dst, d, sizeof(d));
     *itf += 1;
-    return sizeof(desc);
+    return sizeof(d);
   }
-  const uint8_t desc[TUD_HID_DESC_LEN] = {
-      // interface, string, protocolo, tamanho do descritor, EP IN, tamanho, intervalo (1 ms)
-      TUD_HID_DESCRIPTOR(*itf, str, HID_ITF_PROTOCOL_NONE, sizeof(kHidReportDesc),
-                         static_cast<uint8_t>(0x80 | epIn), 16, 1)};
-  memcpy(dst, desc, sizeof(desc));
+  // interface, string, protocolo (boot só no teclado), tamanho do descritor,
+  // EP IN, tamanho, intervalo (1 ms)
+  const uint8_t d[TUD_HID_DESC_LEN] = {TUD_HID_DESCRIPTOR(
+      *itf, str,
+      kb ? static_cast<uint8_t>(HID_ITF_PROTOCOL_KEYBOARD) : static_cast<uint8_t>(HID_ITF_PROTOCOL_NONE),
+      kb ? sizeof(desc::kKeyboardReportDesc) : sizeof(desc::kHidReportDesc),
+      static_cast<uint8_t>(0x80 | epIn), 16, 1)};
+  memcpy(dst, d, sizeof(d));
   *itf += 1;
-  return sizeof(desc);
+  return sizeof(d);
 }
 
 // ============================================================= XInput =====
@@ -114,6 +119,8 @@ uint16_t loadHidInterface(uint8_t* dst, uint8_t* itf) {
 // carrega o driver xusb22 por VID/PID (0x045E:0x028E, usado também pelo
 // GP2040-CE só para compatibilidade); no Linux o xpad reconhece a classe.
 constexpr uint16_t kXInputDescLen = 9 + 16 + 7 + 7;
+constexpr size_t kXInputSubtypeOffset = 13;  // 5º byte do descritor de classe
+uint8_t gXSubtype = 0x01;
 uint8_t xEpIn = 0, xEpOut = 0;
 CFG_TUSB_MEM_ALIGN uint8_t xInBuf[kXInputReportSize];
 CFG_TUSB_MEM_ALIGN uint8_t xOutBuf[32];  // vibração/LED do host: ignorados
@@ -123,17 +130,19 @@ uint16_t loadXInputInterface(uint8_t* dst, uint8_t* itf) {
   const uint8_t out = tinyusb_get_free_out_endpoint();
   TU_VERIFY(in != 0 && out != 0);
   const uint8_t epIn = static_cast<uint8_t>(0x80 | in);
-  const uint8_t desc[kXInputDescLen] = {
+  uint8_t d[kXInputDescLen] = {
       9, TUSB_DESC_INTERFACE, *itf, 0, 2, 0xFF, 0x5D, 0x01, 0,
-      // descritor de classe do XInput (formato do controle original)
+      // descritor de classe do XInput (formato do controle original); o
+      // 5º byte é o subtipo (0x01 gamepad, 0x03 arcade stick)
       0x10, 0x21, 0x10, 0x01, 0x01, 0x24, epIn, 0x14, 0x03, 0x00, 0x03, 0x13, out,
       0x00, 0x03, 0x00,
       7, TUSB_DESC_ENDPOINT, epIn, TUSB_XFER_INTERRUPT, 32, 0, 1,  // 1 ms
       7, TUSB_DESC_ENDPOINT, out, TUSB_XFER_INTERRUPT, 32, 0, 8,
   };
-  memcpy(dst, desc, sizeof(desc));
+  d[kXInputSubtypeOffset] = gXSubtype;
+  memcpy(dst, d, sizeof(d));
   *itf += 1;
-  return sizeof(desc);
+  return sizeof(d);
 }
 
 void xInit() {}
@@ -199,58 +208,38 @@ bool xinputSend(const uint8_t* data) {
 
 // ===================================================== configuração ======
 portMUX_TYPE gCfgMux = portMUX_INITIALIZER_UNLOCKED;
-Config gCfgShared;           // cópia da configuração em uso (para GET)
-Config gCfgStaged;           // o que a página está escrevendo
-bool gStaging = false;    // gCfgStaged tem mudanças ainda não aplicadas
-volatile uint8_t gCommand = 0;
+feature::Endpoint gEp;
 
-uint16_t getFeature(uint8_t id, uint8_t* buf, uint16_t len) {
-  portENTER_CRITICAL(&gCfgMux);
-  const Config c = gStaging ? gCfgStaged : gCfgShared;
-  portEXIT_CRITICAL(&gCfgMux);
-  if (id == kIdInfo && len >= kInfoSize) {
-    const uint8_t info[kInfoSize] = {kProtocol,
-                                     FW_VERSION_MAJOR,
-                                     FW_VERSION_MINOR,
-                                     FW_VERSION_PATCH,
-                                     static_cast<uint8_t>(c.mode),
-                                     static_cast<uint8_t>(c.lockMenu ? 1 : 0),
-                                     c.active,
-                                     kProfiles,
-                                     c.rotation};
-    memcpy(buf, info, kInfoSize);
-    return kInfoSize;
-  }
-  if (id >= kIdProfile0 && id < kIdProfile0 + kProfiles && len >= kProfileSize) {
-    encodeProfile(c.profiles[id - kIdProfile0], buf);
-    return kProfileSize;
-  }
-  return 0;
-}
+// ========================================================== latência ======
+// Varredura -> conclusão da transferência IN (tud_hid_report_complete_cb).
+// Limitação: a TinyUSB do núcleo chama essa callback na tarefa "usbd", não
+// na interrupção (o gancho xfer_isr só existe para drivers de classe
+// próprios; o HID é o da TinyUSB). A medida inclui o atraso até a tarefa
+// usbd rodar (ela tem a maior prioridade, então é pequeno).
+portMUX_TYPE gLatMux = portMUX_INITIALIZER_UNLOCKED;
+Log2Histogram gLatPress, gLatRelease;
+volatile bool gMeasuring = false;
+volatile bool gLatPending = false;  // o relatório em voo leva uma mudança
+volatile bool gLatIsPress = false;
+volatile uint32_t gLatScanUs = 0;
 
-void setFeature(uint8_t id, const uint8_t* buf, uint16_t len) {
-  if (id == kIdCommand && len >= 1) {
-    gCommand = buf[0];
-    return;
+// ====================================================== estado do envio ==
+bool gWasMounted = false;
+bool gHaveLast = false;  // false = reenviar mesmo sem mudança
+GamepadReport gLastHid;
+SwitchReport gLastSwitch;
+XInputReport gLastX;
+uint8_t gLastKb[kKeyboardReportSize] = {};
+uint32_t gLastCleaned = 0;
+bool gWakeAsked = false;
+
+// Suspenso: pede ao host para acordar (se ele permitiu) quando o estado muda.
+void wakeIfSuspended(bool changed) {
+  if (!changed) return;
+  if (!gWakeAsked) {
+    tud_remote_wakeup();  // false se o host não habilitou: nada a fazer
+    gWakeAsked = true;
   }
-  portENTER_CRITICAL(&gCfgMux);
-  if (!gStaging) gCfgStaged = gCfgShared;
-  Config next = gCfgStaged;
-  bool ok = false;
-  if (id == kIdInfo && len >= kInfoSize) {
-    next.mode = static_cast<InputMode>(buf[4]);
-    next.lockMenu = buf[5] != 0;
-    next.active = buf[6];
-    next.rotation = buf[8];
-    ok = isValid(next);
-  } else if (id >= kIdProfile0 && id < kIdProfile0 + kProfiles) {
-    ok = decodeProfile(buf, len, next.profiles[id - kIdProfile0]);
-  }
-  if (ok) {
-    gCfgStaged = next;
-    gStaging = true;
-  }
-  portEXIT_CRITICAL(&gCfgMux);
 }
 
 }  // namespace
@@ -263,29 +252,54 @@ extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* count) {
 }
 
 uint8_t const* tud_hid_descriptor_report_cb(uint8_t) {
-  return gMode == InputMode::Switch ? kSwitchReportDesc : kHidReportDesc;
+  switch (gMode) {
+    case InputMode::Switch:
+      return desc::kSwitchReportDesc;
+    case InputMode::Keyboard:
+      return desc::kKeyboardReportDesc;
+    default:
+      return desc::kHidReportDesc;
+  }
 }
 
 uint16_t tud_hid_get_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t* buf,
                                uint16_t len) {
   if (gMode != InputMode::Hid || type != HID_REPORT_TYPE_FEATURE) return 0;
-  return getFeature(id, buf, len);
+  portENTER_CRITICAL(&gCfgMux);
+  const uint16_t n = gEp.get(id, buf, len);
+  portEXIT_CRITICAL(&gCfgMux);
+  return n;
 }
 
 void tud_hid_set_report_cb(uint8_t, uint8_t id, hid_report_type_t type, uint8_t const* buf,
                            uint16_t len) {
-  // No modo Switch chegam relatórios de saída do console: ignorados.
+  // No modo Switch chegam relatórios de saída do console e no Teclado os
+  // LEDs (Caps Lock...): ignorados.
   if (gMode != InputMode::Hid || type != HID_REPORT_TYPE_FEATURE) return;
-  setFeature(id, buf, len);
+  portENTER_CRITICAL(&gCfgMux);
+  gEp.set(id, buf, len);
+  portEXIT_CRITICAL(&gCfgMux);
+}
+
+// O núcleo só define esta callback na biblioteca USBHID, que não é usada.
+void tud_hid_report_complete_cb(uint8_t, uint8_t const*, uint16_t) {
+  if (!gLatPending) return;
+  gLatPending = false;
+  if (!gMeasuring) return;
+  const uint32_t dt = static_cast<uint32_t>(esp_timer_get_time()) - gLatScanUs;
+  portENTER_CRITICAL(&gLatMux);
+  (gLatIsPress ? gLatPress : gLatRelease).add(dt);
+  portEXIT_CRITICAL(&gLatMux);
 }
 
 // ------------------------------------------------------------ interface ----
 
-void usbBegin(InputMode mode) {
-  gMode = mode;
+void usbBegin(const Config& c) {
+  gMode = c.mode;
+  gXSubtype = xinputSubtypeByte(static_cast<uint8_t>(c.xinputSubtype));
   tinyusb_device_config_t cfg = {};
-  cfg.vid = USB_VID;  // da variante da placa (0x303A, Espressif)
-  cfg.pid = USB_PID;
+  cfg.vid = kVidHid;
+  cfg.pid = kPidHid;
   cfg.product_name = "Leverless ESP32-S3";
   cfg.manufacturer_name = "DIY";
   cfg.fw_version = (FW_VERSION_MAJOR << 8) | (FW_VERSION_MINOR << 4) | FW_VERSION_PATCH;
@@ -293,21 +307,28 @@ void usbBegin(InputMode mode) {
   cfg.usb_class = 0;  // classe definida na interface
   cfg.usb_subclass = 0;
   cfg.usb_protocol = 0;
+  // Remote wakeup implementado em usbSend (tud_remote_wakeup).
   cfg.usb_attributes = TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP;
   cfg.usb_power_ma = 500;
   cfg.webusb_enabled = false;
   cfg.webusb_url = "";
 
-  // Número de série = MAC: dá para ligar dois controles no mesmo PC.
-  static char serial[13];
+  // Número de série = MAC: dá para ligar dois controles no mesmo PC. No modo
+  // Teclado ganha "K" no fim: mesmo VID/PID com outra interface, e o Windows
+  // guarda o que já viu por VID/PID/série.
+  static char serial[16];
   uint8_t mac[6];
   esp_efuse_mac_get_default(mac);
-  snprintf(serial, sizeof(serial), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2],
-           mac[3], mac[4], mac[5]);
+  snprintf(serial, sizeof(serial), "%02X%02X%02X%02X%02X%02X%s", mac[0], mac[1], mac[2],
+           mac[3], mac[4], mac[5], c.mode == InputMode::Keyboard ? "K" : "");
   cfg.serial_number = serial;
 
-  switch (mode) {
+  switch (c.mode) {
     case InputMode::Hid:
+      tinyusb_enable_interface(USB_INTERFACE_HID, TUD_HID_DESC_LEN, loadHidInterface);
+      break;
+    case InputMode::Keyboard:
+      cfg.product_name = "Leverless Teclado";
       tinyusb_enable_interface(USB_INTERFACE_HID, TUD_HID_DESC_LEN, loadHidInterface);
       break;
     case InputMode::Switch:
@@ -329,16 +350,35 @@ void usbBegin(InputMode mode) {
       break;
   }
   ESP_ERROR_CHECK(tinyusb_init(&cfg));
+  gStarted = true;
 }
 
-bool usbSend(uint32_t cleaned, DpadMode dpad) {
+bool usbStarted() { return gStarted; }
+bool usbMounted() { return gStarted && tud_mounted(); }
+bool usbSuspended() { return gStarted && tud_suspended(); }
+
+bool usbSend(uint32_t cleaned, const Config& cfg, uint32_t scanUs) {
+  if (!gStarted) return false;
+  // Nova montagem (cabo, reset do host, reenumeração): o host esqueceu o
+  // estado; o próximo relatório sai mesmo sem mudança.
+  const bool mounted = tud_mounted();
+  if (mounted && !gWasMounted) gHaveLast = false;
+  gWasMounted = mounted;
+  if (!mounted) return false;
+  const bool suspended = tud_suspended();
+  if (!suspended) gWakeAsked = false;
+  const DpadMode dpad = cfg.profile().dpad;
+
   switch (gMode) {
     case InputMode::Hid: {
-      static GamepadReport last;
-      static bool sent = false;
-      const GamepadReport r = buildReport(cleaned, dpad);
-      if (sent && r == last) return false;
-      if (!tud_hid_ready()) return false;  // não montado ou envio anterior pendente
+      const GamepadReport r = buildReport(cleaned, dpad, cfg.hidLayout);
+      const bool changed = !gHaveLast || r != gLastHid;
+      if (suspended) {
+        wakeIfSuspended(changed);
+        return false;
+      }
+      if (!changed && !gMeasuring) return false;
+      if (!tud_hid_ready()) return false;  // envio anterior pendente
       hid_gamepad_report_t hid = {};
       hid.x = r.x;
       hid.y = r.y;
@@ -348,59 +388,141 @@ bool usbSend(uint32_t cleaned, DpadMode dpad) {
       hid.ry = r.ry;
       hid.hat = r.hat;
       hid.buttons = r.buttons;
-      if (!tud_hid_report(kIdGamepad, &hid, sizeof(hid))) return false;
-      last = r;
-      sent = true;
+      // Marca antes de enviar: a conclusão pode chegar antes de a chamada voltar.
+      const bool measure = changed && gHaveLast && gMeasuring;
+      if (measure) {
+        gLatScanUs = scanUs;
+        gLatIsPress = (cleaned & ~gLastCleaned) != 0;
+        gLatPending = true;
+      } else {
+        gLatPending = false;
+      }
+      if (!tud_hid_report(feature::kIdGamepad, &hid, sizeof(hid))) {
+        gLatPending = false;
+        return false;
+      }
+      gLastHid = r;
+      gLastCleaned = cleaned;
+      gHaveLast = true;
       return true;
     }
     case InputMode::Switch: {
-      static SwitchReport last;
-      static bool sent = false;
       const SwitchReport r = buildSwitchReport(cleaned, dpad);
-      if (sent && r == last) return false;
-      if (!tud_hid_ready()) return false;
+      const bool changed = !gHaveLast || r != gLastSwitch;
+      if (suspended) {
+        wakeIfSuspended(changed);
+        return false;
+      }
+      if (!changed || !tud_hid_ready()) return false;
       uint8_t buf[kSwitchReportSize];
       packSwitch(r, buf);
       if (!tud_hid_report(0, buf, sizeof(buf))) return false;
-      last = r;
-      sent = true;
+      gLastSwitch = r;
+      gHaveLast = true;
+      return true;
+    }
+    case InputMode::Keyboard: {
+      uint8_t buf[kKeyboardReportSize];
+      buildKeyboardReport(cleaned, buf);
+      const bool changed = !gHaveLast || memcmp(buf, gLastKb, sizeof(buf)) != 0;
+      if (suspended) {
+        wakeIfSuspended(changed);
+        return false;
+      }
+      if (!changed || !tud_hid_ready()) return false;
+      if (!tud_hid_report(0, buf, sizeof(buf))) return false;
+      memcpy(gLastKb, buf, sizeof(buf));
+      gHaveLast = true;
       return true;
     }
     case InputMode::XInput: {
-      static XInputReport last;
-      static bool sent = false;
       const XInputReport r = buildXInputReport(cleaned, dpad);
-      if (sent && r == last) return false;
+      const bool changed = !gHaveLast || r != gLastX;
+      if (suspended) {
+        wakeIfSuspended(changed);
+        return false;
+      }
+      if (!changed) return false;
       uint8_t buf[kXInputReportSize];
       packXInput(r, buf);
       if (!xinputSend(buf)) return false;
-      last = r;
-      sent = true;
+      gLastX = r;
+      gHaveLast = true;
       return true;
     }
   }
   return false;
 }
 
+void usbDisconnectForRestart() {
+  if (!gStarted) return;
+  tud_disconnect();
+  delay(100);
+}
+
+void usbEnterBootloader() {
+  usbDisconnectForRestart();
+  usb_persist_restart(RESTART_BOOTLOADER);
+  esp_restart();  // só chega aqui se o pedido falhou
+}
+
 void usbPublishConfig(const Config& cfg) {
   portENTER_CRITICAL(&gCfgMux);
-  gCfgShared = cfg;
+  gEp.publish(cfg);
   portEXIT_CRITICAL(&gCfgMux);
 }
 
-bool usbTakeConfig(Config& out, bool& reboot) {
-  const uint8_t cmd = gCommand;
-  if (cmd == 0) return false;
-  gCommand = 0;
-  reboot = cmd != 1;
+void usbSetFlags(uint8_t flags) {
   portENTER_CRITICAL(&gCfgMux);
-  if (cmd == 3) {
-    gCfgStaged = Config{};
-  } else if (!gStaging) {
-    gCfgStaged = gCfgShared;
-  }
-  out = gCfgStaged;
-  gStaging = false;
+  gEp.setFlags(flags);
   portEXIT_CRITICAL(&gCfgMux);
-  return cmd >= 1 && cmd <= 3;
+}
+
+void usbSetStats(const feature::Stats& s) {
+  portENTER_CRITICAL(&gCfgMux);
+  gEp.setStats(s);
+  portEXIT_CRITICAL(&gCfgMux);
+}
+
+void usbSetStatus(feature::Status s) {
+  portENTER_CRITICAL(&gCfgMux);
+  gEp.setStatus(s);
+  portEXIT_CRITICAL(&gCfgMux);
+}
+
+feature::Command usbTakeCommand(Config& out) {
+  portENTER_CRITICAL(&gCfgMux);
+  const feature::Command c = gEp.take(out);
+  portEXIT_CRITICAL(&gCfgMux);
+  return c;
+}
+
+void usbSetMeasuring(bool on) {
+  gMeasuring = on && gMode == InputMode::Hid;
+  gLatPending = false;
+}
+
+bool usbMeasuring() { return gMeasuring; }
+
+void usbLatency(HistSummary& press, HistSummary& release) {
+  portENTER_CRITICAL(&gLatMux);
+  press = gLatPress.summary();
+  release = gLatRelease.summary();
+  portEXIT_CRITICAL(&gLatMux);
+}
+
+void usbLatencyReset() {
+  portENTER_CRITICAL(&gLatMux);
+  gLatPress.reset();
+  gLatRelease.reset();
+  portEXIT_CRITICAL(&gLatMux);
+}
+
+uint16_t usbTaskStackFree() {
+  static TaskHandle_t h = nullptr;
+  if (!gStarted) return 0;
+  if (h == nullptr) h = xTaskGetHandle("usbd");
+  if (h == nullptr) return 0;
+  const UBaseType_t w = uxTaskGetStackHighWaterMark(h);
+  return static_cast<uint16_t>(w > 0xFFFF ? 0xFFFF : w);
 }

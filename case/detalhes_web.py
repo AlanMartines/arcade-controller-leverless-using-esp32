@@ -7,6 +7,8 @@ pequenas e fios), uma réplica ilustrativa da montagem:
   - fios: um por botão, do terminal de sinal até o borne do GPIO dele (tabela
     de docs/pinout.md), e a cadeia de GND em preto (CADEIA_GND);
   - placa de expansão: cada borne com parafuso e furo de entrada do fio;
+  - com --carrier-v2, a carrier do projeto (dois fios por botão até o borne
+    dele, JST NH da alavanca, barra EXP do display, USB-C da placa);
   - DevKit: módulo WROOM com blindagem e antena, portas USB-C, BOOT/RST,
     LED, chips e pontas dos pinos.
 
@@ -416,7 +418,8 @@ def eletronica(g):
     p["componentes"] += [_local(g, x0 + 14, x0 + 17.5, y0 + 8, y0 + 11.5, zt, zt + 0.9),     # ponte USB-serial
                          _local(g, x0 + 14, x0 + 20.5, y0 + 17, y0 + 20.5, zt, zt + 1.6),    # regulador
                          _local(g, x0 + 19, x0 + 22, y0 + 12, y0 + 14, zt, zt + 1.0)]       # diodo
-    p["led"].append(_local(g, x0 + 24, x0 + 26, y0 + 13, y0 + 15, zt, zt + 0.8))
+    lx, ly = x0 + g.LED_DEVKIT[0], y0 + g.LED_DEVKIT[1]   # mesma posição da guia de luz do tampo
+    p["led"].append(_local(g, lx - 1, lx + 1, ly - 1, ly + 1, zt, zt + 0.8))
 
     cores = {
         "placa_expansao": ((0.06, 0.06, 0.07), 0.0, 0.6), "bornes": ((0.10, 0.55, 0.25), 0.0, 0.45),
@@ -486,6 +489,195 @@ def fios_oled(g):
     return saida
 
 
+# ------------------------------------------------ carrier v2 (--carrier-v2) ----
+# A placa opcional do projeto (hardware/): dois fios por botão até o borne de
+# 2 vias dele, chicote da JLF no JST NH, display na barra EXP.
+
+def rota_ate_borne_v2(g, inicio, nome, pino, k):
+    """Desce do botão até o chicote (entre 7.6 e 10.8 mm), contorna a placa
+    de expansão pelo lado do borne (na faixa dos fios) e entra de lado no
+    borne do botão. `pino` 1 = sinal, 2 = GND; `k` separa os fios."""
+    xe, ye, ze, lado = g.entrada_borne(nome, pino)
+    zh = 7.6 + (k % 5) * 0.8
+    x0, y0, z0 = inicio
+    x_placa = g.ADAPT_OX if lado < 0 else g.ADAPT_OX + g.ADAPT_W
+    xs = x_placa + lado * (4.0 + (k % 9) * 1.2)
+    # Ponto extra logo acima da curva: o arredondamento fica embaixo da faixa
+    # de esticar e a descida do botão segue reta (vertical) até ali.
+    return [inicio, (x0, y0, zh + 1.0), (x0, y0, zh), (xs, y0, zh), (xs, ye, zh),
+            (xe + lado * 3.0, ye, ze), (xe - lado * 1.5, ye, ze)]
+
+
+def fios_v2(g):
+    """{cor: malha} com todos os fios: cada botão leva o sinal (lado +x do
+    microswitch) ao pino 1 e o GND (lado -x) ao pino 2 do seu borne."""
+    gpio = g.ler_pinout()
+    nomes_cor = list(CORES_FIOS)
+    por_cor = {}
+    gnd = []
+    for k, nome in enumerate(sorted(gpio, key=lambda n: gpio[n])):
+        cor = nomes_cor[k % len(nomes_cor)]
+        por_cor.setdefault(cor, []).extend(
+            [tubo(rota_ate_borne_v2(g, ponto_aba(g, nome, +1), nome, 1, 2 * k)), luva(g, nome, +1)])
+        gnd += [tubo(rota_ate_borne_v2(g, ponto_aba(g, nome, -1), nome, 2, 2 * k + 1)), luva(g, nome, -1)]
+    por_cor["gnd"] = gnd
+    return {c: juntar(m) for c, m in por_cor.items()}
+
+
+# Chicote de 5 fios da JLF até o conector JST NH da placa (J4), na ordem do
+# conector da placa: GND, Baixo, Cima, Direita, Esquerda (Arcade Otaku Wiki;
+# há fontes divergentes: confira com o multímetro). As cores mudam entre
+# fabricantes.
+CHICOTE_JLF_V2 = [("GND", "preto"), ("DOWN", "laranja"), ("UP", "vermelho"),
+               ("RIGHT", "amarelo"), ("LEFT", "verde")]
+def fios_alavanca_v2(g):
+    """{cor: malha}: chicote da alavanca, do conector dela até o plugue do
+    JST NH da placa (entra pela face de fora do plugue, a 11 mm)."""
+    xc, yc, zc = _conector_jlf(g)
+    zh = 11.0                                   # acima da placa, abaixo da faixa de esticar
+    u0 = g.NH_CORPO[0]
+    saida = {}
+    for i, (_, cor) in enumerate(CHICOTE_JLF_V2):
+        x = xc + (i - 2) * PASSO_CONECTOR
+        xn, yn = g.adapt_para_caso(u0, g.NH_PINO1[1] + i * g.NH_PASSO)
+        xs = g.adapt_para_caso(0.6 + i * 0.5, 0)[0]
+        pts = [(x, yc, zc), (x, yc, zh + 1.0), (x, yc, zh), (xs, yc, zh), (xs, yn, zh), (xn - 1.0, yn, zh), (xn + 0.8, yn, zh)]
+        saida[cor] = juntar([tubo(pts), cil(x, yc, zc - 3.0, zc, 1.25, 16)])
+    return saida
+
+
+def eletronica_v2(g):
+    """{nome: (malha, cor, metálico, rugosidade)}: carrier v2 e DevKit."""
+    zp = g.Z_PCB + g.ADAPT_T
+    p = {k: [] for k in ("placa_expansao", "bornes", "bornes_parafusos", "furos", "barramentos",
+                         "devkit", "modulo_pcb", "modulo_blindagem", "antena", "portas_usb",
+                         "componentes", "led", "pinos", "parafusos_placa", "conectores")}
+    p["placa_expansao"].append(_local(g, 0, g.ADAPT_W, 0, g.ADAPT_H, g.Z_PCB, zp))
+    for u, v in g.ADAPT_FUROS:  # parafusos M3 prendendo a placa
+        x, y = g.adapt_para_caso(u, v)
+        p["parafusos_placa"] += [cil(x, y, zp, zp + 1.7, 2.8, 24, 2.4)]
+        p["furos"].append(caixa(x - 1.6, x + 1.6, y - 0.3, y + 0.3, zp + 1.7, zp + 1.75))
+
+    # Bornes de 2 vias: corpo, parafuso em cima e furo do fio na face de fora
+    z_alto = zp + g.BORNE_ALTURA
+    for nome, (u, v1, v2, lado) in g.BORNES.items():
+        ua, ub = g.BORNE_CORPO_U[lado]
+        va, vb = min(v1, v2) - 1.75, max(v1, v2) + 1.75
+        uf, ui = (ua, ub) if lado < 0 else (ub, ua)            # face de fora / de dentro
+        degrau = ui + 2.6 if lado < 0 else ui - 2.6   # degrau do lado de dentro
+        p["bornes"] += [_local(g, ua, ub, va + 0.1, vb - 0.1, zp, zp + 6.8),
+                        _local(g, min(uf, degrau), max(uf, degrau), va + 0.1, vb - 0.1, zp + 6.8, z_alto)]
+        um = (uf + degrau) / 2
+        for v in (v1, v2):
+            x, y = g.adapt_para_caso(um, v)
+            p["furos"].append(cil(x, y, z_alto - 0.6, z_alto + 0.02, 1.35, 20))
+            p["bornes_parafusos"].append(cil(x, y, z_alto - 1.0, z_alto - 0.25, 1.15, 20))
+            p["furos"].append(caixa(x - 0.18, x + 0.18, y - 0.9, y + 0.9, z_alto - 0.27, z_alto - 0.2))
+            xf, yf = g.adapt_para_caso(uf, v)
+            ze = zp + 3.2
+            p["furos"].append(caixa(min(xf, xf + lado * 0.05), max(xf, xf + lado * 0.05), yf - 1.1, yf + 1.1,
+                                    ze - 1.1, ze + 1.1))
+
+    # Conector JST NH da alavanca (com o plugue), barra do OLED, USB-C da placa
+    u0, u1, v0, v1 = g.NH_CORPO
+    p["conectores"] += [_local(g, u0, u1, v0, v1, zp, zp + g.NH_ALTURA),
+                        _local(g, u0 + 0.4, u1 - 0.4, v0 + 0.4, v1 - 0.4, zp + g.NH_ALTURA, zp + g.NH_ALTURA_PLUGUE)]
+    for vv in g.EXP_V:
+        p["barramentos"].append(_local(g, g.EXP_U - 1.27, g.EXP_U + 1.27, vv - 1.27, vv + 1.27, zp, zp + 2.5))
+        x, y = g.adapt_para_caso(g.EXP_U, vv)
+        p["pinos"].append(caixa(x - 0.32, x + 0.32, y - 0.32, y + 0.32, zp + 2.5, zp + g.EXP_ALTURA))
+    w, l, h = g.USB_CORPO
+    vf = g.ADAPT_H + g.USB_C_ALEM_BORDA
+    xa, xb = g.adapt_para_caso(g.USB_U - w / 2, 0)[0], g.adapt_para_caso(g.USB_U + w / 2, 0)[0]
+    ya, yb = g.adapt_para_caso(0, vf)[1], g.adapt_para_caso(0, vf - l)[1]
+    r = h / 2
+    p["portas_usb"] += [caixa(xa + r, xb - r, ya, yb, zp, zp + h)]
+    for xc in (xa + r, xb - r):
+        m = trimesh.creation.cylinder(radius=r, height=l, sections=24)
+        m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0)))
+        m.apply_translation((xc, (ya + yb) / 2, zp + r))
+        p["portas_usb"].append(m)
+    p["furos"].append(caixa(xa + 0.9, xb - 0.9, ya - 0.02, ya + 0.3, zp + 0.8, zp + h - 0.8))
+    for k in range(5):  # proteções SRV05-4 e resistores (ilustrativo)
+        p["componentes"].append(_local(g, 20 + 14 * k, 23 + 14 * k, 8, 11, zp, zp + 1.1))
+
+    # Barras fêmea (J1 1x22 e J3 2x22) onde a DevKit encaixa
+    for u in g.BARRAS_U:
+        p["barramentos"].append(_local(g, u - 1.27, u + 1.27, g.BARRAS_V[0] - 1.27, g.BARRAS_V[1] + 1.27, zp, g.Z_DEVKIT))
+    for u in (g.BARRAS_U[0], g.BARRAS_U[2]):  # pontas dos pinos da YD aparecendo em cima
+        for n in range(22):
+            v = g.BARRAS_V[0] + n * 2.54
+            x, y = g.adapt_para_caso(u, v)
+            p["pinos"].append(caixa(x - 0.32, x + 0.32, y - 0.32, y + 0.32,
+                                    g.Z_DEVKIT + g.DEVKIT_T, g.Z_DEVKIT + g.DEVKIT_T + 0.9))
+
+    # DevKit (YD-ESP32-S3): USB-C dela para a frente, módulo para trás
+    zd, zt = g.Z_DEVKIT, g.Z_DEVKIT + g.DEVKIT_T
+    ua, ub = g.DEVKIT_U
+    va, vb = g.DEVKIT_V
+    p["devkit"].append(_local(g, ua, ub, va, vb, zd, zt))
+    um = (ua + ub) / 2
+    vm0, vm1 = g.DEVKIT_V_ANTENA, g.DEVKIT_V_ANTENA + 25.5
+    p["modulo_pcb"].append(_local(g, um - 9, um + 9, vm0, vm1, zt, zt + 0.8))
+    p["modulo_blindagem"].append(_local(g, um - 8.4, um + 8.4, vm1 - 17.6, vm1 - 0.6, zt + 0.8, zt + 3.1))
+    for k in range(6):  # antena de trilha em zigue-zague
+        va_ = vm0 + 0.7 + k * 1.05
+        p["antena"].append(_local(g, um - 7, um + 7, va_, va_ + 0.45, zt + 0.8, zt + 0.84))
+    for u in g.USB_DEVKIT_U:
+        x0, x1 = g.adapt_para_caso(ua + u - 4.47, 0)[0], g.adapt_para_caso(ua + u + 4.47, 0)[0]
+        y0, y1 = g.adapt_para_caso(0, vb + g.USB_DEVKIT_ALEM)[1], g.adapt_para_caso(0, vb - 7.3)[1]
+        p["portas_usb"].append(caixa(x0, x1, y0, y1, zt, zt + 3.2))
+        p["furos"].append(caixa(x0 + 0.9, x1 - 0.9, y0 - 0.02, y0 + 0.3, zt + 0.8, zt + 2.4))
+    for u in (ua + 3.0, ub - 3.0):  # BOOT e RST
+        p["componentes"].append(_local(g, u - 1.6, u + 1.6, vb - 12.5, vb - 9, zt, zt + 1.3))
+        x, y = g.adapt_para_caso(u, vb - 10.75)
+        p["parafusos_placa"].append(cil(x, y, zt + 1.3, zt + 1.8, 0.75, 16))
+    p["componentes"] += [_local(g, ua + 8, ua + 11.5, vb - 17.5, vb - 14, zt, zt + 0.9),     # ponte USB-serial
+                         _local(g, ua + 17, ua + 20.5, vb - 20.5, vb - 14, zt, zt + 1.6)]    # regulador
+    lu, lv = ua + g.LED_DEVKIT[1], vb - g.LED_DEVKIT[0]   # mesma posição da guia de luz do tampo
+    p["led"].append(_local(g, lu - 1, lu + 1, lv - 1, lv + 1, zt, zt + 0.8))
+
+    cores = {
+        "placa_expansao": ((0.06, 0.06, 0.07), 0.0, 0.6), "bornes": ((0.10, 0.45, 0.75), 0.0, 0.45),
+        "bornes_parafusos": METAL, "furos": ESCURO, "barramentos": PLASTICO_PRETO,
+        "devkit": ((0.08, 0.08, 0.10), 0.0, 0.5), "modulo_pcb": ((0.10, 0.14, 0.24), 0.0, 0.5),
+        "modulo_blindagem": ((0.78, 0.79, 0.81), 0.85, 0.35), "antena": OURO, "portas_usb": METAL,
+        "componentes": PLASTICO_PRETO, "led": ((0.96, 0.96, 0.94), 0.0, 0.3), "pinos": OURO,
+        "parafusos_placa": METAL, "conectores": ((0.92, 0.92, 0.88), 0.0, 0.5),
+    }
+    return {n: (juntar(ms), *cores[n]) for n, ms in p.items() if ms}
+
+
+# Pinos do módulo (vistos pela frente, da esquerda para a direita), cor do fio
+# e borne: GND, VCC (3,3 V), SCL e SDA. Alguns módulos trocam GND e VCC:
+# confira a serigrafia.
+# Pinos do módulo (vistos pela frente, da esquerda para a direita), cor do fio
+# e pino da barra EXP da placa (índice em EXP_V: 3V3, GND, SDA, SCL). Alguns
+# módulos trocam GND e VCC: confira a serigrafia.
+PINOS_OLED_V2 = [("GND", "preto", 1), ("VCC", "vermelho", 0), ("SCL", "amarelo", 3), ("SDA", "azul", 2)]
+
+
+def fios_oled_v2(g):
+    """{cor: malha}: 4 fios dos pinos do display até a barra EXP da placa,
+    acima da eletrônica (o display é preso no tampo: o fio sobe com ele)."""
+    saida = {}
+    zp = g.Z_PCB + g.ADAPT_T
+    z_alto = g.Z_TOPO_ELETRONICA + 3.0
+    xl = g.adapt_para_caso(-8.0, 0)[0]        # passa à esquerda da placa e dos botões
+    for i, ((_, cor, idx), (x, y, z)) in enumerate(zip(PINOS_OLED_V2, _pinos_oled(g))):
+        xe, ye = g.adapt_para_caso(g.EXP_U, g.EXP_V[idx])
+        zt = zp + g.EXP_ALTURA + 2.6
+        zh = z_alto + i * 0.9
+        if g.ALAVANCA_ATIVA:
+            pts = [(x, y, z), (x, y, zh), (xe, y, zh), (xe, ye, zh)]
+        else:
+            pts = [(x, y, z), (x, y, zh), (xl - i * 1.2, y, zh), (xl - i * 1.2, ye, zh), (xe, ye, zh)]
+        pts.append((xe, ye, zt))
+        saida[cor] = juntar([tubo(pts), cil(x, y, z - 1.0, z + 4.0, 1.25, 16),
+                             caixa(xe - 1.27, xe + 1.27, ye - 1.27, ye + 1.27, zt - 9.0, zt)])
+    return saida
+
+
 def partes_web(g, cores_grupo):
     """Lista de (nome, malha, cor, metálico, rugosidade) para o GLB.
     Nomes: botoes_* -> camada Botões; fios_* -> camada Fios; o resto ->
@@ -510,24 +702,24 @@ def partes_web(g, cores_grupo):
     saida += [("botoes_microswitch", juntar(acum["micro"]), (0.08, 0.08, 0.09), 0.0, 0.5),
               ("botoes_abas", juntar(acum["abas"]), *LATAO),
               ("botoes_terminais", juntar(acum["terminais"]), *METAL)]
-    for cor, malha in fios(g).items():
+    for cor, malha in (fios_v2 if g.CARRIER_V2 else fios)(g).items():
         rgb = COR_GND if cor == "gnd" else CORES_FIOS[cor]
         saida.append((f"fios_{cor}", malha, rgb, 0.0, 0.45))
-    for nome, (malha, cor, metal, rug) in eletronica(g).items():
+    for nome, (malha, cor, metal, rug) in (eletronica_v2 if g.CARRIER_V2 else eletronica)(g).items():
         saida.append((nome, malha, cor, metal, rug))
     if g.ALAVANCA_ATIVA:
         # alavanca_* -> camada Alavanca (sobe com o tampo no "Abrir");
         # fios_alavanca_* -> camada Fios, mas a ponta de cima sobe com o tampo
         for nome, (malha, cor, metal, rug) in alavanca(g).items():
             saida.append((f"alavanca_{nome}", malha, cor, metal, rug))
-        for cor, malha in fios_alavanca(g).items():
+        for cor, malha in (fios_alavanca_v2 if g.CARRIER_V2 else fios_alavanca)(g).items():
             saida.append((f"fios_alavanca_{cor}", malha, CORES_CHICOTE[cor], 0.0, 0.45))
     if g.OLED_ATIVO:
         # oled_* -> camada Eletrônica, mas sobe com o tampo (preso nele);
         # fios_oled_* -> camada Fios, ponta de cima sobe com o tampo
         for nome, (malha, cor, metal, rug) in oled(g).items():
             saida.append((f"oled_{nome}", malha, cor, metal, rug))
-        for cor, malha in fios_oled(g).items():
+        for cor, malha in (fios_oled_v2 if g.CARRIER_V2 else fios_oled)(g).items():
             rgb = COR_GND if cor == "preto" else CORES_FIOS[cor]
             saida.append((f"fios_oled_{cor}", malha, rgb, 0.0, 0.45))
     return saida

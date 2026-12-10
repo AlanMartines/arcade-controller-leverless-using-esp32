@@ -1,0 +1,1012 @@
+{
+ "descricao": "Vetores fixos do protocolo WebHID 3 e do formato de configuracao 3. Conferidos pelo C++ (firmware/test/test_vetores) e pelo JS (node --test). Gerados a partir da especificacao (lib/core/src/feature.h e config.h); se mudar algo aqui, os dois lados precisam mudar junto.",
+ "protocolo": 3,
+ "formato_config": 3,
+ "ids": {
+  "gamepad": 1,
+  "info": 2,
+  "perfil0": 3,
+  "comando": 7,
+  "estatisticas": 8
+ },
+ "tamanhos": {
+  "info": 24,
+  "perfil": 20,
+  "perfil_v2": 19,
+  "comando": 4,
+  "estatisticas": 56,
+  "config": 93,
+  "config_v2": 81,
+  "config_v1": 80
+ },
+ "botoes": [
+  "UP",
+  "DOWN",
+  "LEFT",
+  "RIGHT",
+  "B1",
+  "B2",
+  "B3",
+  "B4",
+  "L1",
+  "R1",
+  "L2",
+  "R2",
+  "S1",
+  "S2",
+  "L3",
+  "R3",
+  "A1"
+ ],
+ "config": [
+  {
+   "nome": "golden_v1 (firmware 2.0)",
+   "hex": "010101020100000102030405060708090a0b0c0d0e0f100001000102030504060708090a0b0c0d0e0f100302000102030405060708090a0b0c0d0e0fff0400000102030405060708090a0b0c0d0e0f10",
+   "valido": true,
+   "espera": {
+    "modo": 1,
+    "trava": true,
+    "ativo": 2,
+    "orientacao": 0,
+    "debounce_us": 3000,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 0,
+      "dpad": 1,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       5,
+       4,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 3,
+      "dpad": 2,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       255
+      ]
+     },
+     {
+      "socd": 4,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     }
+    ]
+   },
+   "reencode_hex": "0301010200b80b00008f0a00000100000102030405060708090a0b0c0d0e0f10000001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000"
+  },
+  {
+   "nome": "golden_v2 (firmware 2.1): giro vira orientacao",
+   "hex": "02010102030100000102030405060708090a0b0c0d0e0f100001000102030504060708090a0b0c0d0e0f100302000102030405060708090a0b0c0d0e0fff0400000102030405060708090a0b0c0d0e0f10",
+   "valido": true,
+   "espera": {
+    "modo": 1,
+    "trava": true,
+    "ativo": 2,
+    "orientacao": 3,
+    "debounce_us": 3000,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 0,
+      "dpad": 1,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       5,
+       4,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 3,
+      "dpad": 2,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       255
+      ]
+     },
+     {
+      "socd": 4,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     }
+    ]
+   },
+   "reencode_hex": "0301010203b80b00008f0a00000100000102030405060708090a0b0c0d0e0f10000001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000"
+  },
+  {
+   "nome": "golden_v3",
+   "hex": "0302000106e8030101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000",
+   "valido": true,
+   "espera": {
+    "modo": 2,
+    "trava": false,
+    "ativo": 1,
+    "orientacao": 6,
+    "debounce_us": 1000,
+    "debounce_confirma": true,
+    "layout_hid": 1,
+    "oled_contraste": 64,
+    "oled_apagar_min": 5,
+    "oled_layout": 1,
+    "xinput_subtipo": 1,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": true,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 0,
+      "dpad": 1,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       5,
+       4,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 3,
+      "dpad": 2,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       255
+      ]
+     },
+     {
+      "socd": 4,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     }
+    ]
+   },
+   "reencode_hex": "0302000106e8030101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000"
+  },
+  {
+   "nome": "padrao de fabrica",
+   "hex": "0300000000b80b00008f0a00000100000102030405060708090a0b0c0d0e0f10000100000102030405060708090a0b0c0d0e0f10000100000102030405060708090a0b0c0d0e0f10000100000102030405060708090a0b0c0d0e0f1000",
+   "valido": true,
+   "espera": {
+    "modo": 0,
+    "trava": false,
+    "ativo": 0,
+    "orientacao": 0,
+    "debounce_us": 3000,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     }
+    ]
+   },
+   "reencode_hex": "0300000000b80b00008f0a00000100000102030405060708090a0b0c0d0e0f10000100000102030405060708090a0b0c0d0e0f10000100000102030405060708090a0b0c0d0e0f10000100000102030405060708090a0b0c0d0e0f1000"
+  },
+  {
+   "nome": "v3 curto",
+   "hex": "0302000106e8030101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f10",
+   "valido": false
+  },
+  {
+   "nome": "versao 4 (mais nova: somente leitura)",
+   "hex": "0402000106e8030101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000",
+   "valido": false,
+   "somente_leitura": true
+  },
+  {
+   "nome": "modo 4 invalido",
+   "hex": "0304000106e8030101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000",
+   "valido": false
+  },
+  {
+   "nome": "orientacao 8 invalida",
+   "hex": "0302000108e8030101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000",
+   "valido": false
+  },
+  {
+   "nome": "debounce 10240 us invalido",
+   "hex": "0302000106e8280101400501010100000102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000",
+   "valido": false
+  },
+  {
+   "nome": "v2 com giro 4 invalido",
+   "hex": "02010102040100000102030405060708090a0b0c0d0e0f100001000102030504060708090a0b0c0d0e0f100302000102030405060708090a0b0c0d0e0fff0400000102030405060708090a0b0c0d0e0f10",
+   "valido": false
+  },
+  {
+   "nome": "remap 17 invalido",
+   "hex": "0302000106e8030101400501010100110102030405060708090a0b0c0d0e0f10010001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000",
+   "valido": false
+  },
+  {
+   "nome": "4 direcoes = 2 invalido",
+   "hex": "0302000106e8030101400501010100000102030405060708090a0b0c0d0e0f10020001000102030504060708090a0b0c0d0e0f10000302000102030405060708090a0b0c0d0e0fff000400000102030405060708090a0b0c0d0e0f1000",
+   "valido": false
+  }
+ ],
+ "info": [
+  {
+   "nome": "teclado, perfil 3, aviso no perfil 2",
+   "config": {
+    "modo": 3,
+    "trava": false,
+    "ativo": 2,
+    "orientacao": 5,
+    "debounce_us": 2500,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       0,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     }
+    ]
+   },
+   "estado": 4,
+   "situacao": 8,
+   "hex": "030201000300020405c40900008f0a000004080000010000",
+   "ignorar_bytes": [
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "nome": "padrao, modo seguro + somente leitura",
+   "config": {
+    "modo": 0,
+    "trava": false,
+    "ativo": 0,
+    "orientacao": 0,
+    "debounce_us": 3000,
+    "debounce_confirma": false,
+    "layout_hid": 0,
+    "oled_contraste": 143,
+    "oled_apagar_min": 10,
+    "oled_layout": 0,
+    "xinput_subtipo": 0,
+    "perfis": [
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     {
+      "socd": 1,
+      "dpad": 0,
+      "quatro_direcoes": false,
+      "remap": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     }
+    ]
+   },
+   "estado": 3,
+   "situacao": 0,
+   "hex": "030201000000000400b80b00008f0a000003000000000000",
+   "ignorar_bytes": [
+    1,
+    2,
+    3
+   ]
+  }
+ ],
+ "perfil": [
+  {
+   "nome": "ultima vence, analogico esq., 4 direcoes, R3 desligado, A1->B1",
+   "perfil": {
+    "socd": 2,
+    "dpad": 1,
+    "quatro_direcoes": true,
+    "remap": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     255,
+     4
+    ]
+   },
+   "hex": "0201000102030405060708090a0b0c0d0eff0401"
+  }
+ ],
+ "comando": [
+  {
+   "comando": 1,
+   "nome": "aplicar",
+   "hex": "4c560301"
+  },
+  {
+   "comando": 2,
+   "nome": "salvar_reiniciar",
+   "hex": "4c560302"
+  },
+  {
+   "comando": 3,
+   "nome": "fabrica",
+   "hex": "4c560303"
+  },
+  {
+   "comando": 4,
+   "nome": "gravador",
+   "hex": "4c560304"
+  },
+  {
+   "comando": 5,
+   "nome": "medir_liga",
+   "hex": "4c560305"
+  },
+  {
+   "comando": 6,
+   "nome": "medir_desliga",
+   "hex": "4c560306"
+  },
+  {
+   "comando": 7,
+   "nome": "zerar_telemetria",
+   "hex": "4c560307"
+  }
+ ],
+ "resposta_comando": [
+  {
+   "situacao": 0,
+   "nome": "ocioso",
+   "hex": "4c560300"
+  },
+  {
+   "situacao": 1,
+   "nome": "aceito",
+   "hex": "4c560301"
+  },
+  {
+   "situacao": 2,
+   "nome": "travado",
+   "hex": "4c560302"
+  },
+  {
+   "situacao": 3,
+   "nome": "aguardando_confirmacao",
+   "hex": "4c560303"
+  },
+  {
+   "situacao": 4,
+   "nome": "confirmacao_expirou",
+   "hex": "4c560304"
+  },
+  {
+   "situacao": 5,
+   "nome": "comando_desconhecido",
+   "hex": "4c560305"
+  },
+  {
+   "situacao": 6,
+   "nome": "magico_ou_protocolo_errado",
+   "hex": "4c560306"
+  },
+  {
+   "situacao": 7,
+   "nome": "invalido",
+   "hex": "4c560307"
+  },
+  {
+   "situacao": 8,
+   "nome": "executado",
+   "hex": "4c560308"
+  }
+ ],
+ "estatisticas": [
+  {
+   "nome": "valores mistos (u16 saturam)",
+   "campos": {
+    "estado": 5,
+    "voltas_s": 16909060,
+    "laco": {
+     "p50": 100,
+     "p99": 70000,
+     "max": 4660,
+     "n": 7
+    },
+    "aperto": {
+     "p50": 900,
+     "p99": 1023,
+     "max": 1500,
+     "n": 1000
+    },
+    "soltura": {
+     "p50": 511,
+     "p99": 1023,
+     "max": 2047,
+     "n": 2864434397
+    },
+    "heap_min": 123456,
+    "pilha_min": [
+     1024,
+     2048,
+     2048,
+     0
+    ],
+    "ligado_s": 3600,
+    "rejeitados": 70000
+   },
+   "hex": "0305040302016400ffff3412070000008403ff03dc05e8030000ff01ff03ff07ddccbbaa40e201000004000800080000100e0000ffff0000"
+  }
+ ],
+ "teclado": [
+  {
+   "botoes": 0,
+   "hex": "0000000000000000"
+  },
+  {
+   "botoes": 241,
+   "hex": "0700521d00000000"
+  },
+  {
+   "botoes": 73732,
+   "hex": "0000501e26000000"
+  },
+  {
+   "botoes": 3849,
+   "hex": "0000524f062c191b"
+  },
+  {
+   "botoes": 7961,
+   "hex": "0200010101010101"
+  }
+ ],
+ "hid_layout": {
+  "descricao": "bit HID (0 = botao 1) de cada botao, na ordem de 'botoes' (direcoes = -1)",
+  "dinput": [
+   -1,
+   -1,
+   -1,
+   -1,
+   1,
+   2,
+   0,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "android": [
+   -1,
+   -1,
+   -1,
+   -1,
+   0,
+   1,
+   3,
+   4,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   13,
+   14,
+   12
+  ]
+ }
+}

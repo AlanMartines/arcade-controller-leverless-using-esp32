@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
-"""Build leverless_carrier.kicad_pcb from the schematic netlist (pcbnew API).
+"""Monta leverless_carrier.kicad_pcb (v2) a partir da netlist do esquemático (API pcbnew).
 
-Usage: python3 gen_board.py <netlist.net>
-  (netlist from: kicad-cli sch export netlist --format kicadsexpr)
+Uso: python3 gen_board.py <netlist.net>
+  (netlist de: kicad-cli sch export netlist --format kicadsexpr)
 
-Board: 2 layers, 100 x 75 mm, GND pour on both layers, 4x M3 holes.
-ESP32-S3-DevKitC-1 v1.1 header geometry from Espressif's dimension drawing
-DXF_ESP32-S3-DevKitC-1_V1.1_20220429: PCB 25.40 x 62.865 mm, header pins at x = 1.27 / 24.13 mm
-(rows 22.86 mm apart), pin 22 (USB end) 7.96 mm and pin 1 61.30 mm from the USB-end edge.
-Signals are routed by a small grid A* router (scripts/router.py) - no autorouter needed.
+Placa: 2 camadas, 120 x 88 mm, GND nas duas faces, 4 furos M3.
+Geometria das DevKits (sempre confira a sua placa):
+  - ESP32-S3-DevKitC-1 v1.1, desenho oficial DXF_ESP32-S3-DevKitC-1_V1.1_20220429: placa de
+    25,40 x 62,865 mm, pinos em x = 1,27 / 24,13 mm (fileiras a 22,86 mm), pino 22 (lado das USB) a
+    7,96 mm e pino 1 a 61,30 mm da borda das USB.
+  - YD-ESP32-S3 (VCC-GND Studio), footprint convertido do arquivo Altium do fabricante
+    (github.com/shkuznetsov/YD-ESP32-S3): placa de 28 x 57 mm + 6 mm da antena do módulo, pinos em
+    x = 1,30 / 26,70 mm (fileiras a 25,40 mm), pino 1 a 1,91 mm da borda de cima, pino 22 a 1,75 mm
+    da borda das USB, mesma ordem de pinos da DevKitC-1.
+O J1 é comum às duas; o J3 é um soquete 2x22: pinos pares a 22,86 mm (DevKitC-1), ímpares a 25,4 mm (YD).
+Roteamento: roteador A* em grade (scripts/router.py) e trechos fixos à mão no conector USB-C.
 """
+import math
 import os
 import re
 import sys
@@ -18,48 +25,53 @@ import pcbnew
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from router import Router  # noqa: E402
+import gen_schematic as gs  # noqa: E402
 
 HW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROJ = "leverless_carrier"
+PROJ = gs.PROJ
 FPDIR = "/usr/share/kicad/footprints"
-TITLE = "Leverless ESP32-S3 Carrier v1.0"
+TITLE = gs.TITLE
 
-W, H = 100.0, 75.0          # board size (mm)
-OX, OY = 100.0, 100.0       # board origin on the sheet
+W, H = 120.0, 88.0          # tamanho da placa (mm)
+OX, OY = 100.0, 100.0       # origem da placa na folha
 CORNER_R = 3.0
-HOLES = [(4.0, 4.0), (96.0, 4.0), (4.0, 71.0), (96.0, 71.0)]
+HOLES = [(13.0, 5.0), (107.0, 5.0), (13.0, 83.0), (107.0, 83.0)]
 
-# DevKitC-1 placement: USB end overhangs the bottom edge by 1 mm so the USB-C plugs clear the carrier
+# DevKitC-1: a ponta das USB passa 1 mm da borda de baixo, como na v1
 DK_W, DK_L, DK_OVERHANG = 25.4, 62.865, 1.0
-DK_X0 = W / 2 - DK_W / 2                     # devkit left edge (local x)
-DK_EDGE = H + DK_OVERHANG                    # devkit USB-end edge (local y)
-J1_X, J3_X = DK_X0 + 1.27, DK_X0 + 24.13
-PIN1_Y = DK_EDGE - 61.30                     # J1-1 / J3-1 (antenna end)
+J1_X = W / 2 - 12.7                          # fileira comum (J1)
+J3E_X, J3O_X = J1_X + 22.86, J1_X + 25.4     # J3: pares (DevKitC-1) e ímpares (YD)
+DK_EDGE = H + DK_OVERHANG                    # borda das USB da DevKitC-1
+PIN1_Y = DK_EDGE - 61.30                     # pino 1 (lado da antena)
 DK_TOP = DK_EDGE - DK_L
+DK_X0 = J1_X - 1.27
+YD_X0, YD_W = J1_X - 1.30, 28.0
+YD_TOP = PIN1_Y - 1.91                       # borda de cima da placa da YD (a antena passa 6 mm)
+YD_BOTTOM = YD_TOP + 57.0
+PITCH = 2.54
 
 GRID = 0.254
 GX0 = J1_X % GRID
 GY0 = PIN1_Y % GRID
 
+# Bornes: coluna da esquerda (JLF em cima) e da direita, passo de 8 mm
+TB_LEFT_X, TB_RIGHT_X = 5.8, W - 5.8
+TB_LEFT_Y0, TB_RIGHT_Y0, TB_PITCH = 24.0, 9.5, 32 * 0.254   # 8,128 mm (courtyard de 8,0 mm)
+JLF_POS = (5.5, 8.0)                         # pino 1; pinos para baixo
+SRV_LEFT_X, SRV_RIGHT_X = 18.5, 101.5
+RS_LEFT_X, RS_RIGHT_X = 24.0, 96.5
+RP_LEFT_X, RP_RIGHT_X = 28.5, 92.0
+RC_DY = 1.4                                  # pull-up acima da raia, 1 nF abaixo
+EXP_POS = (J3O_X + 4.8, PIN1_Y + 6 * PITCH + 5.08 - 0.0)   # pino 1 (3V3); pinos para cima
 
-def snap(v, o):
-    return o + round((v - o) / GRID) * GRID
+# USB-C (abertura para a borda de baixo) e o que fica em volta
+USB_X = 84.0
+USB_Y = H - 2.6
+U6_POS = (USB_X, 74.0)
+ANT_KEEPOUT = (J1_X + 1.93, YD_TOP - 6.0 - 1.0, J1_X + 20.9, DK_TOP + 8.5)
 
-
-# Button connector placement: pad 1 position (local mm). Groups: directional (left top),
-# meta S1/S2/A1 (left bottom), action B1-B4/R1/R2/L1/L2 (right), L3/R3 + EXP (right top).
-L1C, L2C = 13.75, 27.75
-R1C, R2C, R3C = 68.75, 78.75, 88.75
-BTN_POS = {
-    "UP": (L1C, 20), "DOWN": (L2C, 20), "LEFT": (L1C, 32), "RIGHT": (L2C, 32),
-    "S1": (L1C, 46), "S2": (L2C, 46), "A1": (L1C, 58),
-    "L3": (R1C, 18), "R3": (R2C, 18),
-    "B3": (R1C, 31), "B4": (R2C, 31), "R1": (R3C, 31),
-    "B1": (R1C, 43), "B2": (R2C, 43), "R2": (R3C, 43),
-    "L1": (R1C, 55), "L2": (R2C, 55),
-}
-EXP_POS = (89.0, 15.5)    # pin 1, header vertical (pins go +y)
-ANT_KEEPOUT = (DK_X0 + 3.2, DK_TOP - 2.0, DK_X0 + DK_W - 3.2, DK_TOP + 8.5)
+# larguras
+W_SIG, W_3V3, W_PWR = 0.25, 0.4, 0.6
 
 
 def mm(v):
@@ -70,6 +82,18 @@ def P(x, y):
     return pcbnew.VECTOR2I(mm(OX + x), mm(OY + y))
 
 
+def snap(v, o):
+    return o + round((v - o) / GRID) * GRID
+
+
+def sx(v):
+    return snap(v, GX0)
+
+
+def sy(v):
+    return snap(v, GY0)
+
+
 def parse_netlist(path):
     txt = open(path).read()
     comps = {}
@@ -78,7 +102,8 @@ def parse_netlist(path):
         val = re.search(r'\(value "([^"]*)"\)', body).group(1)
         fp = re.search(r'\(footprint "([^"]*)"\)', body).group(1)
         btn = re.search(r'\(field \(name "Button"\) "([^"]*)"\)', body)
-        comps[m.group(1)] = dict(value=val, fp=fp, uuid=m.group(3), button=btn.group(1) if btn else None)
+        dnp = re.search(r'\(property \(name "dnp"\)', body) is not None
+        comps[m.group(1)] = dict(value=val, fp=fp, uuid=m.group(3), button=btn.group(1) if btn else None, dnp=dnp)
     nets = {}
     for m in re.finditer(r'\(net \(code "\d+"\) \(name "([^"]+)"\)(.*?)\)\)\s*(?=\(net|\)\s*\)\s*$)', txt, re.S):
         for n in re.finditer(r'\(node \(ref "([^"]+)"\) \(pin "([^"]+)"\)', m.group(2)):
@@ -113,10 +138,17 @@ def add_line(board, x1, y1, x2, y2, layer, w):
     board.Add(s)
 
 
-def add_arc(board, sx, sy, mx, my, ex, ey, layer, w):
+def add_rect(board, x1, y1, x2, y2, layer, w):
+    add_line(board, x1, y1, x2, y1, layer, w)
+    add_line(board, x2, y1, x2, y2, layer, w)
+    add_line(board, x2, y2, x1, y2, layer, w)
+    add_line(board, x1, y2, x1, y1, layer, w)
+
+
+def add_arc(board, sx_, sy_, mx, my, ex, ey, layer, w):
     s = pcbnew.PCB_SHAPE(board)
     s.SetShape(pcbnew.SHAPE_T_ARC)
-    s.SetArcGeometry(P(sx, sy), P(mx, my), P(ex, ey))
+    s.SetArcGeometry(P(sx_, sy_), P(mx, my), P(ex, ey))
     s.SetLayer(layer)
     s.SetWidth(mm(w))
     board.Add(s)
@@ -138,10 +170,94 @@ def outline(board):
 
 def load_fp(libid):
     lib, name = libid.split(":")
-    fp = pcbnew.FootprintLoad(os.path.join(FPDIR, lib + ".pretty"), name)
+    path = os.path.join(HW, PROJ + ".pretty") if lib == PROJ else os.path.join(FPDIR, lib + ".pretty")
+    fp = pcbnew.FootprintLoad(path, name)
     assert fp, libid
     fp.SetFPID(pcbnew.LIB_ID(lib, name))
     return fp
+
+
+# ---------------------------------------------------------------- posicionamento
+def placement():
+    """{ref: (x, y, rotação em graus)} em mm, origem no canto de cima à esquerda."""
+    pos = {}
+    lanes = {}
+    for i, name in enumerate(gs.LEFT_SIDE):
+        lanes[name] = ("L", sy(TB_LEFT_Y0 + i * TB_PITCH))
+    for i, name in enumerate(gs.RIGHT_SIDE):
+        lanes[name] = ("R", sy(TB_RIGHT_Y0 + i * TB_PITCH))
+    for k, name in enumerate(gs.BUTTON_ORDER):
+        side, y = lanes[name]
+        if side == "L":
+            pos[f"J{10 + k}"] = (TB_LEFT_X, y, -90)
+            pos[f"R{1 + k}"] = (sx(RS_LEFT_X), y, 0)               # 1 = borne, 2 = GPIO
+            pos[f"R{21 + k}"] = (sx(RP_LEFT_X), sy(y - RC_DY), 0)  # 1 = GPIO, 2 = 3V3
+            pos[f"C{1 + k}"] = (sx(RP_LEFT_X), sy(y + RC_DY), 0)   # 1 = GPIO, 2 = GND
+        else:
+            pos[f"J{10 + k}"] = (TB_RIGHT_X, y, 90)
+            pos[f"R{1 + k}"] = (sx(RS_RIGHT_X), y, 180)
+            pos[f"R{21 + k}"] = (sx(RP_RIGHT_X), sy(y - RC_DY), 180)
+            pos[f"C{1 + k}"] = (sx(RP_RIGHT_X), sy(y + RC_DY), 180)
+    for gi, (ref, chans) in enumerate(gs.ESD_GROUPS):
+        side = lanes[chans[0]][0]
+        yc = sum(lanes[c][1] for c in chans) / len(chans)
+        x = SRV_LEFT_X if side == "L" else SRV_RIGHT_X
+        pos[ref] = (sx(x), sy(yc), 0)
+        pos[f"C{21 + gi}"] = (sx(x), sy(yc - 3.4), 0)    # 1 = 3V3 (esquerda), 2 = GND
+    pos["J1"] = (J1_X, PIN1_Y, 0)
+    pos["J3"] = (J3O_X, PIN1_Y, 0)
+    pos["J2"] = (sx(EXP_POS[0]), PIN1_Y + 8 * PITCH, 180)
+    pos["J4"] = (JLF_POS[0], JLF_POS[1], -90)
+    pos["J5"] = (USB_X, USB_Y, 0)
+    pos["U6"] = (U6_POS[0], U6_POS[1], -90)
+    pos["R40"] = (USB_X - 4.2, USB_Y - 7.4, 90)      # CC1: 1 embaixo, 2 (GND) em cima
+    pos["R41"] = (USB_X + 3.6, USB_Y - 7.4, 90)      # CC2
+    pos["R42"] = (sx(77.5), PIN1_Y + 18 * PITCH, 180)  # D+: 1 = lado USB-C (direita)
+    pos["R43"] = (sx(77.5), PIN1_Y + 19 * PITCH, 180)  # D-
+    pos["C20"] = (88.5, 71.0, 90)                    # 1 (VBUS) embaixo, 2 (GND) em cima
+    pos["D1"] = (88.5, 64.5, -90)                    # 1 (catodo, +5V) em cima, 2 (anodo, VBUS) embaixo
+    for i, (hx, hy) in enumerate(HOLES, 1):
+        pos[f"H{i}"] = (hx, hy, 0)
+    return pos, lanes
+
+
+# Trechos fixos do USB-C, em coordenadas locais do J5 (abertura para +y)
+def usb_fanout():
+    tr = []   # (rede, camada, [(x, y), ...], largura)
+    vias = []  # (rede, x, y)
+    # GND: A1/B12 e B1/A12 até os pads da blindagem
+    tr.append(("GND", 0, [(-3.25, -3.6), (-4.32, -3.6)], 0.4))
+    tr.append(("GND", 0, [(3.25, -3.6), (4.32, -3.6)], 0.4))
+    # VBUS: dois grupos de pads ligados por baixo (B.Cu) e um via no meio até o pino 5 do USBLC6
+    tr.append(("VBUS", 0, [(-2.45, -4.045), (-2.45, -5.4)], 0.5))
+    tr.append(("VBUS", 0, [(2.45, -4.045), (2.45, -5.4)], 0.5))
+    vias += [("VBUS", -2.45, -5.4), ("VBUS", 2.45, -5.4), ("VBUS", 0.0, -7.0)]
+    tr.append(("VBUS", 1, [(-2.45, -5.4), (2.45, -5.4)], 0.5))
+    tr.append(("VBUS", 1, [(0.0, -5.4), (0.0, -7.0)], 0.5))
+    tr.append(("VBUS", 0, [(0.0, -7.0), (0.0, -10.2625)], 0.3))
+    # D-: A7 junta com B7 por cima (sob o corpo do conector), desce por B7 até o pino 4 do USBLC6
+    tr.append(("USB_C_DN", 0, [(0.25, -4.045), (0.25, -2.9), (-0.75, -2.9), (-0.75, -4.045)], 0.25))
+    tr.append(("USB_C_DN", 0, [(-0.75, -4.045), (-0.75, -8.4), (-0.95, -8.6), (-0.95, -10.2625)], 0.25))
+    # D+: A6 junta com B6 por baixo, desce por B6 até o pino 6 do USBLC6
+    tr.append(("USB_C_DP", 0, [(-0.25, -4.045), (-0.25, -5.3), (0.75, -5.3)], 0.25))
+    tr.append(("USB_C_DP", 0, [(0.75, -4.045), (0.75, -8.4), (0.95, -8.6), (0.95, -10.2625)], 0.25))
+    # USBLC6 (girado -90): pino 4 -> 3 (I/O2) e 6 -> 1 (I/O1), retos por baixo do corpo
+    tr.append(("USB_C_DN", 0, [(-0.95, -10.2625), (-0.95, -12.5375)], 0.25))
+    tr.append(("USB_C_DP", 0, [(0.95, -10.2625), (0.95, -12.5375)], 0.25))
+    # CC: tocos até onde o roteador assume
+    tr.append(("USB_CC1", 0, [(-1.25, -4.045), (-1.25, -6.4), (-1.9, -7.05)], 0.25))
+    tr.append(("USB_CC2", 0, [(1.75, -4.045), (1.75, -6.4), (2.4, -7.05)], 0.25))
+    starts = {"USB_CC1": (-1.9, -7.05), "USB_CC2": (2.4, -7.05), "VBUS": (2.45, -5.4)}
+    g = lambda p: (USB_X + p[0], USB_Y + p[1])  # noqa: E731
+    tr = [(n, L, [g(p) for p in pts], w) for (n, L, pts, w) in tr]
+    vias = [(n,) + g((x, y)) for (n, x, y) in vias]
+    starts = {n: g(p) for n, p in starts.items()}
+    return tr, vias, starts
+
+
+# pads cobertos pelos trechos fixos (o roteador não liga de novo)
+HAND_PADS = {("J5", p) for p in ("A1", "A12", "B1", "B12", "S1", "A4", "A9", "B4", "B9", "A5", "B5",
+                                  "A6", "A7", "B6", "B7")} | {("U6", "4"), ("U6", "5"), ("U6", "6")}
 
 
 def main(netlist):
@@ -154,14 +270,14 @@ def main(netlist):
     ds.m_ViasMinSize = mm(0.6)
     ds.m_MinThroughDrill = mm(0.3)
     ds.m_CopperEdgeClearance = mm(0.3)
-    ds.SetAuxOrigin(P(0, H))      # drill/place origin = bottom-left board corner (JLCPCB CPL)
+    ds.SetAuxOrigin(P(0, H))      # origem de furação/posição = canto de baixo à esquerda (CPL da JLCPCB)
     ds.SetGridOrigin(P(0, H))
     tb = board.GetTitleBlock()
     tb.SetTitle(TITLE)
-    tb.SetRevision("1.0")
-    tb.SetDate("2026-12-06")
-    tb.SetComment(0, "ESP32-S3-DevKitC-1 v1.1 carrier, 2 layers, 100 x 75 mm")
-    tb.SetComment(1, "Generated by hardware/scripts/gen_board.py")
+    tb.SetRevision(gs.REV)
+    tb.SetDate(gs.DATE)
+    tb.SetComment(0, f"Carrier ESP32-S3-DevKitC-1 / YD-ESP32-S3, 2 camadas, {W:.0f} x {H:.0f} mm")
+    tb.SetComment(1, "Gerado por hardware/scripts/gen_board.py")
 
     netinfo = {}
     for name in sorted(set(pinnets.values())):
@@ -170,85 +286,86 @@ def main(netlist):
         netinfo[name] = ni
 
     outline(board)
+    pos, lanes = placement()
 
-    # ------------------------------------------------------------ footprints
-    pos = {"J1": (J1_X, PIN1_Y), "J3": (J3_X, PIN1_Y), "J2": (snap(EXP_POS[0], GX0), snap(EXP_POS[1], GY0))}
-    for i, (hx, hy) in enumerate(HOLES, 1):
-        pos[f"H{i}"] = (hx, hy)
-    labels = []
-    for ref, c in comps.items():
-        if c["button"]:
-            name = c["button"].split()[0]
-            x, y = BTN_POS[name]
-            pos[ref] = (snap(x, GX0), snap(y, GY0))
-            labels.append((ref, c["button"]))
     fps = {}
     for ref, c in sorted(comps.items()):
         fp = load_fp(c["fp"])
         fp.SetReference(ref)
         fp.SetValue(c["value"])
         fp.SetPath(pcbnew.KIID_PATH("/" + c["uuid"]))
-        x, y = pos[ref]
+        x, y, rot = pos[ref]
         fp.SetPosition(P(x, y))
+        if rot:
+            fp.SetOrientationDegrees(rot)
+        if c["dnp"]:
+            fp.SetDNP(True)
+            fp.SetExcludedFromPosFiles(True)
         board.Add(fp)
         fps[ref] = fp
         for pad in fp.Pads():
             n = pinnets.get((ref, pad.GetNumber()))
             if n:
                 pad.SetNet(netinfo[n])
-        if c["button"]:
-            # silk shows the button name; designator goes to the fab layer
-            fp.Reference().SetLayer(pcbnew.F_Fab)
-            fp.Reference().SetPosition(P(x + 1.25, y + 2.0))
-            fp.Reference().SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
-            fp.Reference().SetTextThickness(mm(0.12))
-        if ref in ("J1", "J3"):
-            fp.Reference().SetPosition(P(x, y - 2.9))
-        if ref.startswith("H"):
-            fp.Reference().SetVisible(False)
-        if ref == "J2":
-            fp.Reference().SetVisible(False)
-            fp.Value().SetVisible(False)
+        r = fp.Reference()
+        r.SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
+        r.SetTextThickness(mm(0.12))
+        # referências na camada de fabricação (serigrafia limpa: só nomes úteis para a montagem)
+        if not ref.startswith("H"):
+            r.SetLayer(pcbnew.F_Fab)
+            r.SetPosition(P(x, y))
+            r.SetTextAngleDegrees(0)
+        else:
+            r.SetVisible(False)
+        fp.Value().SetVisible(False)
 
-    # button labels (name + GPIO), centred above each connector
-    for ref, txt in labels:
-        x, y = pos[ref]
-        name, gpio = txt.split()
-        add_text(board, f"{name} {gpio.strip('()').replace('GPIO', 'IO')}", x + 1.25, y - 4.05, size=1.0, thick=0.16)
+    # ------------------------------------------------------------ serigrafia
+    def padxy(ref, num):
+        for pad in fps[ref].Pads():
+            if pad.GetNumber() == num:
+                c = pad.GetPosition()
+                return pcbnew.ToMM(c.x) - OX, pcbnew.ToMM(c.y) - OY
+        raise KeyError((ref, num))
 
-    # EXP labels
-    ex, ey = pos["J2"]
-    add_text(board, "EXP", ex, ey - 3.0, size=1.0, thick=0.16)
+    for k, name in enumerate(gs.BUTTON_ORDER):
+        side, y = lanes[name]
+        gpio = comps[f"J{10 + k}"]["button"].split()[1].strip("()").replace("GPIO", "IO")
+        if side == "L":
+            add_text(board, f"{name} {gpio}", 10.2, y + 1.75, size=0.9, thick=0.15, just=-1)
+        else:
+            add_text(board, f"{name} {gpio}", W - 10.2, y - 1.75, size=0.9, thick=0.15, just=1)
+    add_text(board, "1 = sinal  2 = GND", 2.0, 79.5, size=0.8, thick=0.12, just=-1)
+    add_text(board, "1 = sinal  2 = GND", W - 2.0, 86.2, size=0.8, thick=0.12, just=1)
+    # JLF
+    jx, jy = JLF_POS
+    add_text(board, "JLF", jx, jy - 5.0, size=1.0, thick=0.15)
+    for i, t in enumerate(["GND", "BAIXO", "CIMA", "DIR", "ESQ"]):
+        add_text(board, t, jx + 4.2, jy + i * 2.5, size=0.8, thick=0.12, just=-1)
+    # EXP
+    ex, ey, _ = pos["J2"]
     for i, t in enumerate(["3V3", "GND", "SDA", "SCL"]):
-        add_text(board, t, ex + 1.9, ey + i * 2.54, size=0.8, thick=0.12, just=-1)
-
-    # board title and DevKit placement aids
-    add_text(board, TITLE, W / 2, 5.0, size=1.5, thick=0.25)
-    cx = W / 2
-    add_text(board, "ESP32-S3-DevKitC-1", cx, 40.0, size=1.0, thick=0.15)
-    add_text(board, "v1.1, antenna up", cx, 42.5, size=0.9, thick=0.14)
-    add_text(board, "USB-C ports", cx, 66.0, size=1.0, thick=0.15)
-    add_text(board, "this edge", cx, 68.0, size=1.0, thick=0.15)
-    for dx in (-3, 3):  # arrows towards the USB edge
-        add_line(board, cx + dx, 69.5, cx + dx, 72.5, pcbnew.F_SilkS, 0.2)
-        add_line(board, cx + dx, 72.5, cx + dx - 0.8, 71.6, pcbnew.F_SilkS, 0.2)
-        add_line(board, cx + dx, 72.5, cx + dx + 0.8, 71.6, pcbnew.F_SilkS, 0.2)
-    add_text(board, "DIRECTIONS", (L1C + L2C) / 2 + 1.25, 10.5, size=1.0, thick=0.15)
-    add_text(board, "SYSTEM", (L1C + L2C) / 2 + 1.25, 39.0, size=1.0, thick=0.15)
-    add_text(board, "ACTION", (R1C + R3C) / 2 + 1.25, 24.0, size=1.0, thick=0.15)
-    add_text(board, "pin 1 = signal, pin 2 = GND", (L1C + L2C) / 2 + 1.25, 66.5, size=0.8, thick=0.12)
-    add_text(board, "pin 1 = signal, pin 2 = GND", (R1C + R3C) / 2 + 1.25, 63.0, size=0.8, thick=0.12)
-    # DevKit outline on F.Fab (USB end past the edge, informative only)
+        add_text(board, t, ex + 1.9, ey - i * PITCH, size=0.8, thick=0.12, just=-1)
+    add_text(board, "EXP", ex + 1.9, ey - 3 * PITCH - 2.2, size=0.9, thick=0.15, just=-1)
+    # DevKit
+    cx = J1_X + 12.7
+    add_text(board, TITLE, cx, 2.6, size=1.4, thick=0.22)
+    add_text(board, "antena para cima", cx, 40.0, size=0.9, thick=0.14)
+    add_text(board, "DevKitC-1: fileira C1", cx, 46.0, size=0.8, thick=0.12)
+    add_text(board, "YD-ESP32-S3: fileira YD", cx, 48.0, size=0.8, thick=0.12)
+    add_text(board, "J1", J1_X, PIN1_Y - 2.6, size=0.9, thick=0.14)
+    add_text(board, "C1", J3E_X, PIN1_Y - 2.6, size=0.8, thick=0.12)
+    add_text(board, "YD", J3O_X + 0.3, PIN1_Y - 2.6, size=0.8, thick=0.12)
+    add_text(board, "USB-C", USB_X - 8.2, H - 3.2, size=0.9, thick=0.14)
+    # contornos das DevKits na camada de fabricação
     f = pcbnew.F_Fab
-    add_line(board, DK_X0, DK_TOP, DK_X0 + DK_W, DK_TOP, f, 0.1)
-    add_line(board, DK_X0 + DK_W, DK_TOP, DK_X0 + DK_W, DK_EDGE, f, 0.1)
-    add_line(board, DK_X0 + DK_W, DK_EDGE, DK_X0, DK_EDGE, f, 0.1)
-    add_line(board, DK_X0, DK_EDGE, DK_X0, DK_TOP, f, 0.1)
-    add_text(board, "DevKitC-1 outline", cx, DK_TOP + 1.5, size=1.0, layer=f, thick=0.15)
-    # back side
+    add_rect(board, DK_X0, DK_TOP, DK_X0 + DK_W, DK_EDGE, f, 0.1)
+    add_rect(board, YD_X0, YD_TOP, YD_X0 + YD_W, YD_BOTTOM, f, 0.1)
+    add_rect(board, YD_X0 + 4.0, YD_TOP - 6.0, YD_X0 + 24.0, YD_TOP, f, 0.1)
+    add_text(board, "DevKitC-1", cx, DK_TOP + 1.5, size=1.0, layer=f, thick=0.15)
+    add_text(board, "YD-ESP32-S3", cx, YD_TOP - 3.0, size=1.0, layer=f, thick=0.15)
     add_text(board, TITLE, W / 2, H - 4.0, size=1.5, thick=0.25, layer=pcbnew.B_SilkS, mirror=True)
 
-    # ------------------------------------------------------------ antenna keepout (rule area)
+    # ------------------------------------------------------------ área sem cobre sob a antena
     ka = pcbnew.ZONE(board)
     ka.SetIsRuleArea(True)
     ka.SetDoNotAllowTracks(True)
@@ -268,84 +385,186 @@ def main(netlist):
         o.Append(mm(OX + x), mm(OY + y))
     board.Add(ka)
 
-    # ------------------------------------------------------------ routing
+    # ------------------------------------------------------------ obstáculos do roteador
     rt = Router(W, H, GRID, GX0, GY0, edge_clear=0.6)
     for (hx, hy) in HOLES:
         rt.add_circle(hx, hy, 1.6 + 0.4, None, both=True)
     rt.add_rect(*ANT_KEEPOUT, None)
+    for d in board.GetDrawings():
+        if d.GetClass() == "PCB_TEXT" and d.GetLayer() == pcbnew.F_SilkS:
+            bb = d.GetBoundingBox()
+            rt.add_novia_rect(pcbnew.ToMM(bb.GetX()) - OX - 0.1, pcbnew.ToMM(bb.GetY()) - OY - 0.1,
+                              pcbnew.ToMM(bb.GetRight()) - OX + 0.1, pcbnew.ToMM(bb.GetBottom()) - OY + 0.1)
     pads_by_net = {}
     for ref, fp in fps.items():
         for pad in fp.Pads():
+            if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
+                c = pad.GetPosition()
+                rt.add_circle(pcbnew.ToMM(c.x) - OX, pcbnew.ToMM(c.y) - OY,
+                              pcbnew.ToMM(pad.GetDrillSize().x) / 2 + 0.05, None)
+                continue
             c = pad.GetPosition()
             x, y = pcbnew.ToMM(c.x) - OX, pcbnew.ToMM(c.y) - OY
-            sz = pad.GetSize(pcbnew.F_Cu)
-            sx, sy = pcbnew.ToMM(sz.x), pcbnew.ToMM(sz.y)
+            bb = pad.GetBoundingBox()
+            hx = pcbnew.ToMM(bb.GetWidth()) / 2
+            hy = pcbnew.ToMM(bb.GetHeight()) / 2
             shape = pad.GetShape(pcbnew.F_Cu)
-            net = pad.GetNetname() or None
             if shape == pcbnew.PAD_SHAPE_CIRCLE:
-                rr = sx / 2
+                rr = hx
             elif shape == pcbnew.PAD_SHAPE_OVAL:
-                rr = min(sx, sy) / 2
+                rr = min(hx, hy)
             else:
                 rr = 0.0
-            if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
-                continue
-            rt.add_pad(x, y, sx / 2, sy / 2, rr, net)
+            net = pad.GetNetname() or None
+            rt.add_pad(x, y, hx, hy, rr, net)
             if net:
-                pads_by_net.setdefault(net, []).append((ref, pad.GetNumber(), x, y))
+                pads_by_net.setdefault(net, []).append((ref, pad.GetNumber(), x, y,
+                                                         pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD))
 
-    def padxy(ref, num):
-        for (r, n, x, y) in sum(pads_by_net.values(), []):
-            if r == ref and n == num:
-                return (x, y)
-        raise KeyError((ref, num))
+    def add_track(net, layer, a, b, w):
+        t = pcbnew.PCB_TRACK(board)
+        t.SetStart(P(*a))
+        t.SetEnd(P(*b))
+        t.SetWidth(mm(w))
+        t.SetLayer(pcbnew.F_Cu if layer == 0 else pcbnew.B_Cu)
+        t.SetNet(netinfo[net])
+        board.Add(t)
 
-    jobs = [("+3V3", "J1", "2", "J1", "1", 0.6), ("+3V3", "J1", "1", "J2", "1", 0.6)]
-    jobs += [("I2C_SDA", "J3", "7", "J2", "3", 0.25), ("I2C_SCL", "J3", "6", "J2", "4", 0.25)]
-    sig = sorted((n for n in pads_by_net if n.startswith("BTN_")),
-                 key=lambda n: abs(pads_by_net[n][0][2] - pads_by_net[n][1][2]))
-    for n in sig:
-        (r1, n1, *_), (r2, n2, *_) = pads_by_net[n]
-        if r2 in ("J1", "J3"):
-            r1, n1, r2, n2 = r2, n2, r1, n1
-        jobs.append((n, r1, n1, r2, n2, 0.25))
+    via_at = set()
+
+    def add_via(net, x, y):
+        key = (round(x, 3), round(y, 3))
+        if key in via_at:   # duas ligações da mesma rede podem trocar de face no mesmo ponto
+            return
+        via_at.add(key)
+        v = pcbnew.PCB_VIA(board)
+        v.SetPosition(P(x, y))
+        v.SetViaType(pcbnew.VIATYPE_THROUGH)
+        v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
+        v.SetWidth(mm(0.6))
+        v.SetDrill(mm(0.3))
+        v.SetNet(netinfo[net])
+        board.Add(v)
+
+    # ------------------------------------------------------------ trechos fixos do USB-C
+    htr, hvias, usb_starts = usb_fanout()
+    for (net, L, pts, w) in htr:
+        for a, b in zip(pts, pts[1:]):
+            add_track(net, L, a, b, w)
+            rt.add_seg(L, a[0], a[1], b[0], b[1], w / 2, net)
+    for (net, x, y) in hvias:
+        add_via(net, x, y)
+        rt.add_circle(x, y, 0.3, net, both=True)
+
+    # ------------------------------------------------------------ via de GND ao lado de cada pad SMD de GND
+    gnd_vias = 0
+    for (ref, num, x, y, smd) in pads_by_net.get("GND", []):
+        if not smd or (ref, num) in HAND_PADS:
+            continue
+        cx_, cy_ = pcbnew.ToMM(fps[ref].GetPosition().x) - OX, pcbnew.ToMM(fps[ref].GetPosition().y) - OY
+        ux, uy = x - cx_, y - cy_
+        n = math.hypot(ux, uy) or 1.0
+        ux, uy = ux / n, uy / n
+        base = math.atan2(uy, ux)
+        placed = False
+        for dist in (1.25, 1.5, 1.8, 2.2):
+            for da in (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180):
+                a = base + math.radians(da)
+                vx, vy = x + dist * math.cos(a), y + dist * math.sin(a)
+                if not rt.via_ok("GND", vx, vy, extra=0.05):
+                    continue
+                if not rt.seg_ok("GND", 0, x, y, vx, vy, 0.15):
+                    continue
+                x1, y1, x2, y2 = ANT_KEEPOUT
+                if x1 - 0.5 < vx < x2 + 0.5 and y1 - 0.5 < vy < y2 + 0.5:
+                    continue
+                add_via("GND", vx, vy)
+                add_track("GND", 0, (x, y), (vx, vy), 0.3)
+                rt.add_circle(vx, vy, 0.3, "GND", both=True)
+                rt.add_seg(0, x, y, vx, vy, 0.15, "GND")
+                gnd_vias += 1
+                placed = True
+                break
+            if placed:
+                break
+        if not placed:
+            print("SEM VIA DE GND:", ref, num)
+    print("vias de GND dos SMD:", gnd_vias)
+
+    # ------------------------------------------------------------ redes a rotear (árvore geradora mínima)
+    def terminals(net):
+        pts = [(x, y, smd) for (r, n, x, y, smd) in pads_by_net.get(net, []) if (r, n) not in HAND_PADS]
+        if net in usb_starts:
+            pts.append(usb_starts[net] + (True,))
+        return pts
+
+    def mst(pts):
+        if len(pts) < 2:
+            return []
+        inside, edges = {0}, []
+        while len(inside) < len(pts):
+            best = None
+            for i in inside:
+                for j in range(len(pts)):
+                    if j in inside:
+                        continue
+                    d = math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1])
+                    if best is None or d < best[0]:
+                        best = (d, i, j)
+            d, i, j = best
+            inside.add(j)
+            edges.append((d, pts[i], pts[j]))
+        return edges
+
+    def width(net):
+        if net in ("+5V", "VBUS"):
+            return W_PWR
+        if net == "+3V3":
+            return W_3V3
+        return W_SIG
+
+    groups = [
+        [n for n in pinnets.values() if n.startswith("USB_")],
+        [n for n in pinnets.values() if n.startswith("BTN_") and n.endswith("_EXT")],
+        [n for n in pinnets.values() if n.startswith("BTN_") and not n.endswith("_EXT")],
+        ["I2C_SDA", "I2C_SCL"],
+        ["VBUS", "+5V"],
+        ["+3V3"],
+    ]
+    jobs = []
+    for prio, g in enumerate(groups):
+        for net in sorted(set(g)):
+            for (d, a, b) in mst(terminals(net)):
+                # parte de um THT quando houver (o roteador sempre sai pela face de cima)
+                if b[2] and not a[2]:
+                    a, b = b, a
+                jobs.append((prio, d, net, a, b))
+    jobs.sort(key=lambda j: (j[0], j[1]))
     failed = []
-    for (net, r1, n1, r2, n2, w) in jobs:
-        a, b = padxy(r1, n1), padxy(r2, n2)
-        segs = rt.route(net, a, b, w)
+    for (_, _, net, a, b) in jobs:
+        w = width(net)
+        segs = rt.route(net, a[:2], b[:2], w, b_top=b[2])
         if segs is None:
-            failed.append(net)
+            failed.append((net, a[:2], b[:2]))
             continue
         for s in segs:
             if s[0] == "via":
-                _, x, y = s
-                v = pcbnew.PCB_VIA(board)
-                v.SetPosition(P(x, y))
-                v.SetViaType(pcbnew.VIATYPE_THROUGH)
-                v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
-                v.SetWidth(mm(0.6))
-                v.SetDrill(mm(0.3))
-                v.SetNet(netinfo[net])
-                board.Add(v)
+                add_via(net, s[1], s[2])
             else:
                 _, layer, x1, y1, x2, y2 = s
-                t = pcbnew.PCB_TRACK(board)
-                t.SetStart(P(x1, y1))
-                t.SetEnd(P(x2, y2))
-                t.SetWidth(mm(w))
-                t.SetLayer(pcbnew.F_Cu if layer == 0 else pcbnew.B_Cu)
-                t.SetNet(netinfo[net])
-                board.Add(t)
+                add_track(net, layer, (x1, y1), (x2, y2), w)
     if failed:
-        print("ROUTING FAILED:", failed)
-    print("router stats:", rt.stats())
+        print("ROTEAMENTO FALHOU:", failed)
+    print("roteador:", rt.stats(), "ligações:", len(jobs))
 
-    # ------------------------------------------------------------ GND stitching vias
+    # ------------------------------------------------------------ costura de GND
     courtyards = []
     for ref, fp in fps.items():
         if ref.startswith("H"):
             continue
         bbs = [g.GetBoundingBox() for g in fp.GraphicalItems() if g.GetLayer() == pcbnew.F_CrtYd]
+        if not bbs:
+            continue
         courtyards.append((min(pcbnew.ToMM(b.GetX()) for b in bbs) - OX, min(pcbnew.ToMM(b.GetY()) for b in bbs) - OY,
                            max(pcbnew.ToMM(b.GetRight()) for b in bbs) - OX,
                            max(pcbnew.ToMM(b.GetBottom()) for b in bbs) - OY))
@@ -356,12 +575,12 @@ def main(netlist):
             textboxes.append((pcbnew.ToMM(bb.GetX()) - OX, pcbnew.ToMM(bb.GetY()) - OY,
                               pcbnew.ToMM(bb.GetRight()) - OX, pcbnew.ToMM(bb.GetBottom()) - OY))
     nst = 0
-    step = 7.62
+    step = 6.35
     yy = 2.54
     while yy < H:
         xx = 2.54
         while xx < W:
-            x, y = snap(xx, GX0), snap(yy, GY0)
+            x, y = sx(xx), sy(yy)
             ok = 2.0 < x < W - 2.0 and 2.0 < y < H - 2.0
             ok = ok and all((x - hx) ** 2 + (y - hy) ** 2 > 4.5 ** 2 for hx, hy in HOLES)
             ok = ok and not any(c[0] - 0.4 < x < c[2] + 0.4 and c[1] - 0.4 < y < c[3] + 0.4 for c in courtyards)
@@ -369,21 +588,14 @@ def main(netlist):
             x1, y1, x2, y2 = ANT_KEEPOUT
             ok = ok and not (x1 - 1 < x < x2 + 1 and y1 - 1 < y < y2 + 1)
             if ok and rt.via_ok("__stitch__", x, y, extra=0.15):
-                v = pcbnew.PCB_VIA(board)
-                v.SetPosition(P(x, y))
-                v.SetViaType(pcbnew.VIATYPE_THROUGH)
-                v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
-                v.SetWidth(mm(0.6))
-                v.SetDrill(mm(0.3))
-                v.SetNet(netinfo["GND"])
-                board.Add(v)
+                add_via("GND", x, y)
                 rt.add_circle(x, y, 0.3, "GND", both=True)
                 nst += 1
             xx += step
         yy += step
-    print("stitching vias:", nst)
+    print("vias de costura:", nst)
 
-    # ------------------------------------------------------------ GND pours, both layers
+    # ------------------------------------------------------------ planos de GND nas duas faces
     for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
         z = pcbnew.ZONE(board)
         z.SetLayer(layer)
@@ -404,12 +616,12 @@ def main(netlist):
     out = os.path.join(HW, PROJ + ".kicad_pcb")
     board.SetFileName(out)
     pcbnew.SaveBoard(out, board)
-    # fill the pours on a freshly loaded board (filling a BOARD() built in memory crashes pcbnew 9)
+    # encher os planos numa placa recém-carregada (encher um BOARD() montado na memória derruba o pcbnew 9)
     board = pcbnew.LoadBoard(out)
     board.BuildConnectivity()
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     pcbnew.SaveBoard(out, board)
-    print("saved", out, "failed:", failed)
+    print("salvo", out, "falhas:", len(failed))
     return 1 if failed else 0
 
 

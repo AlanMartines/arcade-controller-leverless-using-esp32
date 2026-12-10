@@ -1,0 +1,8 @@
+# Ferramentas do CI e da release, com versão exata (o Dependabot propõe as
+# atualizações). Este arquivo e o platformio.ini entram na chave do cache do
+# PlatformIO no ci.yml.
+#   pip install -r firmware/requirements-ci.txt
+platformio==6.2.0
+# o mesmo esptool que o PlatformIO usa (tool-esptool 2.50400.0 = esptool 5.4.0)
+esptool==5.4.0
+gcovr==8.9

@@ -1,0 +1,71 @@
+name: Bug
+description: Algo no firmware, nas páginas, no case ou na documentação não funciona como descrito.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por relatar. Issues em português, inglês ou espanhol são bem-vindas.
+        Se é o resultado de um teste numa placa real, use o formulário **Relato de hardware**.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - Firmware
+        - Configurador (WebHID)
+        - Página do Wi-Fi
+        - Gravador web
+        - Visualizador 3D
+        - Case (gerar_case.py)
+        - PCB (KiCad)
+        - Documentação
+        - CI / release
+    validations:
+      required: true
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do firmware ou commit
+      description: Aparece no log da porta UART, no configurador e na página do Wi-Fi. Para o case ou a documentação, o commit.
+      placeholder: "2.1.0 ou efba519"
+    validations:
+      required: true
+  - type: dropdown
+    id: modo
+    attributes:
+      label: Modo USB
+      options:
+        - Não se aplica
+        - HID / DirectInput
+        - XInput
+        - Nintendo Switch
+        - Teclado
+        - Modo Wi-Fi
+  - type: input
+    id: ambiente
+    attributes:
+      label: Placa, sistema e navegador
+      placeholder: "YD-ESP32-S3 N16R8, Windows 11, Chrome 143"
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir
+      placeholder: |
+        1. Segure B3 e conecte o cabo
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que esperava e o que aconteceu
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log ou captura
+      description: Log da porta UART (115200), console do navegador, saída do gerador ou uma foto.
+      render: text

@@ -33,8 +33,8 @@ constexpr int kStatusLed = 48;
 constexpr int kOledSda = 41;
 constexpr int kOledScl = 42;
 
-// Pulso de medição de latência (só com -D MEDIR_LATENCIA): fica em nível alto
-// por ~100 us quando um relatório com mudança é entregue à USB.
+// Pino de medição de latência: inverte o nível (sem atraso) a cada relatório
+// entregue à USB. Para osciloscópio/analisador lógico. -1 desliga.
 constexpr int kLatencyPin = 47;
 
 }  // namespace pins

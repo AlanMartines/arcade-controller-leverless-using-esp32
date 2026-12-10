@@ -1,0 +1,297 @@
+{
+  "menor_folga_entre_abas_mm": 1.16,
+  "par_mais_proximo": [
+    "B3",
+    "B2"
+  ],
+  "passo_left_down_mm": 29.0,
+  "base_mm": [
+    248.0,
+    200.0,
+    52.4
+  ],
+  "tampo_mm": [
+    248.0,
+    200.0,
+    28.8
+  ],
+  "tampo": {
+    "espessura_mm": 4.0,
+    "chapa_na_trava_mm": 2.5,
+    "profundidade_do_rebaixo_mm": 1.5,
+    "chapa_na_trava_com_protecao_mm": 3.0
+  },
+  "nervuras": {
+    "horizontais": {
+      "passo_mm": 51.5,
+      "linhas_mm": [
+        -95.2,
+        -43.7,
+        7.8,
+        59.3
+      ],
+      "comprimento_mm": 615.6,
+      "trechos": 8
+    },
+    "verticais": {
+      "passo_mm": 52.5,
+      "linhas_mm": [
+        -16.7,
+        35.8,
+        88.3,
+        140.8,
+        193.3
+      ],
+      "comprimento_mm": 673.5,
+      "trechos": 8
+    },
+    "largura_mm": 2.0,
+    "altura_mm": 6.0
+  },
+  "interferencias_mm3": {
+    "botoes_x_zona_placa_e_fios": 0.0,
+    "botoes_x_base": 0.0,
+    "botoes_x_tampo": 0.0,
+    "botoes_x_eletronica": 0.0,
+    "eletronica_x_base": 0.0,
+    "eletronica_x_tampo": 0.0,
+    "tampo_x_base": 0.0,
+    "base_x_zona_placa_e_fios": 0.0,
+    "corpo_e_terminais_x_tampo": 0.0,
+    "envelope_travas_e_corpo_x_tampo": 0.0,
+    "espaco_dos_fios_sob_botoes_x_base": 0.0,
+    "pes_x_base": 0.0,
+    "guia_de_luz_x_eletronica": 0.0,
+    "guia_de_luz_x_tampo": 0.0,
+    "guia_de_luz_x_botoes": 0.0,
+    "tubo_da_guia_x_espaco_dos_botoes": 0.0,
+    "protecao_x_tampo": 0.0,
+    "protecao_x_botoes": 0.0
+  },
+  "folga_terminais_ao_fundo_mm": 20.0,
+  "folga_eletronica_ao_tampo_mm": 3.0,
+  "placa_de_expansao": {
+    "modelo": "placa de bornes pronta (MRD076A)",
+    "placa_mm": [
+      84.5,
+      73.7,
+      1.6
+    ],
+    "canto_no_case_mm": [
+      -34.5,
+      50.0,
+      -101.2,
+      -27.5
+    ],
+    "parafusos": "4 x M2 x 6 auto-atarraxante",
+    "altura_dos_suportes_mm": 7.0
+  },
+  "portas_usb_ate_face_externa_mm": 15.8,
+  "lastro": {
+    "cavidade_mm": [
+      100.0,
+      190.0,
+      -115.0,
+      -45.0
+    ],
+    "chapa_maxima_mm": [
+      89.0,
+      69.0,
+      3.0
+    ],
+    "altura_moldura_mm": 3.5,
+    "fundo_sob_o_lastro_mm": 2.4
+  },
+  "pes": {
+    "posicoes_mm": [
+      [
+        -22.5,
+        -111.0
+      ],
+      [
+        195.5,
+        -111.0
+      ],
+      [
+        -22.5,
+        59.0
+      ],
+      [
+        195.5,
+        59.0
+      ]
+    ],
+    "sapata_mm": [
+      16.0,
+      3.0
+    ],
+    "pino_mm": [
+      11.7,
+      0.7
+    ],
+    "rebaixo_na_base_mm": [
+      12.0,
+      1.0
+    ]
+  },
+  "guia_de_luz": {
+    "led_na_devkit_mm": [
+      25.0,
+      13.97
+    ],
+    "posicao_no_case_mm": [
+      4.2,
+      -64.3
+    ],
+    "bastao_mm": [
+      5.0,
+      33.3
+    ],
+    "cabeca_mm": [
+      7.0,
+      1.0
+    ],
+    "furo_no_tampo_mm": 5.3,
+    "ponta_acima_do_led_mm": 1.0,
+    "tubo_ate_mm": 25.2,
+    "led_mm": 19.7
+  },
+  "protecao_aux": {
+    "botoes": [
+      "S1",
+      "S2",
+      "A1"
+    ],
+    "anel_interno_externo_mm": [
+      29.0,
+      33.0
+    ],
+    "altura_acima_do_tampo_mm": 5.0,
+    "arruela_sob_a_aba_mm": 1.0,
+    "chapa_impressa_sob_estes_mm": 2.0,
+    "menor_distancia_anel_a_outra_aba_mm": 1.75,
+    "par": [
+      "A1",
+      "L3"
+    ],
+    "embolo_acima_do_anel_mm": {
+      "Sanwa OBSF-24": 1.8,
+      "Seimitsu PS-14-D": 0.5
+    }
+  },
+  "ressaltos": [
+    [
+      -32.5,
+      69.0
+    ],
+    [
+      205.5,
+      69.0
+    ],
+    [
+      205.5,
+      -121.0
+    ],
+    [
+      86.5,
+      69.0
+    ],
+    [
+      86.5,
+      -121.0
+    ],
+    [
+      205.5,
+      -26.0
+    ],
+    [
+      -32.5,
+      -121.0
+    ]
+  ],
+  "altura_total_mm": 56.4,
+  "altura_total_com_pes_mm": 59.4,
+  "centro_usb_acima_do_fundo_mm": 20.3,
+  "variante": "protecao_aux",
+  "layout": "hitbox",
+  "gabarito_arte": {
+    "arquivo": "gabarito_arte.svg",
+    "posicao": "face de cima do tampo",
+    "linha_de_corte_mm": [
+      244.0,
+      196.0
+    ],
+    "raio_canto_mm": 4.0,
+    "sangria_mm": 3.0,
+    "zona_segura_mm": 3.0,
+    "furos": 25,
+    "janela_display": false,
+    "parafusos_que_viram_entalhe_na_borda": 7,
+    "furos_fora_da_linha_de_corte": []
+  },
+  "massa": {
+    "hipotese_impressao": {
+      "material": "PETG 1,27 g/cm³",
+      "casca_mm": 1.6,
+      "preenchimento": 0.25,
+      "pes": "TPU 95A a 100 %"
+    },
+    "itens_g": {
+      "base": 283.2,
+      "tampo": 225.3,
+      "pes_tpu": 3.3,
+      "guia_de_luz": 0.9,
+      "protecao_aux": 4.4,
+      "botao_LEFT": 7.4,
+      "botao_DOWN": 7.4,
+      "botao_RIGHT": 7.4,
+      "botao_B3": 7.4,
+      "botao_B4": 7.4,
+      "botao_R1": 7.4,
+      "botao_L1": 7.4,
+      "botao_B1": 7.4,
+      "botao_B2": 7.4,
+      "botao_R2": 7.4,
+      "botao_L2": 7.4,
+      "botao_UP": 10.0,
+      "botao_S1": 7.4,
+      "botao_S2": 7.4,
+      "botao_A1": 7.4,
+      "botao_L3": 7.4,
+      "botao_R3": 7.4,
+      "placa_expansao_com_bornes": 45.0,
+      "devkit": 10.0,
+      "parafusos_da_placa": 1.2,
+      "fios": 25.0,
+      "insertos_m3": 2.8,
+      "parafusos_m3": 4.2,
+      "lastro_aco_maximo": 144.6
+    },
+    "total_sem_lastro_g": 734,
+    "total_com_lastro_g": 878,
+    "centro_de_gravidade_sem_lastro_mm": [
+      79.5,
+      -25.8,
+      29.2
+    ],
+    "centro_de_gravidade_com_lastro_mm": [
+      90.3,
+      -34.8,
+      24.6
+    ],
+    "centro_do_contorno_mm": [
+      86.5,
+      -26.0
+    ],
+    "referencia_g": {
+      "Hit Box Beast Box (hitboxarcade.com)": 1700
+    },
+    "obs": "estimativa: peças impressas pelo volume do modelo; componentes comprados pelas massas de MASSA_G (botões e alavanca de revendedores, o resto estimado). z a partir da face de cima do fundo."
+  },
+  "malhas": {
+    "tampo.stl": "estanque",
+    "tampo.3mf": "estanque",
+    "protecao_aux.stl": "estanque",
+    "protecao_aux.3mf": "estanque"
+  }
+}

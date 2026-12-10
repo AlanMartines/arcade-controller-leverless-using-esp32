@@ -1,0 +1,87 @@
+version = 1
+SPDX-PackageName = "arcade-controller-leverless-using-esp32"
+SPDX-PackageDownloadLocation = "https://github.com/AlanMartines/arcade-controller-leverless-using-esp32"
+
+# Licenças por tipo de obra (ver a seção "Licença" do README):
+#   código (firmware, scripts, páginas web)     -> MIT
+#   hardware (KiCad) e case (peças e modelos)    -> CERN-OHL-P-2.0
+#   documentação e imagens                       -> CC-BY-4.0
+#   terceiros (vendor/)                          -> a licença deles
+#
+# Quando mais de uma anotação casa com um arquivo, vale a ÚLTIMA. Por isso
+# as regras gerais vêm primeiro e as exceções (vendor, binários) no fim.
+
+# ---------------------------------------------------------------- padrão: documentação
+[[annotations]]
+path = ["**/*.md", "**/*.png", "**/*.svg", "**/*.jpg", "docs/.nojekyll"]
+SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# ---------------------------------------------------------------- código
+[[annotations]]
+path = [
+    "firmware/**",
+    "docs/**/*.js",
+    "docs/**/*.html",
+    "docs/**/*.css",
+    "docs/gravar/manifest.json",
+    ".github/**",
+    ".gitignore",
+    "REUSE.toml",
+]
+SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
+SPDX-License-Identifier = "MIT"
+
+# Os textos e capturas da pasta firmware/ que são documentação.
+[[annotations]]
+path = ["firmware/**/*.md", "firmware/**/*.png"]
+SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# ---------------------------------------------------------------- hardware e case
+# Tudo em hardware/ e case/ (projeto KiCad, footprints, modelos, saídas do
+# gerador, layouts) é hardware. Os scripts geradores e os README voltam a
+# MIT e CC-BY-4.0 nas anotações seguintes.
+# case/layouts/*.json: as posições do Vewlix vêm do FightStickLayoutProject
+# (JasensCustoms, CC-BY-SA-4.0), traçado do slagcoin.com. Só as medidas foram
+# usadas (fatos); o crédito está na seção "Licença" do README.
+[[annotations]]
+path = [
+    "hardware/**",
+    "case/**",
+    "docs/visualizador/*.glb.gz",
+]
+SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
+SPDX-License-Identifier = "CERN-OHL-P-2.0"
+
+[[annotations]]
+path = ["hardware/scripts/**", "hardware/**/*.py", "hardware/**/*.sh", "case/**/*.py", "case/**/*.sh", "case/requirements.txt"]
+SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["hardware/**/*.md", "case/**/*.md"]
+SPDX-FileCopyrightText = "2026 AlanMartines e colaboradores"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# ---------------------------------------------------------------- binários do gravador web
+# Firmware compilado: o código do projeto (MIT) ligado ao núcleo Arduino-ESP32
+# (LGPL-2.1-or-later) e ao ESP-IDF/TinyUSB (Apache-2.0 e MIT).
+[[annotations]]
+path = ["docs/gravar/firmware/**"]
+SPDX-FileCopyrightText = [
+    "2026 AlanMartines e colaboradores",
+    "Espressif Systems (Shanghai) Co., Ltd. e colaboradores do arduino-esp32 e do ESP-IDF",
+]
+SPDX-License-Identifier = "MIT AND LGPL-2.1-or-later AND Apache-2.0"
+
+# ---------------------------------------------------------------- terceiros (vendor)
+[[annotations]]
+path = ["docs/visualizador/vendor/**"]
+SPDX-FileCopyrightText = "2010-2026 three.js authors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["docs/gravar/vendor/**"]
+SPDX-FileCopyrightText = "esp-web-tools authors (ESPHome)"
+SPDX-License-Identifier = "Apache-2.0"

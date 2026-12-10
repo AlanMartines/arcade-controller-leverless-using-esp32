@@ -1,0 +1,25 @@
+{
+  "nome": "espelhado",
+  "descricao": "Hit Box espelhado (canhoto): o mesmo layout refletido da esquerda para a direita. As direções vão para a mão direita (LEFT e RIGHT trocam de nome, para o indicador continuar no botão de dentro, mais baixo) e os botões de ataque para a esquerda. A placa de expansão fica no mesmo lugar (portas USB-C na parede esquerda). O display vai para o canto de trás à direita. O grupo de ataque fica 1 mm à direita do reflexo exato, para o espaço dos fios do B2 livrar o suporte da placa.",
+  "contorno_mm": [-37.5, 210.5, -126.0, 74.0],
+  "botoes": {
+    "RIGHT": [173.0, 0.0, 24],
+    "DOWN": [144.0, 0.0, 24],
+    "LEFT": [117.5, -11.5, 24],
+    "B3": [83.5, 0.0, 24],
+    "B4": [57.0, 11.5, 24],
+    "R1": [28.0, 11.5, 24],
+    "L1": [-1.0, 11.5, 24],
+    "B1": [89.0, -31.0, 24],
+    "B2": [62.5, -19.5, 24],
+    "R2": [33.5, -19.5, 24],
+    "L2": [4.5, -19.5, 24],
+    "UP": [100.0, -64.5, 30],
+    "S1": [133.0, 48.0, 24],
+    "S2": [101.0, 48.0, 24],
+    "A1": [69.0, 48.0, 24],
+    "L3": [37.0, 48.0, 24],
+    "R3": [5.0, 48.0, 24]
+  },
+  "oled": [178.0, 44.0]
+}

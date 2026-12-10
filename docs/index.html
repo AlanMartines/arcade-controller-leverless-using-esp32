@@ -3,12 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'">
-  <meta http-equiv="refresh" content="0; url=visualizador/">
-  <title>Leverless ESP32-S3</title>
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>Leverless ESP32-S3 — controle de luta aberto</title>
+  <meta name="description" content="Controle de luta aberto com ESP32-S3: leverless (só botões) ou arcade stick. Firmware HID, XInput, Switch e teclado; case 3D e PCB gerados por código. Ainda sem teste em hardware.">
+  <link rel="canonical" href="https://alanmartines.github.io/arcade-controller-leverless-using-esp32/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Leverless ESP32-S3">
+  <meta property="og:title" content="Leverless ESP32-S3 — controle de luta aberto">
+  <meta property="og:description" content="Leverless ou arcade stick com ESP32-S3. Firmware, case 3D e PCB gerados por código. Modelo 3D, gravador e configurador no navegador.">
+  <meta property="og:url" content="https://alanmartines.github.io/arcade-controller-leverless-using-esp32/">
+  <meta property="og:image" content="https://alanmartines.github.io/arcade-controller-leverless-using-esp32/social.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Modelo 3D do controle leverless e da versão arcade stick">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="gravar/estilo.css">
 </head>
 <body>
-  <p>Abrindo o <a href="visualizador/">modelo 3D do controle leverless</a>…</p>
-  <p><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">Repositório no GitHub</a></p>
+  <main class="pagina">
+    <header>
+      <h1>Leverless ESP32-S3</h1>
+      <p class="sub">Controle de luta aberto: leverless (só botões) ou arcade stick (com alavanca), com a mesma placa e o mesmo firmware.</p>
+    </header>
+
+    <section class="cartao">
+      <h2>Status</h2>
+      <p>O firmware compila e a lógica tem testes no PC, mas <strong>nada foi testado numa placa real nem num console</strong>. O case também não foi impresso. Veja a <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/compatibilidade.md">matriz de compatibilidade</a>.</p>
+    </section>
+
+    <section class="cartao">
+      <h2>Ferramentas no navegador</h2>
+      <ul class="passos">
+        <li><a href="visualizador/"><strong>Modelo 3D</strong></a>: gire o controle, abra o tampo e veja a fiação. Também a <a href="visualizador/?versao=alavanca">versão arcade stick</a>.</li>
+        <li><a href="gravar/"><strong>Gravar o firmware</strong></a>: pelo Chrome ou pelo Edge, sem instalar nada.</li>
+        <li><a href="configurar/"><strong>Configurar o controle</strong></a>: modo USB, SOCD, perfis, remapeamento e trava, pelo cabo (WebHID).</li>
+      </ul>
+    </section>
+
+    <section class="cartao">
+      <h2>Documentação</h2>
+      <ul class="passos">
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32#readme">README</a> (<a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/README.en.md">English</a>)</li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/uso.md">Manual de uso</a>: atalhos, modo torneio, combos de boot, menu do OLED, Wi-Fi</li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/montagem.md">Guia de montagem</a> e <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/bom.md">lista de peças</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/torneio.md">Regras de torneio e SOCD</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/latencia.md">Latência</a></li>
+        <li><a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32">Repositório no GitHub</a></li>
+      </ul>
+    </section>
+
+    <p class="sub">Código sob MIT, hardware e case sob CERN-OHL-P-2.0, documentação sob CC BY 4.0.</p>
+  </main>
 </body>
 </html>

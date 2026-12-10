@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Dúvidas e ideias (Discussions)
+    url: https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/discussions
+    about: Perguntas sobre montagem, uso ou ideias ainda sem forma. Issues são para bugs, relatos de teste e pedidos concretos.
+  - name: Vulnerabilidade de segurança (privado)
+    url: https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/security/advisories/new
+    about: Não abra issue pública para falha de segurança. Veja o SECURITY.md.

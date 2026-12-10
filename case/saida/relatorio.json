@@ -13,7 +13,7 @@
   "tampo_mm": [
     248.0,
     200.0,
-    10.0
+    28.8
   ],
   "tampo": {
     "espessura_mm": 4.0,
@@ -59,10 +59,30 @@
     "corpo_e_terminais_x_tampo": 0.0,
     "envelope_travas_e_corpo_x_tampo": 0.0,
     "espaco_dos_fios_sob_botoes_x_base": 0.0,
-    "pes_x_base": 0.0
+    "pes_x_base": 0.0,
+    "guia_de_luz_x_eletronica": 0.0,
+    "guia_de_luz_x_tampo": 0.0,
+    "guia_de_luz_x_botoes": 0.0,
+    "tubo_da_guia_x_espaco_dos_botoes": 0.0
   },
   "folga_terminais_ao_fundo_mm": 20.0,
-  "folga_eletronica_ao_tampo_mm": 21.8,
+  "folga_eletronica_ao_tampo_mm": 3.0,
+  "placa_de_expansao": {
+    "modelo": "placa de bornes pronta (MRD076A)",
+    "placa_mm": [
+      84.5,
+      73.7,
+      1.6
+    ],
+    "canto_no_case_mm": [
+      -34.5,
+      50.0,
+      -101.2,
+      -27.5
+    ],
+    "parafusos": "4 x M2 x 6 auto-atarraxante",
+    "altura_dos_suportes_mm": 7.0
+  },
   "portas_usb_ate_face_externa_mm": 15.8,
   "lastro": {
     "cavidade_mm": [
@@ -111,6 +131,28 @@
       1.0
     ]
   },
+  "guia_de_luz": {
+    "led_na_devkit_mm": [
+      25.0,
+      13.97
+    ],
+    "posicao_no_case_mm": [
+      4.2,
+      -64.3
+    ],
+    "bastao_mm": [
+      5.0,
+      33.3
+    ],
+    "cabeca_mm": [
+      7.0,
+      1.0
+    ],
+    "furo_no_tampo_mm": 5.3,
+    "ponta_acima_do_led_mm": 1.0,
+    "tubo_ate_mm": 25.2,
+    "led_mm": 19.7
+  },
   "ressaltos": [
     [
       -32.5,
@@ -144,6 +186,79 @@
   "altura_total_mm": 56.4,
   "altura_total_com_pes_mm": 59.4,
   "centro_usb_acima_do_fundo_mm": 20.3,
+  "gabarito_arte": {
+    "arquivo": "gabarito_arte.svg",
+    "posicao": "face de cima do tampo",
+    "linha_de_corte_mm": [
+      244.0,
+      196.0
+    ],
+    "raio_canto_mm": 4.0,
+    "sangria_mm": 3.0,
+    "zona_segura_mm": 3.0,
+    "furos": 25,
+    "janela_display": false,
+    "parafusos_que_viram_entalhe_na_borda": 7,
+    "furos_fora_da_linha_de_corte": []
+  },
+  "massa": {
+    "hipotese_impressao": {
+      "material": "PETG 1,27 g/cm³",
+      "casca_mm": 1.6,
+      "preenchimento": 0.25,
+      "pes": "TPU 95A a 100 %"
+    },
+    "itens_g": {
+      "base": 283.2,
+      "tampo": 225.8,
+      "pes_tpu": 3.3,
+      "guia_de_luz": 0.9,
+      "botao_LEFT": 7.4,
+      "botao_DOWN": 7.4,
+      "botao_RIGHT": 7.4,
+      "botao_B3": 7.4,
+      "botao_B4": 7.4,
+      "botao_R1": 7.4,
+      "botao_L1": 7.4,
+      "botao_B1": 7.4,
+      "botao_B2": 7.4,
+      "botao_R2": 7.4,
+      "botao_L2": 7.4,
+      "botao_UP": 10.0,
+      "botao_S1": 7.4,
+      "botao_S2": 7.4,
+      "botao_A1": 7.4,
+      "botao_L3": 7.4,
+      "botao_R3": 7.4,
+      "placa_expansao_com_bornes": 45.0,
+      "devkit": 10.0,
+      "parafusos_da_placa": 1.2,
+      "fios": 25.0,
+      "insertos_m3": 2.8,
+      "parafusos_m3": 4.2,
+      "lastro_aco_maximo": 144.6
+    },
+    "total_sem_lastro_g": 730,
+    "total_com_lastro_g": 874,
+    "centro_de_gravidade_sem_lastro_mm": [
+      79.6,
+      -26.2,
+      29.0
+    ],
+    "centro_de_gravidade_com_lastro_mm": [
+      90.4,
+      -35.1,
+      24.5
+    ],
+    "centro_do_contorno_mm": [
+      86.5,
+      -26.0
+    ],
+    "referencia_g": {
+      "Hit Box Beast Box (hitboxarcade.com)": 1700
+    },
+    "obs": "estimativa: peças impressas pelo volume do modelo; componentes comprados pelas massas de MASSA_G (botões e alavanca de revendedores, o resto estimado). z a partir da face de cima do fundo."
+  },
   "malhas": {
     "base.stl": "estanque",
     "base.3mf": "estanque",
@@ -152,6 +267,8 @@
     "teste_encaixe.stl": "estanque",
     "teste_encaixe.3mf": "estanque",
     "pes_tpu.stl": "estanque",
-    "pes_tpu.3mf": "estanque"
+    "pes_tpu.3mf": "estanque",
+    "guia_luz.stl": "estanque",
+    "guia_luz.3mf": "estanque"
   }
 }

@@ -56,7 +56,7 @@ O chicote de 5 fios da JLF tem um conector numa ponta e fios soltos na outra. No
 Atenção à ordem: direita vem antes da esquerda no conector, mas os bornes são `IO6` para a esquerda e `IO7` para a direita.
 
 - **Confira com um multímetro** em modo continuidade: as cores mudam entre fabricantes de chicote (a Paradise Arcade, por exemplo, usa verde para cima e vermelho para a direita). Com o GND numa ponta, cada fio deve fechar só quando a alavanca vai para a direção dele.
-- A placa da JLF vai **girada 90°** no case. Se as direções saírem trocadas, use "Girar as direções" na página de configuração (passos de 90°) em vez de refazer a ligação.
+- A placa da JLF vai **girada 90°** no case. Se as direções saírem trocadas, escolha a orientação (giro de 90° em 90°, com ou sem espelho) no configurador ou no menu do OLED, em vez de refazer a ligação. O espelho também corrige um chicote com duas cores trocadas.
 - Os botões auxiliares e de ação seguem a tabela abaixo, sem mudança.
 
 ## Display OLED (opcional)
@@ -115,20 +115,40 @@ Os bornes `IO3` e `IO46`, que ficam no meio da fileira IO, **ficam vazios**: sã
 
 ### Passo a passo
 
-1. **Fio de GND em cadeia:** um fio só, que sai do borne `GND` da fileira IO (posição 1) e passa pelo segundo terminal de todos os botões. Ordem sugerida no desenho, em zigue-zague: `LEFT → DOWN → RIGHT → UP → B1 → B3 → B2 → B4 → R2 → R1 → L2 → L1 → R3 → L3 → A1 → S2 → S1`. Kits de fiação arcade já vêm com essa cadeia pronta. Se quiser dividir em dois fios, use também um `GND` da fileira TX/RX.
+1. **Fio de GND em cadeia:** um fio só, que sai do borne `GND` da fileira IO (posição 1) e passa pelo segundo terminal de todos os botões. Ordem sugerida no desenho, em zigue-zague: `LEFT → DOWN → RIGHT → UP → B1 → B3 → B2 → B4 → R2 → R1 → L2 → L1 → R3 → L3 → A1 → S2 → S1`. Kits de fiação arcade já vêm com essa cadeia pronta. **Melhor ainda:** divida em 2 ou 3 ramos, cada um no seu borne `GND` (ver [Contra ruído](#contra-ruído-botões-fantasma)).
 2. **Sinal:** um fio do primeiro terminal de cada botão até o borne da tabela. Os terminais do botão são intercambiáveis: tanto faz qual é o sinal e qual é o GND.
 3. **Fio:** AWG 22–24, desencapado 5 mm, de preferência com ponteira (ilhós) ou ponta estanhada. Aperte o parafuso sem forçar: o borne de 3,5 mm é pequeno.
 4. **Não ligue nada** em `5V`, `3.3V`, `RST`, `IO0`, `IO3`, `IO45`, `IO46`, `IO19`, `IO20`, `RX` e `TX`.
 5. Deixe ~15 mm de folga na frente de cada fileira de bornes para os fios dobrarem. O case já reserva esse espaço.
 
-## Com a PCB carrier (opcional, pasta `hardware/`)
+### Contra ruído (botões "fantasma")
 
-A DevKitC-1 encaixa nos dois barramentos fêmea da PCB. Cada botão tem um conector JST-XH de 2 pinos com o nome na serigrafia:
+Cada entrada usa só o pull-up interno do ESP32-S3, que é fraco (dezenas de kΩ). Um fio longo funciona como antena: perto de uma fonte chaveada ou de um cabo de força, ele pode captar ruído e gerar um aperto que ninguém fez. Três cuidados baratos:
 
-- pino 1 = sinal (vai ao GPIO);
-- pino 2 = GND.
+1. **GND em 2 ou 3 ramos, não numa cadeia só.** Por exemplo: um ramo para as direções, um para os 8 botões de ação e um para os auxiliares (`S1`, `S2`, `A1`, `L3`, `R3`). Cada ramo vai a um borne `GND` diferente (há `GND` na fileira IO e na fileira TX/RX). Assim o caminho de volta de cada botão fica mais curto.
+2. **Trance os lances longos.** Quando o fio de sinal de um botão passa de uns 15 cm, trance-o com o fio de GND do mesmo ramo (umas 2 voltas a cada 5 cm). Isso diminui a área que capta ruído.
+3. **Fios longe da porta USB e do cabo**, e sem sobra enrolada dentro do case.
 
-O conector `EXP` (3V3, GND, GPIO41/SDA, GPIO42/SCL) é o do display OLED I²C (ver [Display OLED](#display-oled-opcional)).
+O firmware também ajuda: o tempo de debounce é configurável, e há uma confirmação opcional que lê o pino de novo ~30 µs depois antes de aceitar a mudança (desligada por padrão; ligue se aparecerem fantasmas). Ela não substitui uma fiação bem feita.
+
+**Teste de fantasma.** Com o controle montado e a telemetria aberta (página do Wi-Fi, configurador ou menu do OLED):
+1. Zere os contadores, ou anote os valores.
+2. Sem apertar nada, passe a mão e esfregue os feixes de fio por 30 s.
+3. Deixe um carregador de celular ou outra fonte chaveada ligada encostada no case por 1 minuto.
+4. Nenhum contador de apertos pode subir. Se subir, refaça o ramo do botão que contou (GND, trança, terminal frouxo) antes de ligar a confirmação no firmware.
+
+Não use acendedor piezoelétrico nem outra fonte de faísca: o pulso pode danificar o ESP32-S3.
+
+## Com a PCB carrier v2 (opcional)
+
+A placa de expansão pronta continua sendo o padrão. A carrier v2 da pasta [hardware/](../hardware/) é uma alternativa que **nunca foi fabricada nem testada**. O case dela é `gerar_case.py --carrier-v2`.
+
+- **DevKit:** serve a **DevKitC-1** (fileira interna, marcada "C1") e a **YD-ESP32-S3** (fileira externa, marcada "YD"). As duas usam a mesma fileira J1.
+- **Botões:** cada um tem um **borne de parafuso de 2 vias** com o nome na serigrafia: 1 = sinal, 2 = GND. São 2 fios por botão, sem GND em cadeia. Os bornes ficam nas bordas da placa, com a entrada dos fios para fora; os parafusos ficam por cima.
+- **USB:** o cabo do controle vai no **USB-C da carrier**, na parede da frente do case. Ele chega à USB nativa da DevKit pelos pinos (GPIO19/20). **Não ligue a porta `USB` da DevKit ao mesmo tempo.** A porta `UART` da DevKit continua livre para log e gravação.
+- **Alavanca:** a JLF entra no conector **JST NH** de 5 vias (`JLF`), em paralelo com os bornes das direções. O chicote precisa do housing H5P-SHF-AA na ponta da placa. Ordem adotada na placa: 1 GND, 2 Baixo, 3 Cima, 4 Direita, 5 Esquerda (Arcade Otaku Wiki). As fontes divergem (compare com a tabela do vendedor [acima](#com-alavanca-arcade-stick)): **confira com o multímetro**. Se sair trocado, a orientação ou o remapeamento resolvem sem mexer no fio.
+- **Pull-up e 1 nF:** os lugares existem na placa, mas vêm vazios. Monte os dois juntos, e só se houver ruído.
+- **Display:** o conector `EXP` (3V3, GND, GPIO41/SDA, GPIO42/SCL) é o do display OLED I²C (ver [Display OLED](#display-oled-opcional)).
 
 ## Sem PCB (protótipo)
 

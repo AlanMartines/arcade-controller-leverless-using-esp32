@@ -22,3 +22,17 @@ pre { overflow-x: auto; padding: 0.7em 0.9em; border-radius: 6px; background: rg
 .remap th, .remap td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--borda); }
 .teste { font-family: ui-monospace, monospace; min-height: 1.5em; }
 .teste .on { color: #fff; background: var(--destaque); border-radius: 4px; padding: 0 0.3em; }
+input[type="number"] { font: inherit; padding: 0.35rem 0.5rem; border-radius: 6px; border: 1px solid var(--borda); max-width: 12rem; }
+input[type="range"] { width: 100%; max-width: 16rem; }
+.remap tr.ruim th, .remap tr.ruim td { color: var(--destaque); font-weight: 600; }
+.marca { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #fff; background: var(--destaque); border-radius: 999px; padding: 0.1rem 0.55rem; }
+.alertas { margin: 0.4rem 0; padding-left: 1.2rem; color: var(--destaque); font-weight: 600; }
+.alertas:empty { display: none; }
+.confirmacao { font-size: 1.1em; font-weight: 700; padding: 0.6rem 0.8rem; border-radius: 8px; border: 2px solid var(--destaque); }
+.tabela { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-bottom: 0.6rem; }
+.tabela th, .tabela td { padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--borda); text-align: right; }
+.tabela th:first-child { text-align: left; }
+.tele { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.5rem 1rem; margin: 0; }
+.tele div { border-left: 3px solid var(--borda); padding-left: 0.5rem; }
+.tele dt { font-size: 0.82em; color: var(--suave); }
+.tele dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -23,4 +23,10 @@ constexpr uint32_t R3 = 1u << 15;
 constexpr uint32_t A1 = 1u << 16;
 
 constexpr uint32_t DIRECTIONS = UP | DOWN | LEFT | RIGHT;
+constexpr uint32_t ALL = (1u << 17) - 1;  // os 17 botões físicos
+
+// Botão virtual (não existe fisicamente): Capture do Switch, gerado pela
+// camada de atalhos S1+S2+R3 (hotkeys.h). Entra na máscara lógica depois do
+// remapeamento; só o relatório do Switch o usa.
+constexpr uint32_t CAPTURE = 1u << 17;
 }  // namespace btn

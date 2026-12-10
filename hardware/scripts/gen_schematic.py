@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Generate the KiCad 9 project + schematic for the Leverless ESP32-S3 Carrier.
+"""Gera o projeto KiCad 9 e o esquemático da placa de expansão (carrier) v2 do Leverless ESP32-S3.
 
-Source of truth for the button -> GPIO -> DevKitC-1 header pin map: ../../docs/pinout.md
-(parsed at run time). The map is cross-checked against Espressif's official
-ESP32-S3-DevKitC-1 v1.1 header tables (OFFICIAL_J1 / OFFICIAL_J3 below).
+Fonte do mapa botão -> GPIO -> pino da DevKit: ../../docs/pinout.md (lido aqui, só leitura).
+O mapa é conferido contra as tabelas oficiais da ESP32-S3-DevKitC-1 v1.1 (OFFICIAL_J1/OFFICIAL_J3).
+A YD-ESP32-S3 (VCC-GND Studio) usa a mesma ordem de pinos, com as fileiras a 25,4 mm
+(footprint convertido do arquivo Altium do fabricante: github.com/shkuznetsov/YD-ESP32-S3).
 
-Writes (in hardware/):
+Escreve (em hardware/):
   leverless_carrier.kicad_pro, leverless_carrier.kicad_sch, sym-lib-table, fp-lib-table
 """
 import json
@@ -17,12 +18,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HW = os.path.dirname(HERE)
 REPO = os.path.dirname(HW)
 PROJ = "leverless_carrier"
-TITLE = "Leverless ESP32-S3 Carrier v1.0"
-REV = "1.0"
+TITLE = "Leverless ESP32-S3 Carrier v2.0"
+REV = "2.0"
+DATE = "2026-12-09"
 SYMDIR = "/usr/share/kicad/symbols"
 NS = uuid.UUID("6c1f6a52-5b0e-4f0e-9d7c-1e2a3b4c5d6e")
 
-# Espressif ESP32-S3-DevKitC-1 v1.1 user guide, "Header Block" tables (No. -> name)
+# Guia da ESP32-S3-DevKitC-1 v1.1, tabelas "Header Block" (nº -> nome)
 OFFICIAL_J1 = ["3V3", "3V3", "RST", "4", "5", "6", "7", "15", "16", "17", "18", "8", "3", "46",
                "9", "10", "11", "12", "13", "14", "5V", "G"]
 OFFICIAL_J3 = ["G", "TX", "RX", "1", "2", "42", "41", "40", "39", "38", "37", "36", "35", "0",
@@ -31,13 +33,36 @@ OFFICIAL_J3 = ["G", "TX", "RX", "1", "2", "42", "41", "40", "39", "38", "37", "3
 BUTTON_ORDER = ["UP", "DOWN", "LEFT", "RIGHT", "B1", "B2", "B3", "B4", "R1", "R2", "L1", "L2",
                 "S1", "S2", "A1", "L3", "R3"]
 
+# Canais por lado da placa (de cima para baixo) e arranjo SRV05-4 de cada grupo
+LEFT_SIDE = ["UP", "DOWN", "LEFT", "RIGHT", "S1", "S2", "A1"]
+RIGHT_SIDE = ["L3", "R3", "B1", "B2", "B3", "B4", "R1", "R2", "L1", "L2"]
+ESD_GROUPS = [("U1", ["UP", "DOWN", "LEFT", "RIGHT"]), ("U2", ["S1", "S2", "A1"]),
+              ("U3", ["B1", "B2", "B3", "B4"]), ("U4", ["R1", "R2", "L1", "L2"]), ("U5", ["L3", "R3"])]
+SRV_IO_PINS = ["1", "3", "4", "6"]   # IO1..IO4 do SRV05-4 (5 = VP/VCC, 2 = VN/GND)
+
+# Alavanca Sanwa JLF, conector JST NH de 5 vias (pino 1 = GND, depois Baixo, Cima, Direita,
+# Esquerda: ordem do Arcade Otaku Wiki "SANWA JLF Pinout"; confira com multímetro, há fontes
+# que divergem; o firmware tem orientação/remapeamento por perfil).
+JLF_PINS = {"1": "GND", "2": "DOWN", "3": "UP", "4": "RIGHT", "5": "LEFT"}
+
+R_SERIES = "330"
+R_PULLUP = "10k"
+C_FILTER = "1nF"
+
+FP_R = "Resistor_SMD:R_0603_1608Metric"
+FP_C = "Capacitor_SMD:C_0603_1608Metric"
+FP_SOT6 = "Package_TO_SOT_SMD:SOT-23-6"
+FP_TB = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal"
+FP_NH = f"{PROJ}:JST_NH_B5P-SHF-1AA_1x05_P2.50mm_Vertical"
+FP_USBC = f"{PROJ}:USB_C_Receptacle_HRO_TYPE-C-31-M-12_Borda"
+
 
 def uid(name):
     return str(uuid.uuid5(NS, name))
 
 
 def parse_pinout():
-    """Return list of dicts {name, gpio, hdr, pin} from docs/pinout.md (read-only)."""
+    """Lista de dicts {name, gpio, hdr, pin} a partir de docs/pinout.md (só leitura)."""
     rows = {}
     with open(os.path.join(REPO, "docs", "pinout.md"), encoding="utf-8") as f:
         for line in f:
@@ -49,64 +74,131 @@ def parse_pinout():
                 continue
             rows[cells[0]] = dict(name=cells[0], gpio=int(cells[3]), hdr=m.group(1), pin=int(m.group(2)))
     missing = [b for b in BUTTON_ORDER if b not in rows]
-    assert not missing, f"buttons missing in pinout.md: {missing}"
-    out = []
+    assert not missing, f"botões faltando em pinout.md: {missing}"
+    out = {}
     for b in BUTTON_ORDER:
         r = rows[b]
         table = OFFICIAL_J1 if r["hdr"] == "J1" else OFFICIAL_J3
         official = table[r["pin"] - 1]
         assert official == str(r["gpio"]), (
-            f"pinout.md says {b}=GPIO{r['gpio']} on {r['hdr']}-{r['pin']}, Espressif says {official}")
-        out.append(r)
+            f"pinout.md diz {b}=GPIO{r['gpio']} em {r['hdr']}-{r['pin']}, a Espressif diz {official}")
+        out[b] = r
     return out
 
 
 def connectivity():
-    """Return (parts, nets) where nets[(ref, pin)] = net name."""
+    """Retorna (parts, nets) com nets[(ref, pino)] = nome da rede."""
     buttons = parse_pinout()
     nets = {}
-    # DevKitC-1 sockets
+    parts = []
+
+    def part(ref, sym, value, fp, **kw):
+        d = dict(ref=ref, sym=sym, value=value, fp=fp, dnp=False)
+        d.update(kw)
+        parts.append(d)
+        return d
+
+    def dk(hdr, n, net):
+        """Pino n da DevKit: J1 é 1x22; J3 é 2x22 (ímpar = fileira a 25,4 mm, par = a 22,86 mm)."""
+        if hdr == "J1":
+            nets[("J1", str(n))] = net
+        else:
+            nets[("J3", str(2 * n - 1))] = net
+            nets[("J3", str(2 * n))] = net
+
+    # ---- DevKit: alimentação, I2C e USB nativa
     for i, n in enumerate(OFFICIAL_J1, 1):
         if n == "3V3":
-            nets[("J1", i)] = "+3V3"
+            dk("J1", i, "+3V3")
         elif n == "G":
-            nets[("J1", i)] = "GND"
+            dk("J1", i, "GND")
+        elif n == "5V":
+            dk("J1", i, "+5V")
     for i, n in enumerate(OFFICIAL_J3, 1):
         if n == "G":
-            nets[("J3", i)] = "GND"
+            dk("J3", i, "GND")
     assert OFFICIAL_J3[6] == "41" and OFFICIAL_J3[5] == "42"
-    nets[("J3", 7)] = "I2C_SDA"   # GPIO41
-    nets[("J3", 6)] = "I2C_SCL"   # GPIO42
-    # EXP header: 3V3, GND, GPIO41 (SDA), GPIO42 (SCL)
-    nets[("J2", 1)] = "+3V3"
-    nets[("J2", 2)] = "GND"
-    nets[("J2", 3)] = "I2C_SDA"
-    nets[("J2", 4)] = "I2C_SCL"
-    parts = [
-        dict(ref="J1", sym="Connector_Generic:Conn_01x22", value="DevKitC-1_J1_Socket",
-             fp="Connector_PinSocket_2.54mm:PinSocket_1x22_P2.54mm_Vertical", npins=22),
-        dict(ref="J3", sym="Connector_Generic:Conn_01x22", value="DevKitC-1_J3_Socket",
-             fp="Connector_PinSocket_2.54mm:PinSocket_1x22_P2.54mm_Vertical", npins=22),
-        dict(ref="J2", sym="Connector_Generic:Conn_01x04", value="EXP_I2C",
-             fp="Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", npins=4),
-    ]
-    for k, b in enumerate(buttons):
-        ref = f"J{10 + k}"
-        net = f"BTN_{b['name']}"
-        assert ("J1" if b["hdr"] == "J1" else "J3", b["pin"]) not in nets
-        nets[(b["hdr"], b["pin"])] = net
-        nets[(ref, 1)] = net
-        nets[(ref, 2)] = "GND"
-        parts.append(dict(ref=ref, sym="Connector_Generic:Conn_01x02", value="JST_XH_2P",
-                          fp="Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", npins=2,
-                          button=b["name"], gpio=b["gpio"]))
+    assert OFFICIAL_J3[18] == "20" and OFFICIAL_J3[19] == "19"
+    dk("J3", 7, "I2C_SDA")   # GPIO41
+    dk("J3", 6, "I2C_SCL")   # GPIO42
+    dk("J3", 19, "USB_DP")   # GPIO20 = USB D+
+    dk("J3", 20, "USB_DN")   # GPIO19 = USB D-
+    part("J1", "Connector_Generic:Conn_01x22", "DevKit_J1_Socket",
+         "Connector_PinSocket_2.54mm:PinSocket_1x22_P2.54mm_Vertical")
+    part("J3", "Connector_Generic:Conn_02x22_Odd_Even", "DevKit_J3_Socket_2x22",
+         "Connector_PinSocket_2.54mm:PinSocket_2x22_P2.54mm_Vertical")
+
+    # ---- EXP (OLED I2C)
+    for k, n in enumerate(["+3V3", "GND", "I2C_SDA", "I2C_SCL"], 1):
+        nets[("J2", str(k))] = n
+    part("J2", "Connector_Generic:Conn_01x04", "EXP_I2C",
+         "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical")
+
+    # ---- canais de botão: borne -> ESD -> R série -> GPIO (+ pull-up e 1 nF opcionais)
+    for k, name in enumerate(BUTTON_ORDER):
+        b = buttons[name]
+        ext, sig = f"BTN_{name}_EXT", f"BTN_{name}"
+        dk(b["hdr"], b["pin"], sig)
+        tb = f"J{10 + k}"
+        nets[(tb, "1")] = ext
+        nets[(tb, "2")] = "GND"
+        part(tb, "Connector_Generic:Conn_01x02", "Borne_2P_3.5mm", FP_TB, button=name, gpio=b["gpio"])
+        rs, rp, cf = f"R{1 + k}", f"R{21 + k}", f"C{1 + k}"
+        nets[(rs, "1")], nets[(rs, "2")] = ext, sig
+        nets[(rp, "1")], nets[(rp, "2")] = sig, "+3V3"
+        nets[(cf, "1")], nets[(cf, "2")] = sig, "GND"
+        part(rs, "Device:R", R_SERIES, FP_R, lcsc="C23138", chan=name)
+        part(rp, "Device:R", R_PULLUP, FP_R, dnp=True, lcsc="C25804", chan=name)
+        part(cf, "Device:C", C_FILTER, FP_C, dnp=True, lcsc="C1588", chan=name)
+
+    # ---- ESD: SRV05-4 com VCC no 3V3, cada um com 100 nF local
+    for gi, (ref, chans) in enumerate(ESD_GROUPS):
+        for pin, name in zip(SRV_IO_PINS, chans):
+            nets[(ref, pin)] = f"BTN_{name}_EXT"
+        nets[(ref, "5")] = "+3V3"
+        nets[(ref, "2")] = "GND"
+        part(ref, "Power_Protection:SRV05-4", "SRV05-4", FP_SOT6, lcsc="C2687126", chans=chans)
+        cref = f"C{21 + gi}"
+        nets[(cref, "1")], nets[(cref, "2")] = "+3V3", "GND"
+        part(cref, "Device:C", "100nF", FP_C, lcsc="C14663", near=ref)
+
+    # ---- alavanca JLF (JST NH 5 vias), em paralelo com os bornes dos direcionais (lado protegido)
+    for pin, n in JLF_PINS.items():
+        nets[("J4", pin)] = "GND" if n == "GND" else f"BTN_{n}_EXT"
+    part("J4", "Connector_Generic:Conn_01x05", "JLF_JST_NH_5P", FP_NH)
+
+    # ---- USB-C na carrier -> USBLC6-2SC6 -> 0 ohm -> GPIO19/20 da DevKit; VBUS -> Schottky -> 5V
+    for p in ("A1", "A12", "B1", "B12", "S1"):
+        nets[("J5", p)] = "GND"
+    for p in ("A4", "A9", "B4", "B9"):
+        nets[("J5", p)] = "VBUS"
+    nets[("J5", "A5")], nets[("J5", "B5")] = "USB_CC1", "USB_CC2"
+    nets[("J5", "A6")] = nets[("J5", "B6")] = "USB_C_DP"
+    nets[("J5", "A7")] = nets[("J5", "B7")] = "USB_C_DN"
+    part("J5", "Connector:USB_C_Receptacle_USB2.0_16P", "USB_C_HRO_TYPE-C-31-M-12", FP_USBC, lcsc="C165948")
+    for p, n in {"1": "USB_C_DP", "6": "USB_C_DP", "3": "USB_C_DN", "4": "USB_C_DN",
+                 "5": "VBUS", "2": "GND"}.items():
+        nets[("U6", p)] = n
+    part("U6", "Power_Protection:USBLC6-2SC6", "USBLC6-2SC6", FP_SOT6, lcsc="C7519")
+    nets[("R40", "1")], nets[("R40", "2")] = "USB_CC1", "GND"
+    nets[("R41", "1")], nets[("R41", "2")] = "USB_CC2", "GND"
+    part("R40", "Device:R", "5.1k", FP_R, lcsc="C23186")
+    part("R41", "Device:R", "5.1k", FP_R, lcsc="C23186")
+    nets[("R42", "1")], nets[("R42", "2")] = "USB_C_DP", "USB_DP"
+    nets[("R43", "1")], nets[("R43", "2")] = "USB_C_DN", "USB_DN"
+    part("R42", "Device:R", "0", FP_R, lcsc="C21189")
+    part("R43", "Device:R", "0", FP_R, lcsc="C21189")
+    nets[("C20", "1")], nets[("C20", "2")] = "VBUS", "GND"
+    part("C20", "Device:C", "100nF", FP_C, lcsc="C14663")
+    nets[("D1", "1")], nets[("D1", "2")] = "+5V", "VBUS"   # 1 = catodo, 2 = anodo
+    part("D1", "Device:D_Schottky", "SS14", "Diode_SMD:D_SMA", lcsc="C2480")
+
     for i in range(1, 5):
-        parts.append(dict(ref=f"H{i}", sym="Mechanical:MountingHole", value="MountingHole_M3",
-                          fp="MountingHole:MountingHole_3.2mm_M3", npins=0))
+        part(f"H{i}", "Mechanical:MountingHole", "MountingHole_M3", "MountingHole:MountingHole_3.2mm_M3")
     return parts, nets
 
 
-# ---------------------------------------------------------------- S-expression helpers
+# ---------------------------------------------------------------- S-expression
 def extract_block(text, start):
     depth, i, instr = 0, start, False
     while True:
@@ -127,15 +219,36 @@ def extract_block(text, start):
         i += 1
 
 
-def lib_symbol(libid):
-    lib, name = libid.split(":")
-    text = open(os.path.join(SYMDIR, lib + ".kicad_sym"), encoding="utf-8").read()
+_LIBCACHE = {}
+
+
+def _raw_symbol(lib, name):
+    if lib not in _LIBCACHE:
+        _LIBCACHE[lib] = open(os.path.join(SYMDIR, lib + ".kicad_sym"), encoding="utf-8").read()
+    text = _LIBCACHE[lib]
     start = text.index(f'\t(symbol "{name}"\n')
-    block = extract_block(text, start + 1)
+    return extract_block(text, start + 1)
+
+
+def lib_symbol(libid):
+    """Bloco do símbolo (achatado se usar extends) e pinos {número: (x, y, ângulo)}."""
+    lib, name = libid.split(":")
+    block = _raw_symbol(lib, name)
+    m = re.search(r'\(extends "([^"]+)"\)', block)
+    if m:
+        parent = m.group(1)
+        pblock = _raw_symbol(lib, parent)
+        # propriedades do filho + unidades gráficas/pinos do pai
+        props = re.findall(r'\n\t\t\(property .*?\n\t\t\)', block, re.S)
+        body = pblock
+        body = re.sub(r'\n\t\t\(property .*?\n\t\t\)', '', body, flags=re.S)
+        body = body.replace(f'(symbol "{parent}_', f'(symbol "{name}_')
+        head, rest = body.split("\n", 1)
+        block = head.replace(f'(symbol "{parent}"', f'(symbol "{name}"') + "".join(props) + "\n" + rest
     pins = {}
-    for m in re.finditer(r'\(pin \w+ \w+\s*\(at ([-\d.]+) ([-\d.]+) (\d+)\)\s*\(length ([\d.]+)\)'
-                         r'.*?\(number "([^"]+)"', block, re.S):
-        pins[int(m.group(5))] = (float(m.group(1)), float(m.group(2)), int(m.group(3)))
+    for pm in re.finditer(r'\(pin \w+ \w+\s*\(at ([-\d.]+) ([-\d.]+) (\d+)\)\s*\(length ([\d.]+)\)'
+                          r'.*?\(number "([^"]+)"', block, re.S):
+        pins[pm.group(5)] = (float(pm.group(1)), float(pm.group(2)), int(pm.group(3)))
     block = block.replace(f'(symbol "{name}"', f'(symbol "{libid}"', 1)
     return block, pins
 
@@ -147,6 +260,42 @@ def fmt(v):
 
 EFF = '(effects (font (size 1.27 1.27)))'
 EFF_HIDE = '(effects (font (size 1.27 1.27)) (hide yes))'
+STUB = 5.08
+# ângulo do pino -> direção do toco (no desenho, y cresce para baixo) e ângulo do rótulo
+STUB_DIR = {0: (-1, 0, 180), 180: (1, 0, 0), 90: (0, 1, 270), 270: (0, -1, 90)}
+
+
+def sch_place(parts):
+    """Posição de cada símbolo numa folha A2 (grade de 1,27 mm)."""
+    place = {}
+    by = {p["ref"]: p for p in parts}
+    # linhas por canal: borne, R série, pull-up, 1 nF
+    for k, name in enumerate(BUTTON_ORDER):
+        y = 38.1 + k * 20.32
+        place[f"J{10 + k}"] = (50.8, y)
+        place[f"R{1 + k}"] = (101.6, y)
+        place[f"R{21 + k}"] = (127.0, y)
+        place[f"C{1 + k}"] = (152.4, y)
+    for gi, (ref, _) in enumerate(ESD_GROUPS):
+        place[ref] = (228.6, 50.8 + gi * 50.8)
+        place[f"C{21 + gi}"] = (279.4, 50.8 + gi * 50.8)
+    place["J1"] = (355.6, 101.6)
+    place["J3"] = (457.2, 101.6)
+    place["J2"] = (355.6, 190.5)
+    place["J4"] = (355.6, 228.6)
+    place["J5"] = (393.7, 317.5)
+    place["U6"] = (469.9, 304.8)
+    place["R40"] = (431.8, 381.0)
+    place["R41"] = (444.5, 381.0)
+    place["R42"] = (508.0, 292.1)
+    place["R43"] = (533.4, 292.1)
+    place["C20"] = (508.0, 342.9)
+    place["D1"] = (533.4, 368.3)
+    for i in range(1, 5):
+        place[f"H{i}"] = (254.0 + (i - 1) * 20.32, 393.7)
+    missing = [r for r in by if r not in place]
+    assert not missing, missing
+    return place
 
 
 def build_schematic(parts, nets):
@@ -155,71 +304,79 @@ def build_schematic(parts, nets):
     for p in parts:
         if p["sym"] not in syms:
             syms[p["sym"]] = lib_symbol(p["sym"])
+    place = sch_place(parts)
     out = []
-    out.append(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0")')
-    out.append(f'  (uuid "{root}") (paper "A3")')
-    out.append(f'  (title_block (title "{TITLE}") (date "2026-12-06") (rev "{REV}")'
-               f' (comment 1 "Carrier for ESP32-S3-DevKitC-1 v1.1 (2x 1x22 female sockets, rows 22.86 mm apart)")'
-               f' (comment 2 "Pin map: docs/pinout.md. Buttons active-low, internal pull-ups (no resistors)")'
-               f' (comment 3 "Generated by hardware/scripts/gen_schematic.py - do not edit by hand"))')
+    out.append('(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0")')
+    out.append(f'  (uuid "{root}") (paper "A2")')
+    out.append(f'  (title_block (title "{TITLE}") (date "{DATE}") (rev "{REV}")'
+               ' (comment 1 "Carrier para ESP32-S3-DevKitC-1 (fileiras a 22,86 mm) e YD-ESP32-S3 (25,4 mm)")'
+               ' (comment 2 "Mapa de pinos: docs/pinout.md. Botões ativos em nível baixo (pull-up interno)")'
+               ' (comment 3 "Gerado por hardware/scripts/gen_schematic.py - não edite à mão"))')
     out.append("  (lib_symbols")
     for libid, (block, _) in syms.items():
         out.append(block)
     out.append("  )")
 
-    # placement on an A3 sheet (all on the 1.27 mm grid)
-    place = {"J1": (76.2, 101.6), "J3": (165.1, 101.6), "J2": (165.1, 190.5)}
-    btn_parts = [p for p in parts if p["ref"].startswith("J") and p["npins"] == 2]
-    for k, p in enumerate(btn_parts):
-        col, row = divmod(k, 9)
-        place[p["ref"]] = (254.0 + col * 76.2, 50.8 + row * 22.86)
-    for i in range(1, 5):
-        place[f"H{i}"] = (127.0 + (i - 1) * 20.32, 254.0)
-
     items = []
+    points = {}   # (x, y) -> dono, para detectar pontas coincidentes por engano
     for p in parts:
         ref = p["ref"]
         sx, sy = place[ref]
         block, pins = syms[p["sym"]]
         su = uid("sym-" + ref)
+        inbom = "no" if ref.startswith("H") else "yes"
+        dnp = "yes" if p["dnp"] else "no"
         lines = [f'  (symbol (lib_id "{p["sym"]}") (at {fmt(sx)} {fmt(sy)} 0) (unit 1)'
-                 f' (exclude_from_sim no) (in_bom {"no" if ref.startswith("H") else "yes"})'
-                 f' (on_board yes) (dnp no) (fields_autoplaced yes) (uuid "{su}")']
+                 f' (exclude_from_sim no) (in_bom {inbom}) (on_board yes) (dnp {dnp})'
+                 f' (fields_autoplaced yes) (uuid "{su}")']
         top = max([py for (_, py, _) in pins.values()] + [0])
-        lines.append(f'    (property "Reference" "{ref}" (at {fmt(sx)} {fmt(sy - top - 5.08)} 0) {EFF})')
-        lines.append(f'    (property "Value" "{p["value"]}" (at {fmt(sx)} {fmt(sy - top - 2.54)} 0) {EFF})')
+        lines.append(f'    (property "Reference" "{ref}" (at {fmt(sx + 2.54)} {fmt(sy - top - 7.62)} 0) {EFF})')
+        lines.append(f'    (property "Value" "{p["value"]}" (at {fmt(sx + 2.54)} {fmt(sy - top - 5.08)} 0) {EFF})')
         lines.append(f'    (property "Footprint" "{p["fp"]}" (at {fmt(sx)} {fmt(sy)} 0) {EFF_HIDE})')
         lines.append(f'    (property "Datasheet" "~" (at {fmt(sx)} {fmt(sy)} 0) {EFF_HIDE})')
+        lines.append(f'    (property "LCSC" "{p.get("lcsc", "")}" (at {fmt(sx)} {fmt(sy)} 0) {EFF_HIDE})')
         if "button" in p:
             lines.append(f'    (property "Button" "{p["button"]} (GPIO{p["gpio"]})" '
                          f'(at {fmt(sx + 2.54)} {fmt(sy + 5.08)} 0) (effects (font (size 1.27 1.27)) (justify left)))')
-        for n in sorted(pins):
+        for n in pins:
             lines.append(f'    (pin "{n}" (uuid "{uid(f"pin-{ref}-{n}")}"))')
         lines.append(f'    (instances (project "{PROJ}" (path "/{root}" (reference "{ref}") (unit 1))))')
         lines.append("  )")
         items.append("\n".join(lines))
-        # pins: stub + global label, or no_connect
-        for n, (px, py, ang) in sorted(pins.items()):
-            assert ang == 0
-            x, y = sx + px, sy - py
+        done = {}
+        for n, (px, py, ang) in pins.items():
+            x, y = round(sx + px, 4), round(sy - py, 4)
             net = nets.get((ref, n))
+            if (x, y) in done:   # pinos empilhados (USB-C): mesma rede obrigatória
+                assert done[(x, y)] == net, (ref, n, net, done[(x, y)])
+                continue
+            done[(x, y)] = net
             if net is None:
                 items.append(f'  (no_connect (at {fmt(x)} {fmt(y)}) (uuid "{uid(f"nc-{ref}-{n}")}"))')
                 continue
-            x2 = x - 5.08
-            items.append(f'  (wire (pts (xy {fmt(x)} {fmt(y)}) (xy {fmt(x2)} {fmt(y)})) '
+            dx, dy, lang = STUB_DIR[ang]
+            x2, y2 = round(x + dx * STUB, 4), round(y + dy * STUB, 4)
+            for q in ((x, y), (x2, y2)):
+                assert q not in points, f"ponto repetido {q}: {ref}.{n} e {points[q]}"
+                points[q] = f"{ref}.{n}"
+            just = {0: "left", 180: "right", 90: "left", 270: "right"}[lang]
+            items.append(f'  (wire (pts (xy {fmt(x)} {fmt(y)}) (xy {fmt(x2)} {fmt(y2)})) '
                          f'(stroke (width 0) (type default)) (uuid "{uid(f"w-{ref}-{n}")}"))')
-            items.append(f'  (global_label "{net}" (shape passive) (at {fmt(x2)} {fmt(y)} 180)'
-                         f' (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify right))'
+            items.append(f'  (global_label "{net}" (shape passive) (at {fmt(x2)} {fmt(y2)} {lang})'
+                         f' (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify {just}))'
                          f' (uuid "{uid(f"gl-{ref}-{n}")}")'
-                         f' (property "Intersheetrefs" "${{INTERSHEET_REFS}}" (at {fmt(x2)} {fmt(y)} 0)'
+                         f' (property "Intersheetrefs" "${{INTERSHEET_REFS}}" (at {fmt(x2)} {fmt(y2)} 0)'
                          f' {EFF_HIDE}))')
     out.extend(items)
     notes = [
-        (40.64, 30.48, "ESP32-S3-DevKitC-1 v1.1 plugs into J1 + J3 (female 1x22, 2.54 mm). Rows 22.86 mm apart."),
-        (40.64, 35.56, "J1/J3 pin numbers = DevKitC-1 header numbers (pin 1 at antenna end; USB-C at pin 22 end)."),
-        (40.64, 40.64, "Buttons: JST-XH 2P, pin 1 = GPIO (active low, internal pull-up), pin 2 = GND."),
-        (127.0, 182.88, "EXP: future I2C OLED. 1=3V3 2=GND 3=SDA(GPIO41) 4=SCL(GPIO42)"),
+        (25.4, 15.24, "Canal de botão: borne (1 = sinal, 2 = GND) -> SRV05-4 (VCC no 3V3) -> R série 330 R -> GPIO."),
+        (25.4, 19.05, "Pull-up 10k e 1 nF: footprints NÃO montados (DNP). O firmware usa o pull-up interno."),
+        (330.2, 30.48, "J1 + J3: DevKitC-1 (fileiras a 22,86 mm, J3 pinos pares) ou YD-ESP32-S3 (25,4 mm, J3 ímpares)."),
+        (330.2, 34.29, "Números = pinos da DevKit (pino 1 no lado da antena). J3 2x22: pino n da DevKit = 2n-1 e 2n."),
+        (330.2, 215.9, "JLF: JST NH B5P-SHF-1AA. 1 = GND, 2 = Baixo, 3 = Cima, 4 = Direita, 5 = Esquerda (conferir)."),
+        (381.0, 273.05, "USB-C da carrier -> USBLC6-2SC6 -> 0 R (DNP-able) -> GPIO20/19 (D+/D-) pelos pinos J3-19/20."),
+        (381.0, 276.86, "VBUS -> SS14 -> 5V da DevKit (J1-21): impede retorno se a USB da própria DevKit também for ligada."),
+        (381.0, 280.67, "Não ligue a USB nativa da DevKit e a USB-C da carrier ao mesmo tempo (as duas vão no mesmo par D+/D-)."),
     ]
     for (x, y, t) in notes:
         out.append(f'  (text "{t}" (exclude_from_sim no) (at {fmt(x)} {fmt(y)} 0)'
@@ -227,22 +384,29 @@ def build_schematic(parts, nets):
     out.append('  (sheet_instances (path "/" (page "1")))')
     out.append("  (embedded_fonts no)")
     out.append(")")
-    with open(os.path.join(HW, PROJ + ".kicad_sch"), "w") as f:
+    with open(os.path.join(HW, PROJ + ".kicad_sch"), "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
+
+
+SYM_LIBS = ("Connector_Generic", "Connector", "Device", "Power_Protection", "Mechanical")
+FP_LIBS = ("Connector_PinSocket_2.54mm", "Connector_PinHeader_2.54mm", "Connector_USB", "TerminalBlock_Phoenix",
+           "Resistor_SMD", "Capacitor_SMD", "Package_TO_SOT_SMD", "Diode_SMD", "MountingHole")
 
 
 def write_tables():
     with open(os.path.join(HW, "sym-lib-table"), "w") as f:
         f.write('(sym_lib_table\n  (version 7)\n')
-        for lib in ("Connector_Generic", "Mechanical"):
+        for lib in SYM_LIBS:
             f.write(f'  (lib (name "{lib}")(type "KiCad")(uri "${{KICAD9_SYMBOL_DIR}}/{lib}.kicad_sym")'
                     f'(options "")(descr ""))\n')
         f.write(")\n")
     with open(os.path.join(HW, "fp-lib-table"), "w") as f:
         f.write('(fp_lib_table\n  (version 7)\n')
-        for lib in ("Connector_PinSocket_2.54mm", "Connector_PinHeader_2.54mm", "Connector_JST", "MountingHole"):
+        for lib in FP_LIBS:
             f.write(f'  (lib (name "{lib}")(type "KiCad")(uri "${{KICAD9_FOOTPRINT_DIR}}/{lib}.pretty")'
                     f'(options "")(descr ""))\n')
+        f.write(f'  (lib (name "{PROJ}")(type "KiCad")(uri "${{KIPRJMOD}}/{PROJ}.pretty")'
+                f'(options "")(descr "Footprints gerados por scripts/gen_footprints.py"))\n')
         f.write(")\n")
 
 
@@ -264,7 +428,7 @@ def write_project():
                           "solder_mask_to_copper_clearance": 0.0, "min_connection": 0.0,
                           "min_microvia_diameter": 0.2, "min_microvia_drill": 0.1,
                           "min_resolved_spokes": 1, "max_error": 0.005, "use_height_for_length_calcs": True},
-                "track_widths": [0.0, 0.25, 0.6],
+                "track_widths": [0.0, 0.25, 0.4, 0.6],
                 "via_dimensions": [{"diameter": 0.0, "drill": 0.0}, {"diameter": 0.6, "drill": 0.3}],
                 "rule_severities": {"lib_footprint_mismatch": "warning", "lib_footprint_issues": "warning"},
             },
@@ -272,8 +436,7 @@ def write_project():
         "net_settings": {
             "classes": [nc("Default", 0.25), nc("Power", 0.6)],
             "meta": {"version": 4},
-            "netclass_patterns": [{"netclass": "Power", "pattern": "+3V3"},
-                                  {"netclass": "Power", "pattern": "GND"}],
+            "netclass_patterns": [{"netclass": "Power", "pattern": p} for p in ("+3V3", "+5V", "VBUS", "GND")],
         },
         "meta": {"filename": PROJ + ".kicad_pro", "version": 3},
         "pcbnew": {"page_layout_descr_file": ""},
@@ -289,4 +452,4 @@ if __name__ == "__main__":
     write_tables()
     write_project()
     build_schematic(parts, nets)
-    print(f"schematic: {len(parts)} parts, {len(set(nets.values()))} nets")
+    print(f"esquemático: {len(parts)} peças, {len(set(nets.values()))} redes")

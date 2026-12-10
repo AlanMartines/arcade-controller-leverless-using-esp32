@@ -1,0 +1,9 @@
+{
+  "name": "leverless-web",
+  "private": true,
+  "type": "module",
+  "description": "Páginas do configurador (Wi-Fi e WebHID). Testes: node --test (de dentro desta pasta).",
+  "scripts": {
+    "test": "node --test"
+  }
+}

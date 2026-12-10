@@ -9,8 +9,17 @@ uint32_t Debouncer::update(uint32_t raw, uint32_t nowUs) {
     }
   }
 
-  const uint32_t changed = (raw ^ state_) & ~locked_;
+  uint32_t changed = (raw ^ state_) & ~locked_;
   if (changed == 0) return state_;
+
+  if (confirm_ != nullptr) {
+    // Só vale o bit que ainda está no nível novo na segunda leitura.
+    const uint32_t again = confirm_(confirmCtx_);
+    const uint32_t kept = changed & ~(again ^ raw);
+    rejected_ += static_cast<uint32_t>(__builtin_popcount(changed & ~kept));
+    changed = kept;
+    if (changed == 0) return state_;
+  }
 
   state_ ^= changed;
   if (holdoffUs_ > 0) {

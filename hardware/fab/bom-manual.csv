@@ -1,0 +1,8 @@
+Comment,Designator,Footprint,LCSC Part # (sugerido),Quantity,Montagem
+1nF 50V X7R 0603 (filtro opcional),"C1,C2,C3,C4,C5,C6,C7,C8,C9,C10,C11,C12,C13,C14,C15,C16,C17",C_0603_1608Metric,C1588,17,"não montar (DNP, opcional)"
+10k 1% 0603 (pull-up opcional),"R21,R22,R23,R24,R25,R26,R27,R28,R29,R30,R31,R32,R33,R34,R35,R36,R37",R_0603_1608Metric,C25804,17,"não montar (DNP, opcional)"
+"Barra fêmea 1x22 2,54 mm, 8,5 mm de altura",J1,PinSocket_1x22_P2.54mm_Vertical,,1,solda manual (THT)
+"Barra de pinos macho 1x4 2,54 mm",J2,PinHeader_1x04_P2.54mm_Vertical,,1,solda manual (THT)
+"Barra fêmea 2x22 2,54 mm, 8,5 mm de altura",J3,PinSocket_2x22_P2.54mm_Vertical,,1,solda manual (THT)
+"JST NH B5P-SHF-1AA (5 vias, entrada por cima)",J4,JST_NH_B5P-SHF-1AA_1x05_P2.50mm_Vertical,C265087,1,solda manual (THT)
+"Borne de parafuso 2 vias 3,5 mm (KF350-3.5-2P ou equivalente)","J10,J11,J12,J13,J14,J15,J16,J17,J18,J19,J20,J21,J22,J23,J24,J25,J26","TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal",C474892,17,solda manual (THT)

@@ -36,12 +36,16 @@ struct XInputReport {
 constexpr uint8_t kXInputReportSize = 20;
 
 XInputReport buildXInputReport(uint32_t cleaned, DpadMode mode);
+// Byte de subtipo no descritor de classe do XInput (XInputSubtype da config):
+// 0x01 = gamepad, 0x03 = arcade stick (valores do XInputDescriptors.h do GP2040-CE).
+uint8_t xinputSubtypeByte(uint8_t subtype);
 // Bytes no formato do controle de Xbox 360: [0x00][0x14][botões LE]...
 void packXInput(const XInputReport& r, uint8_t* out);  // kXInputReportSize bytes
 
 // ------------------------------------------------------------ Switch ----
 //   B1=B  B2=A  B3=Y  B4=X  L1=L  R1=R  L2=ZL  R2=ZR
 //   S1=−  S2=+  L3/R3=analógicos  A1=Home
+//   Capture = btn::CAPTURE (camada S1+S2 + R3, só no modo Switch: hotkeys.h)
 namespace sbtn {
 constexpr uint16_t Y = 1u << 0, B = 1u << 1, A = 1u << 2, X = 1u << 3, L = 1u << 4,
                    R = 1u << 5, ZL = 1u << 6, ZR = 1u << 7, MINUS = 1u << 8,

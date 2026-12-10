@@ -1,8 +1,8 @@
 // Menu no display OLED, navegado pelos próprios botões.
 //
 // Abrir: segure S1 (Select) + S2 (Start), sem outro botão, por 2 segundos.
-//        Com a trava de Select/Start/Home ligada, o menu não abre (evita
-//        abrir sem querer no meio de uma partida de torneio).
+//        Com a trava (modo torneio) ligada, o menu não abre. Sem display
+//        (oledBegin() falhou) o firmware não chama o menu: nada abre.
 // No menu:  ↑ ↓  escolhe o item      ← →  muda o valor
 //           B1   confirma / entra    B2   volta (no menu principal: sai)
 // Enquanto o menu está aberto o jogo recebe tudo solto. Ao sair, os botões
@@ -10,14 +10,19 @@
 // e a configuração é salva uma vez só. Sem nenhum botão por 60 s, o menu
 // fecha sozinho.
 //
-// Os botões chegam já com o giro das direções (alavanca de lado): ↑ é sempre
-// o ↑ de quem joga.
+// Os botões chegam já com a orientação aplicada (alavanca de lado ou
+// espelhada): ↑ é sempre o ↑ de quem joga.
+//
+// Telas: principal (valores com ← →), remapeamento, histórico de entradas
+// (B1 limpa), telemetria (← → percorre os 17 botões com nome e GPIO; B1
+// zera) e as confirmações de Wi-Fi e fábrica.
 #pragma once
 
 #include <stddef.h>
 #include <stdint.h>
 
 #include "config.h"
+#include "input_history.h"
 
 constexpr uint32_t kMenuHoldUs = 2000000;         // S1+S2 até abrir
 constexpr uint32_t kMenuIdleUs = 60000000;        // fecha sozinho sem uso
@@ -33,6 +38,7 @@ enum class MenuCommand : uint8_t {
   WebMode,         // fechou pedindo o modo configuração por Wi-Fi
   Factory,         // fechou pedindo o padrão de fábrica
   ResetTelemetry,  // continua aberto: zere os contadores
+  ClearHistory,    // continua aberto: limpe o histórico de entradas
 };
 
 // Números da tela de telemetria (o menu só mostra).
@@ -40,8 +46,11 @@ struct MenuInfo {
   const char* version = "";
   uint32_t loopsPerSecond = 0;
   uint32_t maxGapUs = 0;
+  uint32_t loopP99Us = 0;             // Telemetry::loopHistogram().percentile(99)
   const uint32_t* presses = nullptr;  // kButtons valores, ou nullptr
   const uint32_t* bounces = nullptr;
+  const int8_t* gpio = nullptr;       // GPIO de cada botão (-1 = sem pino), ou nullptr
+  const InputHistory* history = nullptr;
 };
 
 // Texto pronto para o display: só maiúsculas, dígitos e alguns sinais.
@@ -59,13 +68,16 @@ class Menu {
   bool isOpen() const { return open_; }
   // Muda a cada mudança de tela, cursor ou valor: redesenhe quando mudar.
   uint32_t revision() const { return revision_; }
-  // true na tela de telemetria (os números mudam sozinhos).
-  bool showsTelemetry() const { return open_ && screen_ == Screen::Telemetry; }
+  // true nas telas de telemetria e de histórico (os números mudam sozinhos):
+  // redesenhe a cada ~250 ms.
+  bool showsTelemetry() const {
+    return open_ && (screen_ == Screen::Telemetry || screen_ == Screen::History);
+  }
 
   void render(const Config& cfg, const MenuInfo& info, MenuView& v) const;
 
  private:
-  enum class Screen : uint8_t { Main, Remap, Telemetry, ConfirmWeb, ConfirmFactory };
+  enum class Screen : uint8_t { Main, Remap, History, Telemetry, ConfirmWeb, ConfirmFactory };
 
   void openMenu(uint32_t held, uint32_t nowUs, const Config& cfg);
   void close(uint32_t held, MenuCommand reason, MenuCommand& cmd);
@@ -83,6 +95,7 @@ class Menu {
   Screen screen_ = Screen::Main;
   uint8_t cursor_ = 0;       // item do menu principal
   uint8_t remapCursor_ = 0;  // botão físico na tela de remapeamento
+  uint8_t telemetryCursor_ = 0;  // botão mostrado na telemetria
   InputMode openMode_ = InputMode::Hid;
   uint32_t revision_ = 0;
 };
@@ -92,3 +105,4 @@ const char* socdName(SocdMode m);
 const char* modeName(InputMode m);
 const char* dpadName(DpadMode m);
 const char* buttonName(uint8_t bit);  // bit de buttons.h; "--" se fora
+const char* orientationName(uint8_t o);  // "0", "90"... "E 270" (E = espelhado)

@@ -1,0 +1,49 @@
+{
+  "nome": "hitbox",
+  "descricao": "Formato Hit Box: 3 direções em linha (RIGHT mais baixo), mão direita em 2 fileiras escalonadas, UP para o polegar, auxiliares numa fileira no topo. Passo de ~29 mm entre botões de 24 mm (F500/Flatbox, ver docs/pesquisa-case.md). Também guarda o layout do arcade stick (--alavanca).",
+  "contorno_mm": [-37.5, 210.5, -126.0, 74.0],
+  "botoes": {
+    "LEFT": [0.0, 0.0, 24],
+    "DOWN": [29.0, 0.0, 24],
+    "RIGHT": [55.5, -11.5, 24],
+    "B3": [90.5, 0.0, 24],
+    "B4": [117.0, 11.5, 24],
+    "R1": [146.0, 11.5, 24],
+    "L1": [175.0, 11.5, 24],
+    "B1": [85.0, -31.0, 24],
+    "B2": [111.5, -19.5, 24],
+    "R2": [140.5, -19.5, 24],
+    "L2": [169.5, -19.5, 24],
+    "UP": [73.0, -64.5, 30],
+    "S1": [40.0, 48.0, 24],
+    "S2": [72.0, 48.0, 24],
+    "A1": [104.0, 48.0, 24],
+    "L3": [136.0, 48.0, 24],
+    "R3": [168.0, 48.0, 24]
+  },
+  "oled": [-5.0, 44.0],
+  "alavanca": {
+    "descricao": "Sanwa JLF à esquerda + Vewlix de 8 botões de 30 mm (DXF aberto JasensCustoms/FightStickLayoutProject, derivado do slagcoin), relativo ao centro da haste; auxiliares de 24 mm numa fileira atrás (escolha de projeto).",
+    "centro": [15.5, 0.0],
+    "y0": -144.0,
+    "y1": 80.0,
+    "vewlix": {
+      "B3": [66.0, 10.0],
+      "B4": [99.0, 24.0],
+      "R1": [135.0, 24.0],
+      "L1": [171.0, 24.0],
+      "B1": [59.0, -28.0],
+      "B2": [92.0, -15.0],
+      "R2": [128.0, -15.0],
+      "L2": [164.0, -15.0]
+    },
+    "auxiliares": {
+      "S1": [60.0, 61.0],
+      "S2": [92.0, 61.0],
+      "A1": [124.0, 61.0],
+      "L3": [156.0, 61.0],
+      "R3": [188.0, 61.0]
+    },
+    "oled": [75.0, -85.0]
+  }
+}

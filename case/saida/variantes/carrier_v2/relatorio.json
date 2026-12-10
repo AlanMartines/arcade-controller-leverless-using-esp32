@@ -1,0 +1,278 @@
+{
+  "menor_folga_entre_abas_mm": 1.16,
+  "par_mais_proximo": [
+    "B3",
+    "B2"
+  ],
+  "passo_left_down_mm": 29.0,
+  "base_mm": [
+    248.0,
+    249.0,
+    52.4
+  ],
+  "tampo_mm": [
+    248.0,
+    249.0,
+    27.5
+  ],
+  "tampo": {
+    "espessura_mm": 4.0,
+    "chapa_na_trava_mm": 2.5,
+    "profundidade_do_rebaixo_mm": 1.5
+  },
+  "nervuras": {
+    "horizontais": {
+      "passo_mm": 51.5,
+      "linhas_mm": [
+        -146.7,
+        -95.2,
+        -43.7,
+        7.8,
+        59.3
+      ],
+      "comprimento_mm": 855.0,
+      "trechos": 9
+    },
+    "verticais": {
+      "passo_mm": 53.0,
+      "linhas_mm": [
+        -18.2,
+        34.8,
+        87.8,
+        140.8,
+        193.8
+      ],
+      "comprimento_mm": 920.5,
+      "trechos": 9
+    },
+    "largura_mm": 2.0,
+    "altura_mm": 6.0
+  },
+  "interferencias_mm3": {
+    "botoes_x_zona_placa_e_fios": 0.0,
+    "botoes_x_base": 0.0,
+    "botoes_x_tampo": 0.0,
+    "botoes_x_eletronica": 0.0,
+    "eletronica_x_base": 0.0,
+    "eletronica_x_tampo": 0.0,
+    "tampo_x_base": 0.0,
+    "base_x_zona_placa_e_fios": 0.0,
+    "corpo_e_terminais_x_tampo": 0.0,
+    "envelope_travas_e_corpo_x_tampo": 0.0,
+    "espaco_dos_fios_sob_botoes_x_base": 0.0,
+    "espaco_dos_fios_sob_botoes_x_zona_placa_e_fios": 0.0,
+    "pes_x_base": 0.0,
+    "guia_de_luz_x_eletronica": 0.0,
+    "guia_de_luz_x_tampo": 0.0,
+    "guia_de_luz_x_botoes": 0.0,
+    "tubo_da_guia_x_espaco_dos_botoes": 0.0
+  },
+  "folga_terminais_ao_fundo_mm": 20.0,
+  "folga_eletronica_ao_tampo_mm": 3.0,
+  "placa_de_expansao": {
+    "modelo": "carrier v2 do projeto (hardware/)",
+    "placa_mm": [
+      120.0,
+      88.0,
+      1.6
+    ],
+    "canto_no_case_mm": [
+      -19.5,
+      100.5,
+      -170.8,
+      -82.8
+    ],
+    "parafusos": "4 x M3 x 8 auto-atarraxante",
+    "altura_dos_suportes_mm": 7.0
+  },
+  "usb_c_da_placa": {
+    "parede": "frente",
+    "x_mm": 64.5,
+    "boca_ate_face_externa_mm": 3.2,
+    "z_centro_mm": 10.2,
+    "portas_da_devkitc1_ate_parede_mm": 0.38
+  },
+  "lastro": {
+    "cavidade_mm": [
+      120.0,
+      195.0,
+      -160.0,
+      -90.0
+    ],
+    "chapa_maxima_mm": [
+      74.0,
+      69.0,
+      3.0
+    ],
+    "altura_moldura_mm": 3.5,
+    "fundo_sob_o_lastro_mm": 2.4
+  },
+  "pes": {
+    "posicoes_mm": [
+      [
+        -22.5,
+        -160.0
+      ],
+      [
+        195.5,
+        -160.0
+      ],
+      [
+        -22.5,
+        59.0
+      ],
+      [
+        195.5,
+        59.0
+      ]
+    ],
+    "sapata_mm": [
+      16.0,
+      3.0
+    ],
+    "pino_mm": [
+      11.7,
+      0.7
+    ],
+    "rebaixo_na_base_mm": [
+      12.0,
+      1.0
+    ]
+  },
+  "guia_de_luz": {
+    "led_na_devkit_mm": [
+      25.0,
+      14.0
+    ],
+    "posicao_no_case_mm": [
+      40.5,
+      -140.6
+    ],
+    "bastao_mm": [
+      5.0,
+      33.3
+    ],
+    "cabeca_mm": [
+      7.0,
+      1.0
+    ],
+    "furo_no_tampo_mm": 5.3,
+    "ponta_acima_do_led_mm": 1.0,
+    "tubo_ate_mm": 26.5,
+    "led_mm": 19.7
+  },
+  "ressaltos": [
+    [
+      -32.5,
+      69.0
+    ],
+    [
+      205.5,
+      69.0
+    ],
+    [
+      205.5,
+      -170.0
+    ],
+    [
+      86.5,
+      69.0
+    ],
+    [
+      205.5,
+      -50.5
+    ],
+    [
+      -32.5,
+      -50.5
+    ],
+    [
+      146.5,
+      -170.0
+    ]
+  ],
+  "altura_total_mm": 56.4,
+  "altura_total_com_pes_mm": 59.4,
+  "centro_usb_acima_do_fundo_mm": 10.2,
+  "variante": "carrier_v2",
+  "layout": "hitbox",
+  "gabarito_arte": {
+    "arquivo": "gabarito_arte.svg",
+    "posicao": "face de cima do tampo",
+    "linha_de_corte_mm": [
+      244.0,
+      245.0
+    ],
+    "raio_canto_mm": 4.0,
+    "sangria_mm": 3.0,
+    "zona_segura_mm": 3.0,
+    "furos": 25,
+    "janela_display": false,
+    "parafusos_que_viram_entalhe_na_borda": 7,
+    "furos_fora_da_linha_de_corte": []
+  },
+  "massa": {
+    "hipotese_impressao": {
+      "material": "PETG 1,27 g/cm³",
+      "casca_mm": 1.6,
+      "preenchimento": 0.25,
+      "pes": "TPU 95A a 100 %"
+    },
+    "itens_g": {
+      "base": 333.0,
+      "tampo": 291.6,
+      "pes_tpu": 3.3,
+      "guia_de_luz": 0.9,
+      "botao_LEFT": 7.4,
+      "botao_DOWN": 7.4,
+      "botao_RIGHT": 7.4,
+      "botao_B3": 7.4,
+      "botao_B4": 7.4,
+      "botao_R1": 7.4,
+      "botao_L1": 7.4,
+      "botao_B1": 7.4,
+      "botao_B2": 7.4,
+      "botao_R2": 7.4,
+      "botao_L2": 7.4,
+      "botao_UP": 10.0,
+      "botao_S1": 7.4,
+      "botao_S2": 7.4,
+      "botao_A1": 7.4,
+      "botao_L3": 7.4,
+      "botao_R3": 7.4,
+      "carrier_v2_com_bornes": 55.0,
+      "devkit": 10.0,
+      "parafusos_da_placa": 2.8,
+      "fios": 25.0,
+      "insertos_m3": 2.8,
+      "parafusos_m3": 4.2,
+      "lastro_aco_maximo": 120.2
+    },
+    "total_sem_lastro_g": 857,
+    "total_com_lastro_g": 977,
+    "centro_de_gravidade_sem_lastro_mm": [
+      83.3,
+      -53.1,
+      29.1
+    ],
+    "centro_de_gravidade_com_lastro_mm": [
+      92.4,
+      -62.0,
+      25.7
+    ],
+    "centro_do_contorno_mm": [
+      86.5,
+      -50.5
+    ],
+    "referencia_g": {
+      "Hit Box Beast Box (hitboxarcade.com)": 1700
+    },
+    "obs": "estimativa: peças impressas pelo volume do modelo; componentes comprados pelas massas de MASSA_G (botões e alavanca de revendedores, o resto estimado). z a partir da face de cima do fundo."
+  },
+  "malhas": {
+    "base.stl": "estanque",
+    "base.3mf": "estanque",
+    "tampo.stl": "estanque",
+    "tampo.3mf": "estanque"
+  }
+}

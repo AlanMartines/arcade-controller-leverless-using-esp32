@@ -5,18 +5,27 @@
 //   →  SOCD Última vence    ↓  SOCD Primeira vence
 //   B1 / B2 / B3 / B4       Perfil 1 / 2 / 3 / 4
 //   R1                      Próximo modo de D-pad (D-pad, analógico esq., dir.)
-//   A1 (Home)               Liga/desliga a trava de Select/Start/Home
+//   A1 (Home)               Liga a trava (modo torneio)
+//   R3                      Capture (só no modo Switch; segurado = Capture segurado)
 //
-// Enquanto S1+S2 estão segurados o controle não envia nada ao jogo, e cada
-// botão usado no atalho só volta a valer depois de solto: nada "vaza" para o
-// jogo. A mudança é salva na flash quando S1 ou S2 é solto.
-// Os atalhos leem os botões físicos, antes do remapeamento e da trava.
-// Segurar S1+S2 sozinhos por 2 s abre o menu do OLED (menu.h).
+// Enquanto S1+S2 estão segurados o controle não envia nada ao jogo (a não
+// ser o Capture), e cada botão usado no atalho só volta a valer depois de
+// solto: nada "vaza" para o jogo. A mudança é salva na flash quando S1 ou S2
+// é solto. Os atalhos leem os botões físicos, antes do remapeamento e da trava.
+// Segurar S1+S2 sozinhos por 2 s abre o menu do OLED (menu.h), se houver tela.
+//
+// Trava ligada (modo torneio): a camada não faz NADA — S1+S2 não troca SOCD,
+// perfil nem zera a saída; os botões passam (S1/S2/A1 saem depois, em
+// applyLock). A única saída é segurar S1+S2+A1 por kUnlockHoldUs (2 s):
+// gera Action::Unlock uma vez. Depois de ligar a trava pela camada, é preciso
+// soltar o combo antes de a contagem para destravar começar.
 #pragma once
 
 #include <stdint.h>
 
 #include "config.h"
+
+constexpr uint32_t kUnlockHoldUs = 2000000;
 
 enum class Action : uint8_t {
   None,
@@ -29,17 +38,23 @@ enum class Action : uint8_t {
   Profile3,
   Profile4,
   CycleDpad,
-  ToggleLock,
+  ToggleLock,  // na camada: só liga (com a trava ligada a camada não roda)
+  Unlock,      // S1+S2+A1 segurados por 2 s com a trava ligada
 };
 
 class Hotkeys {
  public:
-  // `held`: máscara física já sem trepidação. Devolve a máscara que segue
-  // para o jogo e, em `action`, o atalho acionado nesta varredura (borda).
-  uint32_t process(uint32_t held, Action& action);
+  // `held`: máscara física já sem trepidação (orientada). `cfg`: trava e modo
+  // USB atuais. Devolve a máscara que segue para o jogo e, em `action`, o
+  // atalho acionado nesta varredura (borda).
+  uint32_t process(uint32_t held, uint32_t nowUs, const Config& cfg, Action& action);
 
-  // true enquanto S1+S2 estão segurados.
+  // true enquanto S1+S2 estão segurados (e a trava está desligada).
   bool layerActive() const { return layer_; }
+
+  // true enquanto o Capture (camada + R3, modo Switch) está segurado: some
+  // btn::CAPTURE à máscara lógica, depois do remapeamento e da trava.
+  bool captureHeld() const { return capture_; }
 
   // true uma única vez, quando a camada de atalhos é fechada depois de ter
   // mudado algo: é a hora de salvar na flash (o jogador não está jogando).
@@ -53,6 +68,11 @@ class Hotkeys {
   bool layer_ = false;
   bool changed_ = false;
   bool saveRequest_ = false;
+  bool capture_ = false;
+  // destravar
+  bool unlockArmed_ = false;  // o combo foi solto desde que a trava ligou
+  bool unlockHolding_ = false;
+  uint32_t unlockStartUs_ = 0;
 };
 
 // Aplica o atalho na configuração; devolve true se algo mudou.

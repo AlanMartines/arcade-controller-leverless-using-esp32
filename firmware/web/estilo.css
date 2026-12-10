@@ -54,7 +54,7 @@ code { font-size: 0.95em; background: rgba(127, 127, 127, 0.14); padding: 0 0.25
 label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
 label.marcar { flex-direction: row; align-items: center; font-weight: 400; }
 select, input { font: inherit; }
-select, input[type="password"] { padding: 0.4rem 0.5rem; border-radius: 6px; border: 1px solid var(--borda); background: #fff; }
+select, input[type="password"], input[type="number"], textarea { padding: 0.4rem 0.5rem; border-radius: 6px; border: 1px solid var(--borda); background: #fff; }
 details { margin: 0.6em 0; }
 summary { cursor: pointer; font-weight: 600; }
 .linha { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -66,3 +66,12 @@ summary { cursor: pointer; font-weight: 600; }
 .botao:disabled { opacity: 0.5; cursor: default; }
 .arquivo { display: inline-flex; flex-direction: row; }
 .arquivo input { display: none; }
+input[type="number"] { max-width: 12rem; }
+input[type="range"] { width: 100%; max-width: 16rem; }
+textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.8em; }
+a.botao { display: inline-block; text-decoration: none; }
+.faixa { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--destaque); color: #fff; }
+.alertas { margin: 0.4rem 0; padding-left: 1.2rem; color: var(--destaque); font-weight: 600; }
+.alertas:empty { display: none; }
+.marca { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #fff; background: var(--destaque); border-radius: 999px; padding: 0.1rem 0.55rem; vertical-align: middle; }
+.remap tr.ruim th { color: var(--destaque); }

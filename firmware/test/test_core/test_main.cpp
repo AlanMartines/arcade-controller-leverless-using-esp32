@@ -174,7 +174,6 @@ void test_boot_combo_input_modes() {
 void test_boot_combo_factory_reset() {
   Config c;
   c.mode = InputMode::XInput;
-  c.lockMenu = true;
   c.active = 2;
   c.profiles[2].socd = SocdMode::Bypass;
   TEST_ASSERT_TRUE(applyBootCombo(S1 | S2 | A1, c));
@@ -266,22 +265,25 @@ void test_hotkey_changes_socd_without_leaking() {
   Hotkeys h;
   Config c;
   Action a;
-  TEST_ASSERT_EQUAL_HEX32(S1, h.process(S1, a));          // só Select: vai para o jogo
-  TEST_ASSERT_EQUAL_HEX32(0, h.process(S1 | S2, a));      // camada aberta
+  uint32_t t = 0;
+  // process(held, a) com relógio que anda 1 ms por chamada
+  auto hp = [&](uint32_t held, Action& act) { return h.process(held, t += 1000, c, act); };
+  TEST_ASSERT_EQUAL_HEX32(S1, hp(S1, a));          // só Select: vai para o jogo
+  TEST_ASSERT_EQUAL_HEX32(0, hp(S1 | S2, a));      // camada aberta
   TEST_ASSERT_TRUE(h.layerActive());
-  TEST_ASSERT_EQUAL_HEX32(0, h.process(S1 | S2 | UP, a));
+  TEST_ASSERT_EQUAL_HEX32(0, hp(S1 | S2 | UP, a));
   TEST_ASSERT_EQUAL(static_cast<int>(Action::SocdUp), static_cast<int>(a));
   TEST_ASSERT_TRUE(applyAction(a, c));
   h.markChanged();
   TEST_ASSERT_EQUAL(static_cast<int>(SocdMode::UpPriority), static_cast<int>(c.profile().socd));
-  TEST_ASSERT_EQUAL_HEX32(0, h.process(S1 | S2 | UP, a));  // segurando: sem repetir
+  TEST_ASSERT_EQUAL_HEX32(0, hp(S1 | S2 | UP, a));  // segurando: sem repetir
   TEST_ASSERT_EQUAL(static_cast<int>(Action::None), static_cast<int>(a));
-  TEST_ASSERT_EQUAL_HEX32(0, h.process(S1 | UP, a));      // soltou Start: Cima e Select presos
+  TEST_ASSERT_EQUAL_HEX32(0, hp(S1 | UP, a));      // soltou Start: Cima e Select presos
   TEST_ASSERT_FALSE(h.layerActive());
   TEST_ASSERT_TRUE(h.takeSaveRequest());
   TEST_ASSERT_FALSE(h.takeSaveRequest());
-  TEST_ASSERT_EQUAL_HEX32(0, h.process(S1, a));
-  TEST_ASSERT_EQUAL_HEX32(UP, h.process(UP, a));          // apertou de novo: vale
+  TEST_ASSERT_EQUAL_HEX32(0, hp(S1, a));
+  TEST_ASSERT_EQUAL_HEX32(UP, hp(UP, a));          // apertou de novo: vale
 }
 
 void test_hotkey_profiles_dpad_and_lock() {
@@ -348,31 +350,31 @@ void test_switch_report() {
 // ---------- giro das direções (alavanca montada de lado) ----------
 
 void test_rotation_steps_clockwise() {
-  TEST_ASSERT_EQUAL_HEX32(UP | B1, applyRotation(UP | B1, 0));
-  TEST_ASSERT_EQUAL_HEX32(RIGHT, applyRotation(UP, 1));
-  TEST_ASSERT_EQUAL_HEX32(DOWN, applyRotation(RIGHT, 1));
-  TEST_ASSERT_EQUAL_HEX32(LEFT, applyRotation(DOWN, 1));
-  TEST_ASSERT_EQUAL_HEX32(UP, applyRotation(LEFT, 1));
-  TEST_ASSERT_EQUAL_HEX32(DOWN | B1 | S2, applyRotation(UP | B1 | S2, 2));
-  TEST_ASSERT_EQUAL_HEX32(LEFT, applyRotation(UP, 3));
-  // diagonal gira inteira; 4 passos voltam ao começo
-  TEST_ASSERT_EQUAL_HEX32(RIGHT | DOWN, applyRotation(UP | RIGHT, 1));
-  TEST_ASSERT_EQUAL_HEX32(UP | LEFT, applyRotation(UP | LEFT, 4));
+  TEST_ASSERT_EQUAL_HEX32(UP | B1, applyOrientation(UP | B1, 0));
+  TEST_ASSERT_EQUAL_HEX32(RIGHT, applyOrientation(UP, 1));
+  TEST_ASSERT_EQUAL_HEX32(DOWN, applyOrientation(RIGHT, 1));
+  TEST_ASSERT_EQUAL_HEX32(LEFT, applyOrientation(DOWN, 1));
+  TEST_ASSERT_EQUAL_HEX32(UP, applyOrientation(LEFT, 1));
+  TEST_ASSERT_EQUAL_HEX32(DOWN | B1 | S2, applyOrientation(UP | B1 | S2, 2));
+  TEST_ASSERT_EQUAL_HEX32(LEFT, applyOrientation(UP, 3));
+  // diagonal gira inteira; 8 dá a volta (é o 0)
+  TEST_ASSERT_EQUAL_HEX32(RIGHT | DOWN, applyOrientation(UP | RIGHT, 1));
+  TEST_ASSERT_EQUAL_HEX32(UP | LEFT, applyOrientation(UP | LEFT, 8));
 }
 
-void test_config_rotation_roundtrip_and_validation() {
+void test_config_orientation_roundtrip_and_validation() {
   Config c;
-  c.rotation = 3;
+  c.orientation = 3;
   uint8_t buf[kConfigSize];
   encodeConfig(c, buf);
   TEST_ASSERT_EQUAL_HEX8(kFormatVersion, buf[0]);
   TEST_ASSERT_EQUAL_HEX8(3, buf[4]);
   Config d;
   TEST_ASSERT_TRUE(decodeConfig(buf, sizeof(buf), d));
-  TEST_ASSERT_EQUAL_UINT8(3, d.rotation);
-  buf[4] = kRotations;  // fora da faixa
+  TEST_ASSERT_EQUAL_UINT8(3, d.orientation);
+  buf[4] = kOrientations;  // fora da faixa
   TEST_ASSERT_FALSE(decodeConfig(buf, sizeof(buf), d));
-  c.rotation = kRotations;
+  c.orientation = kOrientations;
   TEST_ASSERT_FALSE(isValid(c));
 }
 
@@ -384,18 +386,18 @@ void test_config_reads_format_v1() {
   v1[2] = 1;  // trava
   v1[3] = 2;  // perfil 3
   for (uint8_t i = 0; i < kProfiles; ++i) {
-    uint8_t* p = v1 + kGlobalSizeV1 + i * kProfileSize;
+    uint8_t* p = v1 + kGlobalSizeV1 + i * kProfileSizeV2;
     p[0] = 3;  // Primeira vence
     p[1] = 1;  // analógico esquerdo
     for (uint8_t b = 0; b < kButtons; ++b) p[2 + b] = b;
   }
   Config d;
-  d.rotation = 2;
+  d.orientation = 2;
   TEST_ASSERT_TRUE(decodeConfig(v1, sizeof(v1), d));
   TEST_ASSERT_EQUAL(InputMode::XInput, d.mode);
   TEST_ASSERT_TRUE(d.lockMenu);
   TEST_ASSERT_EQUAL_UINT8(2, d.active);
-  TEST_ASSERT_EQUAL_UINT8(0, d.rotation);
+  TEST_ASSERT_EQUAL_UINT8(0, d.orientation);
   TEST_ASSERT_EQUAL(SocdMode::FirstWin, d.profiles[3].socd);
   TEST_ASSERT_FALSE(decodeConfig(v1, sizeof(v1) - 1, d));  // v1 curto
 }
@@ -403,10 +405,10 @@ void test_config_reads_format_v1() {
 // ---------- modo configuração por Wi-Fi ----------
 
 void test_web_combo_is_start_alone() {
-  TEST_ASSERT_TRUE(isWebConfigCombo(S2));
-  TEST_ASSERT_FALSE(isWebConfigCombo(S2 | LEFT));
-  TEST_ASSERT_FALSE(isWebConfigCombo(S2 | A1));
-  TEST_ASSERT_FALSE(isWebConfigCombo(0));
+  TEST_ASSERT_TRUE(isWebConfigCombo(S2, Config{}));
+  TEST_ASSERT_FALSE(isWebConfigCombo(S2 | LEFT, Config{}));
+  TEST_ASSERT_FALSE(isWebConfigCombo(S2 | A1, Config{}));
+  TEST_ASSERT_FALSE(isWebConfigCombo(0, Config{}));
   // S2 sozinho não muda nada na configuração gravada.
   Config c;
   TEST_ASSERT_FALSE(applyBootCombo(S2, c));
@@ -494,7 +496,7 @@ void test_status_json() {
   s.tempDeciC = -55;
   s.presses[0] = 7;
   s.bounces[16] = 3;
-  char out[512];
+  char out[1024];
   const size_t n = formatStatusJson(out, sizeof(out), s);
   TEST_ASSERT_GREATER_THAN(0, n);
   TEST_ASSERT_EQUAL_UINT32(strlen(out), n);
@@ -503,7 +505,7 @@ void test_status_json() {
   TEST_ASSERT_NOT_NULL(strstr(out, "\"fisico\":12,"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"temp_c\":-5.5,"));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"apertos\":[7,0,"));
-  TEST_ASSERT_NOT_NULL(strstr(out, ",3]}"));
+  TEST_ASSERT_NOT_NULL(strstr(out, ",3],"));
   s.tempDeciC = INT16_MIN;
   formatStatusJson(out, sizeof(out), s);
   TEST_ASSERT_NOT_NULL(strstr(out, "\"temp_c\":null"));
@@ -639,7 +641,7 @@ void test_menu_remap_screen() {
   Menu m;
   Config c;
   uint32_t t = openMenu(m, c);
-  for (int i = 0; i < 6; ++i) t = tap(m, c, DOWN, t);  // REMAPEAR
+  for (int i = 0; i < 14; ++i) t = tap(m, c, DOWN, t);  // REMAPEAR
   t = tap(m, c, B1, t);
   t = tap(m, c, R1, t);     // cursor vai até R1 (bit 9)
   t = tap(m, c, RIGHT, t);  // R1 -> L2 (bit 10)
@@ -665,7 +667,7 @@ void test_menu_confirm_commands() {
   Menu m;
   Config c;
   uint32_t t = openMenu(m, c);
-  for (int i = 0; i < 9; ++i) t = tap(m, c, DOWN, t);  // FABRICA
+  for (int i = 0; i < 18; ++i) t = tap(m, c, DOWN, t);  // FABRICA
   t = tap(m, c, B1, t);
   t = tap(m, c, B2, t);   // desiste
   TEST_ASSERT_TRUE(m.isOpen());
@@ -693,7 +695,7 @@ void test_menu_render_main_and_usb_note() {
   m.render(c, MenuInfo{}, v);
   TEST_ASSERT_EQUAL_STRING("PERFIL             P1", v.line[1]);
   TEST_ASSERT_EQUAL_STRING("SOCD           NEUTRO", v.line[2]);
-  for (int i = 0; i < 5; ++i) t = tap(m, c, DOWN, t);  // MODO USB
+  for (int i = 0; i < 6; ++i) t = tap(m, c, DOWN, t);  // MODO USB
   t = tap(m, c, RIGHT, t);
   TEST_ASSERT_EQUAL(static_cast<int>(InputMode::XInput), static_cast<int>(c.mode));
   m.render(c, MenuInfo{}, v);
@@ -705,7 +707,7 @@ void test_menu_telemetry_screen() {
   Menu m;
   Config c;
   uint32_t t = openMenu(m, c);
-  for (int i = 0; i < 7; ++i) t = tap(m, c, DOWN, t);  // TELEMETRIA
+  for (int i = 0; i < 16; ++i) t = tap(m, c, DOWN, t);  // TELEMETRIA
   t = tap(m, c, B1, t);
   TEST_ASSERT_TRUE(m.showsTelemetry());
   uint32_t presses[kButtons] = {}, bounces[kButtons] = {};
@@ -717,11 +719,27 @@ void test_menu_telemetry_screen() {
   info.loopsPerSecond = 123456;
   info.presses = presses;
   info.bounces = bounces;
+  info.loopP99Us = 250;
+  info.maxGapUs = 900;
+  int8_t gpio[kButtons];
+  for (uint8_t i = 0; i < kButtons; ++i) gpio[i] = static_cast<int8_t>(i + 1);
+  gpio[16] = -1;
+  info.gpio = gpio;
   MenuView v;
   m.render(c, info, v);
-  TEST_ASSERT_EQUAL_STRING("VERSAO 2.1.0", v.line[1]);
+  TEST_ASSERT_EQUAL_STRING("V2.1.0 123456 LEIT/S", v.line[1]);
+  TEST_ASSERT_EQUAL_STRING("P99 250US MAX 900US", v.line[2]);
+  TEST_ASSERT_EQUAL_STRING("< UP    GPIO 1     >", v.line[3]);
+  // ← dá a volta até A1 (sem pino); → x5 chega em B1 (bit 4)
+  t = tap(m, c, LEFT, t);
+  m.render(c, info, v);
+  TEST_ASSERT_EQUAL_STRING("< A1    SEM PINO   >", v.line[3]);
+  for (int i = 0; i < 5; ++i) t = tap(m, c, RIGHT, t);
+  m.render(c, info, v);
+  TEST_ASSERT_EQUAL_STRING("< B1    GPIO 5     >", v.line[3]);
   TEST_ASSERT_EQUAL_STRING("APERTOS 10", v.line[4]);
-  TEST_ASSERT_EQUAL_STRING("REPIQUES 4 MAX B3", v.line[5]);
+  TEST_ASSERT_EQUAL_STRING("REPIQUES 1", v.line[5]);
+  for (uint8_t i = 0; i < kMenuLines; ++i) TEST_ASSERT_TRUE(strlen(v.line[i]) <= kMenuCols);
   MenuCommand cmd;
   t = tap(m, c, B1, t, &cmd);
   TEST_ASSERT_EQUAL(static_cast<int>(MenuCommand::ResetTelemetry), static_cast<int>(cmd));
@@ -762,7 +780,7 @@ int main() {
   RUN_TEST(test_xinput_left_stick_up_is_positive);
   RUN_TEST(test_switch_report);
   RUN_TEST(test_rotation_steps_clockwise);
-  RUN_TEST(test_config_rotation_roundtrip_and_validation);
+  RUN_TEST(test_config_orientation_roundtrip_and_validation);
   RUN_TEST(test_config_reads_format_v1);
   RUN_TEST(test_web_combo_is_start_alone);
   RUN_TEST(test_wifi_password_rules);

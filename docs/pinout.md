@@ -31,21 +31,21 @@ Os números `J1-n` / `J3-n` contam a partir do lado da antena (pino 1 = 3V3 no J
 | GPIO              | Motivo                                                        |
 |-------------------|---------------------------------------------------------------|
 | 0, 3, 45, 46      | Pinos de *strapping* (modo de boot): um botão pressionado no boot trava a placa |
-| 19, 20            | USB D− / D+ nativos (é por eles que o controle fala com o PC) |
+| 19, 20            | USB D− / D+ nativos (é por eles que o controle fala com o PC). A PCB carrier v2 liga o USB-C dela a estes pinos (e o VBUS ao 5V) |
 | 26–32             | Memória flash SPI                                             |
 | 33–37             | PSRAM octal (módulos N8R8, N16R8, …)                          |
 | 38 / 48           | LED RGB da placa (v1.0 usa o 48, v1.1 usa o 38)               |
 | 43, 44            | UART0 (TX/RX): log serial pela porta "UART"                   |
 
-## Extras opcionais (firmware 2.0)
+## Extras opcionais
 
 Todos são opcionais: sem nada ligado, o controle funciona igual. Os pinos ficam em [firmware/include/pins.h](../firmware/include/pins.h); `-1` desliga o recurso.
 
 | GPIO | Borne | Uso |
 |------|-------|-----|
-| 48 | — (na DevKit) | LED RGB da placa: azul = HID, verde = XInput, vermelho = Switch, laranja = trava ligada, branco = atalho ou menu em uso. Na DevKitC-1 v1.1 oficial o LED fica no 38: mude `kStatusLed`. |
+| 48 | — (na DevKit) | LED RGB da placa: mostra o modo USB, a trava, o atalho ou menu em uso, o modo Wi-Fi, a espera da confirmação física e o modo seguro, sem usar o par vermelho/verde. Cores em [uso.md](uso.md#led-de-status). Na DevKitC-1 v1.1 oficial o LED fica no 38: mude `kStatusLed`. |
 | 41 | IO41 | **SDA** do display OLED SSD1306 128×64 I²C (endereço 0x3C) |
 | 42 | IO42 | **SCL** do display OLED |
-| 47 | IO47 | Pulso de medição de latência (só com `-D MEDIR_LATENCIA`), ver [latencia.md](latencia.md) |
+| 47 | IO47 | Medição de latência: o nível inverte a cada relatório entregue à USB, sempre (sem flag de compilação). `kLatencyPin = -1` em `include/pins.h` desliga. Ver [latencia.md](latencia.md) |
 
 Livres: GPIO 39 e 40.

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="270.0mm" height="222.0mm" viewBox="-13.0 -13.0 270.0 222.0" font-family="Helvetica, Arial, sans-serif">
+<!-- Gabarito da arte do tampo (na face de cima), escala 1:1 em mm. Preto = linha de corte e furos; vermelho tracejado = sangria de 3 mm (a arte vai ate ela); azul tracejado = zona segura de 3 mm (texto e detalhes dentro dela). Gerado por case/gerar_case.py -->
+<rect x="-3.000" y="-3.000" width="250.000" height="202.000" rx="7.000" fill="none" stroke="#e00000" stroke-width="0.25" stroke-dasharray="3 1.5"/>
+<rect x="0" y="0" width="244.000" height="196.000" rx="4.000" fill="none" stroke="#000" stroke-width="0.25"/>
+<rect x="3.000" y="3.000" width="238.000" height="190.000" rx="1.000" fill="none" stroke="#0050d0" stroke-width="0.25" stroke-dasharray="2 1.5"/>
+<circle cx="35.500" cy="72.000" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="35.500" y="73.400" font-size="4" text-anchor="middle" fill="#999">LEFT</text>
+<circle cx="66.500" cy="72.000" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="66.500" y="73.400" font-size="4" text-anchor="middle" fill="#999">DOWN</text>
+<circle cx="94.828" cy="84.293" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="94.828" y="85.693" font-size="4" text-anchor="middle" fill="#999">RIGHT</text>
+<circle cx="132.241" cy="72.000" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="132.241" y="73.400" font-size="4" text-anchor="middle" fill="#999">B3</text>
+<circle cx="160.569" cy="59.707" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="160.569" y="61.107" font-size="4" text-anchor="middle" fill="#999">B4</text>
+<circle cx="191.569" cy="59.707" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="191.569" y="61.107" font-size="4" text-anchor="middle" fill="#999">R1</text>
+<circle cx="222.569" cy="59.707" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="222.569" y="61.107" font-size="4" text-anchor="middle" fill="#999">L1</text>
+<circle cx="126.362" cy="105.138" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="126.362" y="106.538" font-size="4" text-anchor="middle" fill="#999">B1</text>
+<circle cx="154.690" cy="92.845" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="154.690" y="94.245" font-size="4" text-anchor="middle" fill="#999">B2</text>
+<circle cx="185.690" cy="92.845" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="185.690" y="94.245" font-size="4" text-anchor="middle" fill="#999">R2</text>
+<circle cx="216.690" cy="92.845" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="216.690" y="94.245" font-size="4" text-anchor="middle" fill="#999">L2</text>
+<circle cx="113.534" cy="140.948" r="15.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="113.534" y="142.348" font-size="4" text-anchor="middle" fill="#999">UP</text>
+<circle cx="78.259" cy="20.690" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="78.259" y="22.090" font-size="4" text-anchor="middle" fill="#999">S1</text>
+<circle cx="112.466" cy="20.690" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="112.466" y="22.090" font-size="4" text-anchor="middle" fill="#999">S2</text>
+<circle cx="146.672" cy="20.690" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="146.672" y="22.090" font-size="4" text-anchor="middle" fill="#999">A1</text>
+<circle cx="180.879" cy="20.690" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="180.879" y="22.090" font-size="4" text-anchor="middle" fill="#999">L3</text>
+<circle cx="215.086" cy="20.690" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="215.086" y="22.090" font-size="4" text-anchor="middle" fill="#999">R3</text>
+<circle cx="39.675" cy="136.350" r="3.800" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="3.000" cy="3.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="241.000" cy="3.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="241.000" cy="193.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="122.000" cy="3.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="122.000" cy="193.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="241.000" cy="98.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="3.000" cy="193.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
+<text x="0" y="205.0" font-size="4" fill="#555">244.0 x 196.0 mm (linha de corte); sangria 3 mm; zona segura 3 mm; furos dos botoes 24.3 / 30.3 mm; LED = guia de luz. Imprima a 100 %.</text>
+</svg>

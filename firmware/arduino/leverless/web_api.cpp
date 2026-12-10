@@ -2,10 +2,94 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "buttons.h"
+#include "conformity.h"
 
-bool isWebConfigCombo(uint32_t held) { return held == btn::S2; }
+bool isWebConfigCombo(uint32_t held, const Config& cfg) {
+  return held == btn::S2 && !cfg.lockMenu;
+}
+
+bool isDefaultWifiPassword(const char* s) {
+  return s != nullptr && strcmp(s, kDefaultWifiPassword) == 0;
+}
+
+void makeWifiPassword(char* out, uint32_t (*rnd)()) {
+  // Sem 0/O/o, 1/l/I/i: dá para ler na tela pequena e digitar no celular.
+  static constexpr char kAlphabet[] = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  constexpr uint32_t n = sizeof(kAlphabet) - 1;
+  constexpr uint32_t limit = 0xFFFFFFFFu - (0xFFFFFFFFu % n);  // sem viés de módulo
+  for (size_t i = 0; i < kRandomPasswordLen; ++i) {
+    uint32_t r;
+    int tries = 0;
+    do {
+      r = rnd();
+    } while (r >= limit && ++tries < 16);
+    out[i] = kAlphabet[r % n];
+  }
+  out[kRandomPasswordLen] = 0;
+}
+
+namespace {
+
+char lower(char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; }
+
+// `s` (até `len` letras) igual a `name`, sem diferenciar maiúsculas.
+bool sameName(const char* s, size_t len, const char* name) {
+  if (name == nullptr || strlen(name) != len) return false;
+  for (size_t i = 0; i < len; ++i)
+    if (lower(s[i]) != lower(name[i])) return false;
+  return true;
+}
+
+// host[:80] com host = IP ou o nome do portal.
+bool hostMatches(const char* s, size_t len, const char* portalHost) {
+  if (s == nullptr || len == 0) return false;
+  size_t hostLen = len;
+  for (size_t i = 0; i < len; ++i) {
+    if (s[i] == ':') {
+      if (len - i != 3 || s[i + 1] != '8' || s[i + 2] != '0') return false;
+      hostLen = i;
+      break;
+    }
+  }
+  if (hostLen == strlen(kWebIpText) && memcmp(s, kWebIpText, hostLen) == 0) return true;
+  return portalHost != nullptr && portalHost[0] != 0 && sameName(s, hostLen, portalHost);
+}
+
+bool pathIs(const char* path, const char* p) { return path != nullptr && strcmp(path, p) == 0; }
+
+}  // namespace
+
+bool isAllowedHost(const char* host, const char* portalHost) {
+  return host != nullptr && hostMatches(host, strlen(host), portalHost);
+}
+
+bool isAllowedOrigin(const char* origin, const char* portalHost) {
+  if (origin == nullptr || origin[0] == 0) return true;
+  static constexpr char kScheme[] = "http://";
+  constexpr size_t k = sizeof(kScheme) - 1;
+  if (strncmp(origin, kScheme, k) != 0) return false;
+  const char* h = origin + k;
+  size_t len = strlen(h);
+  if (len > 0 && h[len - 1] == '/') --len;  // alguns mandam a barra final
+  return hostMatches(h, len, portalHost);
+}
+
+WebVerdict webCheckRequest(bool isPost, const char* path, const char* host, const char* origin,
+                           const char* portalHost, bool defaultPassword) {
+  if (!isAllowedHost(host, portalHost)) return WebVerdict::BadHost;
+  if (isPost && !isAllowedOrigin(origin, portalHost)) return WebVerdict::BadOrigin;
+  if (defaultPassword) {
+    if (isPost) {
+      if (!pathIs(path, "/api/senha")) return WebVerdict::NeedNewPassword;
+    } else if (pathIs(path, "/api/config") || pathIs(path, "/api/backup.json")) {
+      return WebVerdict::NeedNewPassword;
+    }
+  }
+  return WebVerdict::Allow;
+}
 
 bool isValidWifiPassword(const char* s, size_t len) {
   if (s == nullptr || len < kWifiPasswordMin || len > kWifiPasswordMax) return false;
@@ -99,6 +183,12 @@ struct JsonOut {
     add("]");
   }
 
+  void hist(const char* name, const HistSummary& h) {
+    add(",\"%s\":{\"p50\":%lu,\"p99\":%lu,\"max\":%lu,\"n\":%lu}", name,
+        static_cast<unsigned long>(h.p50), static_cast<unsigned long>(h.p99),
+        static_cast<unsigned long>(h.max), static_cast<unsigned long>(h.count));
+  }
+
   size_t done() { return ok ? n : 0; }
 };
 
@@ -119,6 +209,27 @@ size_t formatStatusJson(char* out, size_t cap, const WebStatus& s) {
         static_cast<unsigned long>(s.loopsPerSecond), static_cast<unsigned long>(s.maxGapUs), s.stations);
   j.array("apertos", s.presses);
   j.array("repiques", s.bounces);
+  j.add(",\"bypass\":%s,\"modo_seguro\":%s,\"somente_leitura\":%s,\"medindo\":%s",
+        s.bypass ? "true" : "false", s.safeMode ? "true" : "false", s.readOnly ? "true" : "false",
+        s.measuring ? "true" : "false");
+  j.add(",\"avisos\":[");
+  bool first = true;
+  for (uint8_t bit = 1; bit != 0 && bit <= conformity::kDirectionAndLever; bit <<= 1) {
+    if (!(s.conformity & bit)) continue;
+    if (!first) j.add(",");
+    j.str(conformityCode(bit));
+    first = false;
+  }
+  j.add("]");
+  j.add(",\"motivo_reset\":");
+  if (s.resetReason) j.str(s.resetReason);
+  else j.add("null");
+  j.hist("laco_us", s.loop);
+  j.hist("latencia_aperto_us", s.latPress);
+  j.hist("latencia_soltura_us", s.latRelease);
+  j.add(",\"heap_min\":%lu,\"pilha_min\":[%u,%u,%u,%u],\"rejeitados\":%lu",
+        static_cast<unsigned long>(s.minFreeHeap), s.stackFree[0], s.stackFree[1], s.stackFree[2],
+        s.stackFree[3], static_cast<unsigned long>(s.rejected));
   j.add("}");
   return j.done();
 }
@@ -135,4 +246,69 @@ size_t formatInfoJson(char* out, size_t cap, const char* version, const char* ss
   for (uint8_t i = 0; i < kButtons; ++i) j.add(i ? ",%d" : "%d", gpioByBit[i]);
   j.add("]}");
   return j.done();
+}
+
+size_t formatBackupJson(char* out, size_t cap, const Config& c, const char* version) {
+  if (out == nullptr || cap == 0) return 0;
+  uint8_t blob[kConfigSize];
+  encodeConfig(c, blob);
+  JsonOut j(out, cap);
+  j.add("{\"formato\":%u,\"versao\":", kFormatVersion);
+  j.str(version);
+  j.add(",\"blob\":\"");
+  for (size_t i = 0; i < kConfigSize; ++i) j.add("%02x", blob[i]);
+  j.add("\",\"config\":{\"modo\":%u,\"trava\":%s,\"ativo\":%u,\"orientacao\":%u",
+        static_cast<unsigned>(c.mode), c.lockMenu ? "true" : "false", c.active, c.orientation);
+  j.add(",\"debounce_us\":%u,\"debounce_confirma\":%s,\"layout_hid\":%u", c.debounceUs,
+        c.debounceConfirm ? "true" : "false", static_cast<unsigned>(c.hidLayout));
+  j.add(",\"oled_contraste\":%u,\"oled_apagar_min\":%u,\"oled_layout\":%u,\"xinput_subtipo\":%u",
+        c.oledContrast, c.oledSleepMin, static_cast<unsigned>(c.oledLayout),
+        static_cast<unsigned>(c.xinputSubtype));
+  j.add(",\"perfis\":[");
+  for (uint8_t i = 0; i < kProfiles; ++i) {
+    const Profile& p = c.profiles[i];
+    j.add("%s{\"socd\":%u,\"dpad\":%u,\"quatro_direcoes\":%s,\"remap\":[", i ? "," : "",
+          static_cast<unsigned>(p.socd), static_cast<unsigned>(p.dpad), p.fourWay ? "true" : "false");
+    for (uint8_t b = 0; b < kButtons; ++b) j.add(b ? ",%u" : "%u", p.remap[b]);
+    j.add("]}");
+  }
+  j.add("]}}");
+  return j.done();
+}
+
+namespace {
+int hexDigit(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+}  // namespace
+
+size_t parseBackupBlob(const char* json, size_t len, uint8_t* blob, size_t cap) {
+  if (json == nullptr || blob == nullptr) return 0;
+  static constexpr char kKey[] = "\"blob\"";
+  constexpr size_t k = sizeof(kKey) - 1;
+  size_t i = 0;
+  for (;; ++i) {
+    if (i + k > len) return 0;
+    if (memcmp(json + i, kKey, k) == 0) break;
+  }
+  i += k;
+  while (i < len && (json[i] == ' ' || json[i] == '\t' || json[i] == '\n' || json[i] == '\r')) ++i;
+  if (i >= len || json[i] != ':') return 0;
+  ++i;
+  while (i < len && (json[i] == ' ' || json[i] == '\t' || json[i] == '\n' || json[i] == '\r')) ++i;
+  if (i >= len || json[i] != '"') return 0;
+  ++i;
+  size_t n = 0;
+  while (i < len && json[i] != '"') {
+    if (i + 1 >= len || n >= cap) return 0;
+    const int hi = hexDigit(json[i]), lo = hexDigit(json[i + 1]);
+    if (hi < 0 || lo < 0) return 0;
+    blob[n++] = static_cast<uint8_t>(hi << 4 | lo);
+    i += 2;
+  }
+  if (i >= len) return 0;  // sem as aspas de fechamento
+  return n;
 }

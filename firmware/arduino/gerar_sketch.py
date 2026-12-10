@@ -4,13 +4,18 @@ PlatformIO, para as versões nunca divergirem:
   - arduino/leverless/leverless.ino: um arquivo por módulo (abas na IDE);
   - arduino/leverless_unico/leverless_unico.ino: tudo num arquivo só.
 
-    python3 firmware/arduino/gerar_sketch.py
+    python3 firmware/arduino/gerar_sketch.py            # gera
+    python3 firmware/arduino/gerar_sketch.py --conferir # só confere (CI)
 
-Fonte da verdade: firmware/src/*, firmware/include/pins.h e
+Fonte da verdade: firmware/src/*, firmware/include/*.h e
 firmware/lib/core/src/*. Não edite os arquivos gerados à mão.
+Com --conferir nada é escrito: sai com código 1 (e lista o que difere) se
+os sketches versionados não forem exatamente o que seria gerado.
 """
 import pathlib
+import re
 import shutil
+import sys
 
 FW = pathlib.Path(__file__).resolve().parent.parent
 SKETCH = FW / "arduino" / "leverless"
@@ -21,7 +26,9 @@ CABECALHO = """\
 // a partir de firmware/src/main.cpp: edite lá e gere de novo.
 //
 // Configuração na Arduino IDE:
-//   - Gerenciador de placas: "esp32" da Espressif Systems, versão 3.x ou mais nova
+//   - Gerenciador de placas: "esp32" da Espressif Systems, versão 4.0.0
+//     (arduino-cli: esp32:esp32@4.0.0, o mesmo framework do espressif32 9.0.0
+//     do PlatformIO; é a versão testada no CI)
 //   - Placa: "ESP32S3 Dev Module"
 //   - USB Mode: "USB-OTG (TinyUSB)"        <- obrigatório para virar controle
 //   - USB CDC On Boot: "Disabled"
@@ -46,23 +53,52 @@ uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_t
                                uint8_t* buffer, uint16_t reqlen);
 void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type,
                            uint8_t const* buffer, uint16_t bufsize);
+void tud_hid_report_complete_cb(uint8_t instance, uint8_t const* report, uint16_t len);
 extern "C" usbd_class_driver_t const* usbd_app_driver_get_cb(uint8_t* driver_count);
 
 """
 
 
 SKETCH_UNICO = FW / "arduino" / "leverless_unico"
-ORDEM = ["lib/core/src/version.h", "lib/core/src/buttons.h", "lib/core/src/socd.h",
-         "lib/core/src/debounce.h", "lib/core/src/report.h", "lib/core/src/config.h",
-         "lib/core/src/hotkeys.h", "lib/core/src/menu.h", "lib/core/src/consoles.h",
-         "lib/core/src/telemetry.h", "lib/core/src/web_api.h", "include/pins.h",
-         "src/usb_saida.h", "src/leds.h", "src/oled.h", "src/web_page.h", "src/web_mode.h",
-         "lib/core/src/socd.cpp", "lib/core/src/debounce.cpp",
-         "lib/core/src/report.cpp", "lib/core/src/config.cpp",
-         "lib/core/src/hotkeys.cpp", "lib/core/src/menu.cpp", "lib/core/src/consoles.cpp",
-         "lib/core/src/telemetry.cpp", "lib/core/src/web_api.cpp",
-         "src/usb_saida.cpp", "src/leds.cpp", "src/oled.cpp", "src/web_mode.cpp"]
+# Headers na ordem de dependência (a do núcleo vem de notas-F1); os .cpp
+# depois, em qualquer ordem (todos os nomes são únicos no TU).
+_CORE_H = ["version.h", "buttons.h", "socd.h", "debounce.h", "report.h", "config.h",
+           "latency_stats.h", "conformity.h", "fourway.h", "hold_confirm.h",
+           "input_history.h", "keyboard.h", "safe_mode.h", "screen_saver.h", "hotkeys.h",
+           "menu.h", "consoles.h", "telemetry.h", "feature.h", "web_api.h"]
+_CORE_CPP = ["socd.cpp", "debounce.cpp", "report.cpp", "config.cpp", "latency_stats.cpp",
+             "conformity.cpp", "fourway.cpp", "hold_confirm.cpp", "input_history.cpp",
+             "keyboard.cpp", "safe_mode.cpp", "screen_saver.cpp", "hotkeys.cpp", "menu.cpp",
+             "consoles.cpp", "telemetry.cpp", "feature.cpp", "web_api.cpp"]
+ORDEM = ([f"lib/core/src/{h}" for h in _CORE_H]
+         + ["include/pins.h", "include/descritores.h",
+            "src/usb_saida.h", "src/leds.h", "src/oled.h", "src/web_page.h", "src/web_mode.h"]
+         + [f"lib/core/src/{c}" for c in _CORE_CPP]
+         + ["src/usb_saida.cpp", "src/leds.cpp", "src/oled.cpp", "src/web_mode.cpp"])
 LOCAIS = {pathlib.Path(r).name for r in ORDEM}
+
+
+# Mesma regra do conversor .ino do PlatformIO (platformio/builder/tools/
+# pioino.py, InoToCPPConverter.PROTOTYPE_RE): ele declara TODA função
+# definida na coluna 0 antes da primeira delas, sem saber de namespaces nem
+# de tipos declarados depois (ex.: OledGame, SafeModeCounter, tipos locais
+# de um .cpp). No arquivo único o código já está na ordem certa e não
+# precisa de protótipos: um espaço antes da definição basta para o
+# conversor ignorá-la. A Arduino IDE (arduino-cli, ctags) não olha a
+# indentação e já pula funções em namespaces e as que têm declaração.
+_DEFINICAO = re.compile(
+    r"""^(
+    (?:template\<.*\>\s*)?
+    ([a-z_\d\&]+\*?\s+){1,2}
+    ([a-z_\d]+\s*)
+    \([a-z_,\.\*\&\[\]\s\d]*\)
+    )\s*\{""",
+    re.X | re.M | re.I,
+)
+
+
+def sem_prototipo_automatico(texto: str) -> str:
+    return _DEFINICAO.sub(lambda m: " " + m.group(0), texto)
 
 
 def sem_includes(texto: str) -> str:
@@ -85,14 +121,20 @@ def includes_externos(textos) -> list[str]:
     return vistos
 
 
-def gerar_unico():
+def conferir_ordem():
+    """Todo arquivo de lib/core/src, src/ e include/ entra no sketch único."""
+    todos = {str(f.relative_to(FW)) for pasta in ("lib/core/src", "src", "include")
+             for f in (FW / pasta).glob("*.[ch]*")}
+    faltam = sorted(todos - set(ORDEM) - {"src/main.cpp"})
+    if faltam:
+        sys.exit("gerar_sketch.py: arquivos fora da lista ORDEM: " + ", ".join(faltam))
+
+
+def montar_unico() -> dict:
     """Um .ino só, com todas as fontes coladas na ordem de dependência.
     Os #include externos sobem para o topo: a Arduino IDE gera os protótipos
     das funções antes da primeira função do arquivo, e os tipos usados neles
     (ex.: httpd_req_t) precisam já estar declarados ali."""
-    if SKETCH_UNICO.exists():
-        shutil.rmtree(SKETCH_UNICO)
-    SKETCH_UNICO.mkdir(parents=True)
     fontes = [(rel, (FW / rel).read_text()) for rel in ORDEM + ["src/main.cpp"]]
     externos = [i for i in includes_externos(t for _, t in fontes) if i not in CABECALHO]
     partes = [CABECALHO.replace("Versão para a Arduino IDE (2.x).",
@@ -100,29 +142,62 @@ def gerar_unico():
               "// Includes de todos os módulos (ver gerar_sketch.py).\n" + "\n".join(externos) + "\n\n"]
     for rel, texto in fontes:
         partes.append(f"// {'=' * 74}\n// {rel}\n// {'=' * 74}\n")
-        partes.append(sem_includes(texto) + "\n")
-    destino = SKETCH_UNICO / "leverless_unico.ino"
-    destino.write_text("".join(partes))
-    print("sketch de arquivo único em", destino.relative_to(FW.parent))
+        partes.append(sem_prototipo_automatico(sem_includes(texto)) + "\n")
+    return {"leverless_unico.ino": "".join(partes)}
+
+
+def montar_abas() -> dict:
+    """Um arquivo por módulo (abas na IDE): cópias + o .ino com o main.cpp."""
+    arquivos = {}
+    for pasta in ("lib/core/src", "include", "src"):
+        for f in sorted((FW / pasta).glob("*.[ch]*")):
+            if f.name != "main.cpp":
+                arquivos[f.name] = f.read_text()
+    arquivos["leverless.ino"] = CABECALHO + (FW / "src" / "main.cpp").read_text()
+    return arquivos
+
+
+def escrever(pasta: pathlib.Path, arquivos: dict):
+    if pasta.exists():
+        shutil.rmtree(pasta)
+    pasta.mkdir(parents=True)
+    for nome, texto in arquivos.items():
+        (pasta / nome).write_text(texto)
+    print("sketch gerado em", pasta.relative_to(FW.parent))
+    for nome in sorted(arquivos):
+        print("  ", nome)
+
+
+def conferir(pasta: pathlib.Path, arquivos: dict) -> list:
+    """Diferenças entre o que está versionado e o que seria gerado."""
+    problemas = []
+    existentes = {f.name for f in pasta.iterdir()} if pasta.exists() else set()
+    for nome in sorted(existentes - set(arquivos)):
+        problemas.append(f"{pasta.name}/{nome}: sobrando")
+    for nome, texto in sorted(arquivos.items()):
+        f = pasta / nome
+        if not f.exists():
+            problemas.append(f"{pasta.name}/{nome}: faltando")
+        elif f.read_text() != texto:
+            problemas.append(f"{pasta.name}/{nome}: desatualizado")
+    return problemas
 
 
 def main():
-    if SKETCH.exists():
-        shutil.rmtree(SKETCH)
-    SKETCH.mkdir(parents=True)
-    for f in sorted((FW / "lib" / "core" / "src").glob("*.[ch]*")):
-        shutil.copy(f, SKETCH / f.name)
-    shutil.copy(FW / "include" / "pins.h", SKETCH / "pins.h")
-    for f in sorted((FW / "src").glob("*.[ch]*")):
-        if f.name != "main.cpp":
-            shutil.copy(f, SKETCH / f.name)
-    corpo = (FW / "src" / "main.cpp").read_text()
-    (SKETCH / "leverless.ino").write_text(CABECALHO + corpo)
-    print("sketch gerado em", SKETCH.relative_to(FW.parent))
-    for f in sorted(SKETCH.iterdir()):
-        print("  ", f.name)
+    conferir_ordem()
+    alvos = [(SKETCH, montar_abas()), (SKETCH_UNICO, montar_unico())]
+    if "--conferir" in sys.argv[1:]:
+        problemas = [p for pasta, arqs in alvos for p in conferir(pasta, arqs)]
+        if problemas:
+            print("sketches da Arduino IDE fora de sincronia (rode gerar_sketch.py):")
+            for p in problemas:
+                print("  ", p)
+            sys.exit(1)
+        print("sketches da Arduino IDE em dia")
+        return
+    for pasta, arqs in alvos:
+        escrever(pasta, arqs)
 
 
 if __name__ == "__main__":
     main()
-    gerar_unico()

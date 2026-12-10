@@ -24,6 +24,7 @@ void Telemetry::update(uint32_t raw, uint32_t debounced, uint32_t nowUs) {
 
   const uint32_t gap = nowUs - lastUs_;
   if (gap > gapUs_) gapUs_ = gap;
+  loopHist_.add(gap);
   lastUs_ = nowUs;
   ++loops_;
   if (nowUs - windowStartUs_ >= kWindowUs) {
@@ -37,4 +38,5 @@ void Telemetry::update(uint32_t raw, uint32_t debounced, uint32_t nowUs) {
 
 void Telemetry::reset() {
   for (uint8_t i = 0; i < kButtons; ++i) presses_[i] = bounces_[i] = 0;
+  loopHist_.reset();
 }

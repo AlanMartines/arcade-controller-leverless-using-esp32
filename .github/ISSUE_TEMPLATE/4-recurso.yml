@@ -1,0 +1,35 @@
+name: Pedido de recurso
+description: Sugerir uma função nova ou uma mudança.
+title: "[recurso] "
+labels: ["recurso"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes de pedir, veja a [pesquisa de melhorias](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/pesquisa-melhorias-2026-12.md): talvez o item já esteja lá, ou tenha sido descartado com um motivo.
+        Turbo, macros e "um botão para vários comandos" não entram: são proibidos em torneio.
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qual problema isso resolve?
+      placeholder: "Quero jogar X no Y, mas..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposta
+    attributes:
+      label: O que você propõe
+    validations:
+      required: true
+  - type: textarea
+    id: referencias
+    attributes:
+      label: Referências
+      description: Como outros projetos fazem (GP2040-CE, Brook, Hit Box), regulamentos, datasheets.
+  - type: checkboxes
+    id: regras
+    attributes:
+      label: Regras do projeto
+      options:
+        - label: Não é turbo, macro nem um botão que aciona vários comandos.
+          required: true

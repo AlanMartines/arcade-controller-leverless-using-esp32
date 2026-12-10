@@ -1,48 +1,116 @@
 name: Release
 
+# Publica a release quando uma tag vX.Y.Z é enviada. Pelo botão "Run workflow"
+# (workflow_dispatch) roda um ensaio: compila, gera tudo e guarda os arquivos
+# como artefato do workflow, sem publicar. Para publicar pelo botão, escolha a
+# tag em "Use workflow from" e desmarque dry_run.
+#
+# Sem cache de propósito: o que vai para a release sai sempre de um ambiente
+# limpo, com as versões fixas de firmware/requirements-ci.txt.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Ensaio (não publica a release)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   firmware:
     name: Firmware
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Cache do PlatformIO
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.platformio
-            ~/.cache/pip
-          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
-          restore-keys: pio-${{ runner.os }}-
-      - name: Instalar PlatformIO e esptool
-        run: pip install --upgrade platformio esptool
-      - name: Conferir tag x firmware/VERSION
+      - name: Instalar PlatformIO e esptool (versões fixas)
+        run: pip install -r firmware/requirements-ci.txt
+      - name: Nome da versão
+        id: versao
+        # Na tag: o nome da tag. No ensaio a partir de um branch: v + firmware/VERSION.
+        env:
+          REF_TIPO: ${{ github.ref_type }}
         run: |
-          versao=$(tr -d ' \t\r\n' < firmware/VERSION)
-          if [ "${GITHUB_REF_NAME}" != "v${versao}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} diferente de firmware/VERSION (${versao})"
-            exit 1
+          if [ "$REF_TIPO" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(tr -d ' \t\r\n' < firmware/VERSION)"
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Conferir tag, VERSION, version.h, manifest.json e CHANGELOG
+        env:
+          TAG: ${{ steps.versao.outputs.tag }}
+        run: |
+          mkdir -p dist-notas
+          python firmware/tools/conferir_versao.py --tag "$TAG" --notas dist-notas/changelog.md
       - name: Testes
         working-directory: firmware
-        run: pio test -e native
-      - name: Build + merge-bin
+        run: |
+          pio test -e native
+          pio test -e native_asan
+      - name: Build, partes, merge-bin e somas
+        env:
+          TAG: ${{ steps.versao.outputs.tag }}
         run: |
           mkdir -p dist
-          firmware/tools/gerar_bin_web.sh --saida "dist/leverless-esp32s3-${GITHUB_REF_NAME}-merged.bin"
-          cp firmware/.pio/build/esp32s3/firmware.bin "dist/leverless-esp32s3-${GITHUB_REF_NAME}-app.bin"
-          ( cd dist && sha256sum *.bin > SHA256SUMS-firmware.txt )
-      - uses: actions/upload-artifact@v7
+          p="leverless-esp32s3-${TAG}"
+          firmware/tools/gerar_bin_web.sh --dir dist --sem-manifest --prefixo "$p" \
+            --flash-args "dist/${p}-flash_args.txt" --merged "dist/${p}-merged.bin"
+          {
+            echo "versão: ${TAG}"
+            echo "commit: ${GITHUB_SHA}"
+            pio --version
+            esptool version 2>/dev/null | head -1 || true
+            echo
+            ( cd firmware && pio pkg list -e esp32s3 )
+          } > "dist/BUILDINFO-${TAG}.txt"
+          ( cd dist && sha256sum ./*.bin ./*.txt | sed 's# \./# #' > "$RUNNER_TEMP/somas.txt" )
+          mv "$RUNNER_TEMP/somas.txt" dist/SHA256SUMS-firmware.txt
+      - name: Corpo da release (aviso + seção do CHANGELOG + arquivos)
+        env:
+          TAG: ${{ steps.versao.outputs.tag }}
+        run: |
+          {
+            cat <<'TXT'
+          > [!WARNING]
+          > **Atualizando um controle que já tem o firmware? Não grave o `*-merged.bin` em `0x0`.**
+          > Ele cobre a NVS (`0x9000`–`0xDFFF`) com `0xFF` e apaga a configuração (perfis, mapeamento, SOCD) e a senha do Wi-Fi.
+          > Para atualizar sem perder nada, use o [gravador web](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/)
+          > (grava as partes separadas e não toca na NVS) ou grave as partes com o esptool:
+          > `esptool --chip esp32s3 write-flash @leverless-esp32s3-VERSAO-flash_args.txt` na pasta dos arquivos.
+          > O `*-merged.bin` serve para a primeira gravação ou para voltar tudo ao padrão.
+
+          TXT
+            cat dist-notas/changelog.md
+            cat <<'TXT'
+
+          ### Arquivos
+          - `*-bootloader.bin` (`0x0`), `*-partitions.bin` (`0x8000`), `*-boot_app0.bin` (`0xe000`) e `*-app.bin` (`0x10000`):
+            as partes, para atualizar sem apagar a configuração. Os endereços estão em `*-flash_args.txt`.
+          - `*-merged.bin`: binário único gravado em `0x0`. **Apaga a configuração** (veja o aviso acima).
+          - `BUILDINFO-*.txt`: versões do PlatformIO, da plataforma e do core usados no build.
+          - `leverless-case-*.stl`: peças do case padrão (leverless). Imprima primeiro a peça de teste (`teste_encaixe`).
+          - `leverless-case-variante-*.zip`: uma variante por arquivo (arcade stick, display OLED, acrílico,
+            duas metades, USB de painel, espaçamento 31, lados inclinados e combinações). Cada zip traz STL e 3MF
+            das peças que a variante troca, os gabaritos, o relatório e as prévias. Detalhes em `docs/case-variantes.md`.
+          - `SHA256SUMS-*.txt`: somas SHA-256. A origem de cada arquivo pode ser conferida com
+            `gh attestation verify ARQUIVO --repo AlanMartines/arcade-controller-leverless-using-esp32`.
+          TXT
+          } | sed "s/VERSAO/${TAG}/g" > dist/NOTAS-release.md
+          cat dist/NOTAS-release.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: firmware
           path: dist/
@@ -52,12 +120,12 @@ jobs:
     name: Case (STL e variantes)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: case/requirements.txt
       - name: Bibliotecas do OpenCascade
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa
       - run: pip install -r case/requirements.txt
@@ -67,20 +135,21 @@ jobs:
         # cada variante sai com código 1 se alguma verificação falhar
         run: python case/gerar_case.py --variantes
       - name: Separar STL e pacotes das variantes
+        env:
+          V: ${{ github.ref_name }}
         run: |
           mkdir -p dist
-          v="${GITHUB_REF_NAME}"
           for f in tampo base teste_encaixe pes_tpu; do
-            cp "case/saida/$f.stl" "dist/leverless-case-$f-$v.stl"
+            cp "case/saida/$f.stl" "dist/leverless-case-$f-$V.stl"
           done
           # um zip por variante: STL, 3MF, gabaritos (peças de teste, DXF/SVG do acrílico), relatório e prévias
           cd case/saida/variantes
           for d in */; do
             d="${d%/}"
-            zip -qr "../../../dist/leverless-case-variante-$d-$v.zip" "$d"
+            zip -qr "../../../dist/leverless-case-variante-$d-$V.zip" "$d"
           done
-          cd ../../../dist && sha256sum *.stl *.zip > SHA256SUMS-case.txt
-      - uses: actions/upload-artifact@v7
+          cd ../../../dist && sha256sum ./*.stl ./*.zip | sed 's# \./# #' > SHA256SUMS-case.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: case
           path: dist/
@@ -89,31 +158,34 @@ jobs:
   release:
     name: GitHub Release
     needs: [firmware, case]
+    # Publica no push da tag, ou pelo botão numa tag com dry_run desmarcado.
+    if: >-
+      github.event_name == 'push' ||
+      (inputs.dry_run == false && github.ref_type == 'tag')
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: write # criar a release e subir os arquivos
+      id-token: write # assinatura da proveniência (Sigstore)
+      attestations: write # gravar a atestação no repositório
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
       - run: ls -la dist
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - name: Proveniência dos arquivos (SLSA)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          body: |
-            - `*-merged.bin`: binário único (bootloader + partições + app), gravar no endereço `0x0`.
-              Também dá para gravar pelo navegador: https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/
-            - `*-app.bin`: só a aplicação, para gravar em `0x10000` sobre um bootloader já instalado.
-            - `leverless-case-*.stl`: peças do case padrão (leverless). Imprima primeiro a peça de teste (`teste_encaixe`).
-            - `leverless-case-variante-*.zip`: uma variante por arquivo (arcade stick, display OLED, acrílico,
-              duas metades, USB de painel, espaçamento 31, lados inclinados e combinações). Cada zip traz STL e 3MF
-              das peças que a variante troca, os gabaritos (alavanca, display, DXF/SVG do acrílico), o relatório e
-              as prévias. Detalhes em `docs/case-variantes.md`.
-          files: |
+          subject-path: |
             dist/*.bin
             dist/*.stl
             dist/*.zip
-            dist/SHA256SUMS-firmware.txt
-            dist/SHA256SUMS-case.txt
+            dist/*.txt
+      - name: Criar a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$TAG" --notes-file dist/NOTAS-release.md \
+            dist/*.bin dist/*.txt dist/*.stl dist/*.zip

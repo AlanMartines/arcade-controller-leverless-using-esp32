@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>Leverless ESP32-S3 — configurar o controle</title>
-  <meta name="description" content="Configure modo USB, SOCD, perfis, remapeamento e trava do controle leverless pelo navegador (WebHID).">
+  <meta name="description" content="Configure modo USB, SOCD, perfis, remapeamento, debounce, tela e trava (modo torneio) do controle leverless pelo navegador (WebHID).">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../gravar/estilo.css">
   <link rel="stylesheet" href="estilo.css">
@@ -21,8 +21,8 @@
 
     <section class="cartao" aria-labelledby="t-conectar">
       <h2 id="t-conectar">1. Conectar</h2>
-      <p>Use o <strong>Chrome</strong> ou o <strong>Edge</strong> no computador e ligue o controle pela porta <strong>USB</strong> (a nativa) no <strong>modo HID</strong>. Se ele estiver em XInput ou Switch, desconecte, segure <strong>B3</strong> e conecte de novo.</p>
-      <p class="nota">Esta página conversa com o controle pelo cabo USB, com o WebHID do navegador, e o que você salvar fica na flash do controle. Para configurar pelo celular, sem cabo de dados e sem esta página, use o modo configuração por Wi-Fi: segure <strong>S2 (Start)</strong> ao conectar o controle e entre na rede <strong>Leverless-XXXX</strong> (senha padrão <code>leverless</code>). Detalhes no <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32#pelo-wi-fi-do-próprio-controle-celular-ou-computador">README</a>.</p>
+      <p>Use o <strong>Chrome</strong> ou o <strong>Edge</strong> no computador e ligue o controle pela porta <strong>USB</strong> (a nativa) no <strong>modo HID</strong>. Esta página <strong>só enxerga o controle no modo HID</strong>: em XInput, Switch ou Teclado, desconecte, segure <strong>B3</strong> e conecte de novo.</p>
+      <p class="nota">Esta página conversa com o controle pelo cabo USB, com o WebHID do navegador, e o que você salvar fica na flash do controle. Para configurar pelo celular, sem esta página, use o modo configuração por Wi-Fi: segure <strong>S2 (Start)</strong> ao conectar o controle e entre na rede <strong>Leverless-XXXX</strong> (a senha aparece na tela do controle; sem tela, é <code>leverless</code> e a página pede para trocar). Detalhes em <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/uso.md">docs/uso.md</a>.</p>
       <details id="linux">
         <summary>No Linux, a conexão falha? Falta uma regra udev</summary>
         <p>O Linux só deixa o root abrir dispositivos HID. Crie a regra abaixo (uma vez), depois desconecte e conecte o controle:</p>
@@ -30,43 +30,91 @@
 sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
         <p class="nota">A regra vale para placas com o ID USB da Espressif (303a) e dá acesso só a quem está logado na máquina. No Windows e no macOS não precisa de nada.</p>
       </details>
-      <p id="sem-webhid" class="aviso" hidden>Este navegador não tem WebHID. Abra esta página no Chrome ou no Edge do computador.</p>
-      <p><button id="conectar" type="button" class="botao">Conectar ao controle</button> <span id="estado" class="estado" role="status">Desconectado</span></p>
+      <p id="sem-webhid" class="aviso" hidden>Este navegador não tem WebHID (só o Chrome e o Edge do computador têm). Sem ele, use o <strong>modo configuração por Wi-Fi</strong> do próprio controle: segure <strong>S2 (Start)</strong> ao conectar, entre na rede <strong>Leverless-XXXX</strong> e abra <code>http://192.168.4.1</code>.</p>
+      <p class="acoes">
+        <button id="conectar" type="button" class="botao">Conectar ao controle</button>
+        <button id="esquecer" type="button" class="botao secundario" hidden>Esquecer este controle</button>
+      </p>
+      <p id="estado" class="estado" role="status">Desconectado</p>
+      <ul id="alertas" class="alertas"></ul>
     </section>
 
     <form id="config" class="cartao" hidden>
-      <h2>2. Ajustar</h2>
+      <h2>2. Ajustar <span id="nao-salvo" class="marca" hidden>não salvo</span></h2>
       <div class="grade">
         <label>Modo USB
           <select id="modo">
             <option value="0">HID / DirectInput (PC, configurável)</option>
             <option value="1">XInput (Xbox 360 no PC)</option>
             <option value="2">Nintendo Switch</option>
+            <option value="3">Teclado (setas e teclas do GP2040-CE)</option>
           </select>
         </label>
         <label>Perfil ativo
           <select id="ativo"></select>
         </label>
-        <label id="campo-rotacao">Girar as direções (alavanca montada de lado)
-          <select id="rotacao">
-            <option value="0">Sem giro</option>
-            <option value="1">90° no sentido horário</option>
-            <option value="2">180°</option>
-            <option value="3">270° (90° anti-horário)</option>
+        <label>Orientação das direções (vale para todos os perfis)
+          <select id="orientacao">
+            <option value="0">Normal</option>
+            <option value="1">Girar 90° (horário)</option>
+            <option value="2">Girar 180°</option>
+            <option value="3">Girar 270° (90° anti-horário)</option>
+            <option value="4">Espelhar ← →</option>
+            <option value="5">Espelhar ← → e girar 90°</option>
+            <option value="6">Espelhar ← → e girar 180° (= espelhar ↑ ↓)</option>
+            <option value="7">Espelhar ← → e girar 270°</option>
           </select>
         </label>
-        <label class="marcar"><input id="trava" type="checkbox"> Travar Select, Start e Home (evita pausa acidental)</label>
+        <label class="marcar"><input id="trava" type="checkbox"> Trava (modo torneio): segura Select, Start e Home e desliga os atalhos</label>
       </div>
+      <p id="aviso-modo" class="aviso" hidden></p>
+      <p id="nota-trava" class="nota" hidden>Trava ligada: modo USB, gravador e padrão de fábrica ficam bloqueados, e ela não desliga por aqui. Para desligar, segure <strong>S1 + S2 + A1</strong> por 2 s no controle.</p>
+
+      <details>
+        <summary>Debounce, layout dos botões e tela</summary>
+        <div class="grade">
+          <label>Debounce (µs, 0 a 10000)
+            <input id="debounce_us" type="number" min="0" max="10000" step="250" inputmode="numeric">
+          </label>
+          <label class="marcar"><input id="debounce_confirma" type="checkbox"> Confirmar a mudança numa 2ª leitura (~30 µs depois): corta ruído</label>
+          <label>Ordem dos botões no HID
+            <select id="layout_hid">
+              <option value="0">PS3 / DirectInput (padrão)</option>
+              <option value="1">Android / Linux</option>
+            </select>
+          </label>
+          <label>Tipo no XInput
+            <select id="xinput_subtipo">
+              <option value="0">Gamepad (padrão)</option>
+              <option value="1">Arcade stick</option>
+            </select>
+          </label>
+          <label>Contraste da tela (0 a 255)
+            <input id="oled_contraste" type="range" min="0" max="255">
+          </label>
+          <label>Apagar a tela depois de (min, 0 = nunca)
+            <input id="oled_apagar_min" type="number" min="0" max="120" inputmode="numeric">
+          </label>
+          <label>Tela de jogo
+            <select id="oled_layout">
+              <option value="0">Leverless (botões na posição física)</option>
+              <option value="1">Arcade stick (alavanca + 8 botões)</option>
+              <option value="2">Histórico de entradas</option>
+            </select>
+          </label>
+        </div>
+        <p class="nota">Debounce 0 só para botões Hall ou ópticos. O padrão (3000 µs) serve para microswitch. A ordem Android/Linux evita que L3 e R3 virem Select e Start no Android.</p>
+      </details>
 
       <h3>Perfil <select id="editar" aria-label="Perfil em edição"></select></h3>
       <div class="grade">
         <label>SOCD (direções opostas)
           <select id="socd">
-            <option value="1">Neutro — padrão, legal em torneio</option>
-            <option value="0">Cima prioritário (Hit Box clássico)</option>
-            <option value="2">Última direção vence</option>
-            <option value="3">Primeira direção vence</option>
-            <option value="4">Bypass — sem limpeza (ilegal em torneio)</option>
+            <option value="1">Neutro (padrão; veja docs/torneio.md)</option>
+            <option value="0">Cima prioritário (exigido no Tekken do EWC)</option>
+            <option value="2">Última vence (proibido no 2XKO e no SNK)</option>
+            <option value="3">Primeira vence (proibido no 2XKO e no SNK)</option>
+            <option value="4">Bypass — sem limpeza (proibido na EVO)</option>
           </select>
         </label>
         <label>Direções saem como
@@ -76,11 +124,14 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
             <option value="2">Analógico direito</option>
           </select>
         </label>
+        <label class="marcar"><input id="quatro_direcoes" type="checkbox"> 4 direções (sem diagonais; a mais recente vence)</label>
       </div>
+      <p class="nota">Qual modo cada evento aceita: <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/torneio.md">docs/torneio.md</a>. O organizador sempre tem a palavra final.</p>
+      <ul id="avisos" class="alertas"></ul>
 
       <details>
         <summary>Remapeamento de botões</summary>
-        <p class="nota">Cada botão físico envia um único botão do jogo, como exigem as regras da EVO e do Combo Breaker. Dá para trocar botões de lugar ou desligar algum.</p>
+        <p class="nota">Cada botão físico envia um único botão do jogo. Dá para trocar botões de lugar ou desligar algum; dois botões no mesmo direcional ou ataque geram aviso (proibido em alguns torneios).</p>
         <table class="remap">
           <thead><tr><th>Botão físico</th><th>Envia</th></tr></thead>
           <tbody id="remap"></tbody>
@@ -90,12 +141,47 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
 
       <p class="acoes">
         <button id="salvar" type="submit" class="botao">Salvar no controle</button>
+        <button id="descartar" type="button" class="botao secundario">Descartar alterações</button>
         <button id="exportar" type="button" class="botao secundario">Exportar backup</button>
         <label class="botao secundario arquivo">Importar backup<input id="importar" type="file" accept="application/json,.json"></label>
-        <button id="fabrica" type="button" class="botao perigo">Padrão de fábrica</button>
       </p>
       <p id="mensagem" class="estado" role="status"></p>
     </form>
+
+    <section id="painel-estat" class="cartao" aria-labelledby="t-estat" hidden>
+      <h2 id="t-estat">Estatísticas ao vivo</h2>
+      <p class="acoes">
+        <label class="marcar"><input id="medir" type="checkbox"> Medição contínua de latência (envia o relatório sem parar; desligue depois)</label>
+        <button id="zerar" type="button" class="botao secundario">Zerar</button>
+      </p>
+      <table class="tabela estat">
+        <thead><tr><th>Medida</th><th>p50</th><th>p99</th><th>máx.</th><th>amostras</th></tr></thead>
+        <tbody>
+          <tr id="e-laco"><th>Intervalo do laço (µs)</th><td></td><td></td><td></td><td></td></tr>
+          <tr id="e-aperto"><th>Aperto → USB (µs)</th><td></td><td></td><td></td><td></td></tr>
+          <tr id="e-soltura"><th>Soltura → USB (µs)</th><td></td><td></td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <dl class="tele">
+        <div><dt>Voltas do laço por segundo</dt><dd id="e-voltas">–</dd></div>
+        <div><dt>Menor heap livre</dt><dd id="e-heap">–</dd></div>
+        <div><dt>Menor pilha livre (laço / USB / tela / Wi-Fi)</dt><dd id="e-pilhas">–</dd></div>
+        <div><dt>Pulsos curtos rejeitados</dt><dd id="e-rejeitados">–</dd></div>
+        <div><dt>Ligado há</dt><dd id="e-ligado">–</dd></div>
+      </dl>
+      <p class="nota">Percentis são o limite do balde log2 (erro de até 2x para cima). A latência só é medida com a medição contínua ligada e conta da varredura até a USB confirmar a entrega; inclui o atraso da tarefa USB.</p>
+    </section>
+
+    <section id="painel-manut" class="cartao" aria-labelledby="t-manut" hidden>
+      <h2 id="t-manut">Atualizar e restaurar</h2>
+      <p>Os dois pedem confirmação no próprio controle: depois de clicar, <strong>segure Start (S2) por 2 s no controle</strong> em até 10 s. Sem isso nada acontece.</p>
+      <p class="acoes">
+        <button id="gravador" type="button" class="botao">Atualizar firmware</button>
+        <button id="fabrica" type="button" class="botao perigo">Padrão de fábrica</button>
+      </p>
+      <p id="confirmacao" class="confirmacao" role="status" hidden></p>
+      <p class="nota">"Atualizar firmware" põe o controle no gravador USB da ROM; depois abra o <a href="../gravar/">gravador</a> e escolha a porta que aparecer. O padrão de fábrica apaga perfis, remapeamentos e a senha do Wi-Fi.</p>
+    </section>
 
     <section class="cartao" aria-labelledby="t-teste">
       <h2 id="t-teste">Testar os botões</h2>
@@ -105,7 +191,7 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</code></pre>
 
     <section class="cartao">
       <h2>Atalhos sem computador</h2>
-      <p>Com o controle ligado, segure <strong>Select + Start</strong> e aperte: ← Neutro, ↑ Cima prioritário, → Última vence, ↓ Primeira vence, B1–B4 perfil 1–4, R1 troca D-pad/analógicos, Home liga/desliga a trava. Lista completa no <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32#atalhos">README</a>.</p>
+      <p>Com o controle ligado, segure <strong>Select + Start</strong> e aperte: ← Neutro, ↑ Cima prioritário, → Última vence, ↓ Primeira vence, B1–B4 perfil 1–4, R1 troca D-pad/analógicos, Home liga a trava. Com a trava ligada os atalhos não fazem nada; ela desliga segurando Select + Start + Home por 2 s. Lista completa em <a href="https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/blob/main/docs/uso.md">docs/uso.md</a>.</p>
     </section>
   </main>
 </body>

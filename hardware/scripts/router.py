@@ -28,6 +28,7 @@ class Router:
         self.edge_clear = edge_clear
         self.corner_r = corner_r
         self.obs = []      # (kind, params, net, layers)
+        self.novia = []    # retângulos onde não pode via (textos da serigrafia)
         self.nvias = 0
         self.length = 0.0
 
@@ -40,6 +41,9 @@ class Router:
 
     def add_rect(self, x1, y1, x2, y2, net):
         self.obs.append(("rr", ((x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2, (y2 - y1) / 2, 0.0), net, (0, 1)))
+
+    def add_novia_rect(self, x1, y1, x2, y2):
+        self.novia.append((x1, y1, x2, y2))
 
     def add_seg(self, layer, x1, y1, x2, y2, hw, net):
         self.obs.append(("seg", (x1, y1, x2, y2, hw), net, (layer,)))
@@ -95,19 +99,40 @@ class Router:
                     continue
                 if self._dist(kind, p, np.array([x]), np.array([y]))[0] < need:
                     return False
+        for (x1, y1, x2, y2) in self.novia:
+            if x1 - VIA_R < x < x2 + VIA_R and y1 - VIA_R < y < y2 + VIA_R:
+                return False
         e = self.edge_clear + VIA_R
         return e < x < self.W - e and e < y < self.H - e
+
+    def seg_ok(self, net, layer, x1, y1, x2, y2, hw):
+        """Segmento livre (folga + meia largura) de cobre de outras redes nesta camada?"""
+        n = max(int(math.hypot(x2 - x1, y2 - y1) / 0.05), 1)
+        X = np.linspace(x1, x2, n + 1)
+        Y = np.linspace(y1, y2, n + 1)
+        need = hw + CLEAR + MARGIN
+        for kind, p, onet, layers in self.obs:
+            if layer not in layers or (onet is not None and onet == net):
+                continue
+            if (self._dist(kind, p, X, Y) < need).any():
+                return False
+        return True
 
     def idx(self, x, y):
         return (int(round((x - self.xs[0]) / self.g)), int(round((y - self.ys[0]) / self.g)))
 
     # ---------------------------------------------------------------- A*
-    def route(self, net, a, b, width):
+    def route(self, net, a, b, width, b_top=False):
+        """Liga a até b. A partida é sempre na face de cima; b_top exige chegar em cima (pad SMD)."""
         hw = width / 2
         need = hw + CLEAR + MARGIN
         blk = [self._blocked(net, need, 0), self._blocked(net, need, 1)]
         vneed = VIA_R + CLEAR + MARGIN
         vb = self._blocked(net, vneed, 0) | self._blocked(net, vneed, 1)
+        if self.novia:
+            X, Y = np.meshgrid(self.xs, self.ys)
+            for (x1, y1, x2, y2) in self.novia:
+                vb |= (X > x1 - VIA_R) & (X < x2 + VIA_R) & (Y > y1 - VIA_R) & (Y < y2 + VIA_R)
         nx, ny = self.nx, self.ny
         (si, sj), (ti, tj) = self.idx(*a), self.idx(*b)
         for L in (0, 1):
@@ -140,7 +165,7 @@ class Router:
             i = cell % nx
             j = (cell // nx) % ny
             L = cell // (nx * ny)
-            if i == ti and j == tj:
+            if i == ti and j == tj and (L == 0 or not b_top):
                 goal = s
                 break
             for nd, (di, dj) in enumerate(DIRS):

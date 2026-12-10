@@ -32,6 +32,7 @@
       "track_widths": [
         0.0,
         0.25,
+        0.4,
         0.6
       ],
       "via_dimensions": [
@@ -96,6 +97,14 @@
       {
         "netclass": "Power",
         "pattern": "+3V3"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "+5V"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "VBUS"
       },
       {
         "netclass": "Power",

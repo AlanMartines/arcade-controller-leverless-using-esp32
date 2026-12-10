@@ -21,7 +21,7 @@ constexpr Map16 kSwitchMap[] = {
     {btn::B4, sbtn::X},      {btn::L1, sbtn::L},       {btn::R1, sbtn::R},
     {btn::L2, sbtn::ZL},     {btn::R2, sbtn::ZR},      {btn::S1, sbtn::MINUS},
     {btn::S2, sbtn::PLUS},   {btn::L3, sbtn::LSTICK},  {btn::R3, sbtn::RSTICK},
-    {btn::A1, sbtn::HOME},
+    {btn::A1, sbtn::HOME},     {btn::CAPTURE, sbtn::CAPTURE},
 };
 
 template <size_t N>
@@ -73,6 +73,8 @@ XInputReport buildXInputReport(uint32_t cleaned, DpadMode mode) {
   }
   return r;
 }
+
+uint8_t xinputSubtypeByte(uint8_t subtype) { return subtype == 1 ? 0x03 : 0x01; }
 
 void packXInput(const XInputReport& r, uint8_t* out) {
   for (uint8_t i = 0; i < kXInputReportSize; ++i) out[i] = 0;

@@ -3,128 +3,190 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Leverless — configuração</title>
+  <title>Leverless</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/estilo.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <main class="pagina">
+    <p id="portal" class="faixa" hidden data-t="portal">Esta janela de login da rede não baixa nem abre arquivos. Para o backup, abra <strong>http://192.168.4.1</strong> no navegador (Chrome, Safari…).</p>
     <header>
       <h1>Leverless ESP32-S3</h1>
-      <p class="sub">Página do próprio controle, pela rede <strong id="rede">…</strong> · firmware <span id="versao">…</span></p>
-      <p id="conexao" class="estado" role="status">Conectando…</p>
+      <p class="sub"><span data-t="rede">Rede</span> <strong id="rede">…</strong> · firmware <span id="versao">…</span></p>
+      <p id="conexao" class="estado" role="status" data-t="conectando">Conectando…</p>
+      <ul id="alertas" class="alertas"></ul>
     </header>
 
-    <section class="cartao" aria-labelledby="t-botoes">
-      <h2 id="t-botoes">Botões ao vivo</h2>
-      <svg id="controle" class="controle" viewBox="-22 -68 220 156" role="img" aria-label="Botões do controle"></svg>
-      <ul class="legenda">
-        <li><span class="amostra cheio"></span> apertado</li>
-        <li><span class="amostra anel"></span> o que sai para o jogo (depois do remapeamento, da trava e do SOCD)</li>
-      </ul>
-      <p class="nota">Nada vai para o jogo neste modo: o controle só mostra o que enviaria. Esta página só configura; o firmware é atualizado sempre pela USB.</p>
-    </section>
-
-    <section class="cartao" aria-labelledby="t-tele">
-      <h2 id="t-tele">Telemetria</h2>
-      <dl class="tele">
-        <div><dt>Ligado há</dt><dd id="ligado">–</dd></div>
-        <div><dt>Temperatura do chip</dt><dd id="temp">–</dd></div>
-        <div><dt>Leituras por segundo</dt><dd id="voltas">–</dd></div>
-        <div><dt>Maior intervalo entre leituras</dt><dd id="intervalo">–</dd></div>
-        <div><dt>Aparelhos na rede</dt><dd id="clientes">–</dd></div>
-      </dl>
-      <details open>
-        <summary>Apertos e repiques por botão</summary>
-        <p class="nota">Repique é quando o contato trepida e o debounce segura. Muitos repiques num botão indicam microswitch gasto ou terminal frouxo.</p>
-        <table class="tabela">
-          <thead><tr><th>Botão</th><th>GPIO</th><th>Apertos</th><th>Repiques</th></tr></thead>
-          <tbody id="contadores"></tbody>
-        </table>
-        <p><button id="zerar" type="button" class="botao secundario">Zerar contadores</button></p>
-      </details>
-    </section>
-
-    <form id="config" class="cartao" aria-labelledby="t-config" hidden>
-      <h2 id="t-config">Configuração</h2>
-      <div class="grade">
-        <label>Modo USB
-          <select id="modo">
-            <option value="0">HID / DirectInput (PC)</option>
-            <option value="1">XInput (Xbox 360 no PC)</option>
-            <option value="2">Nintendo Switch</option>
-          </select>
-        </label>
-        <label>Perfil ativo
-          <select id="ativo"></select>
-        </label>
-        <label>Girar as direções (alavanca montada de lado)
-          <select id="rotacao">
-            <option value="0">Sem giro</option>
-            <option value="1">90° no sentido horário</option>
-            <option value="2">180°</option>
-            <option value="3">270° (90° anti-horário)</option>
-          </select>
-        </label>
-        <label class="marcar"><input id="trava" type="checkbox"> Travar Select, Start e Home</label>
-      </div>
-
-      <h3>Perfil <select id="editar" aria-label="Perfil em edição"></select></h3>
-      <div class="grade">
-        <label>SOCD (direções opostas)
-          <select id="socd">
-            <option value="1">Neutro — padrão, legal em torneio</option>
-            <option value="0">Cima prioritário (Hit Box clássico)</option>
-            <option value="2">Última direção vence</option>
-            <option value="3">Primeira direção vence</option>
-            <option value="4">Bypass — sem limpeza (ilegal em torneio)</option>
-          </select>
-        </label>
-        <label>Direções saem como
-          <select id="dpad">
-            <option value="0">D-pad</option>
-            <option value="1">Analógico esquerdo</option>
-            <option value="2">Analógico direito</option>
-          </select>
-        </label>
-      </div>
-
-      <details>
-        <summary>Remapeamento de botões</summary>
-        <p class="nota">Cada botão físico envia um único botão do jogo, como exigem as regras da EVO e do Combo Breaker.</p>
-        <table class="tabela">
-          <thead><tr><th>Botão físico</th><th>Envia</th></tr></thead>
-          <tbody id="remap"></tbody>
-        </table>
-        <p><button id="identidade" type="button" class="botao secundario">Voltar ao mapeamento original</button></p>
-      </details>
-
-      <p class="acoes">
-        <button type="submit" class="botao">Salvar no controle</button>
-        <button id="exportar" type="button" class="botao secundario">Exportar backup</button>
-        <label class="botao secundario arquivo">Importar backup<input id="importar" type="file" accept="application/json,.json"></label>
-      </p>
-      <p id="msg-config" class="estado" role="status"></p>
-    </form>
-
-    <section class="cartao" aria-labelledby="t-wifi">
-      <h2 id="t-wifi">Senha da rede</h2>
-      <p class="nota">A senha padrão é <code>leverless</code>. Troque por uma sua (8 a 63 caracteres, sem acento). Vale a partir da próxima vez que entrar neste modo. Se esquecer, o padrão de fábrica (Select + Start + Home ao conectar) volta a senha para <code>leverless</code>.</p>
+    <section id="c-senha" class="cartao">
+      <h2 data-t="senhaT">Senha da rede</h2>
+      <p id="senha-padrao" class="aviso" hidden data-t="senhaPadrao">A rede ainda usa a senha padrão <code>leverless</code>. Troque por uma sua para liberar a configuração.</p>
+      <p class="nota" data-t="senhaNota">De 8 a 63 caracteres, sem acento. Vale a partir da próxima vez que entrar neste modo. O padrão de fábrica apaga a senha.</p>
       <form id="form-senha" class="linha">
-        <input id="senha" type="password" minlength="8" maxlength="63" autocomplete="new-password" aria-label="Nova senha" placeholder="Nova senha">
-        <button type="submit" class="botao secundario">Trocar senha</button>
+        <input id="senha" type="password" minlength="8" maxlength="63" autocomplete="new-password" aria-label="Nova senha">
+        <button type="submit" class="botao secundario" data-t="trocarSenha">Trocar senha</button>
       </form>
       <p id="msg-senha" class="estado" role="status"></p>
     </section>
 
     <section class="cartao">
-      <h2>Sair</h2>
-      <p class="nota">O controle volta ao modo normal ao reiniciar, ao ser desconectado ou depois de 10 minutos sem esta página aberta.</p>
+      <h2 data-t="vivo">Botões ao vivo</h2>
+      <svg id="controle" class="controle" viewBox="-22 -68 220 156" role="img" aria-label="Botões"></svg>
+      <ul class="legenda">
+        <li><span class="amostra cheio"></span> <span data-t="apertado">apertado</span></li>
+        <li><span class="amostra anel"></span> <span data-t="saida">o que sai para o jogo (depois do remapeamento, da trava e do SOCD)</span></li>
+      </ul>
+      <p class="nota" data-t="vivoNota">Nada vai para o jogo neste modo. Esta página só configura: o firmware se atualiza pela USB.</p>
+    </section>
+
+    <section class="cartao">
+      <h2 data-t="tele">Telemetria</h2>
+      <dl class="tele">
+        <div><dt data-t="ligado">Ligado há</dt><dd id="ligado">–</dd></div>
+        <div><dt data-t="temp">Temperatura do chip</dt><dd id="temp">–</dd></div>
+        <div><dt data-t="voltas">Leituras por segundo</dt><dd id="voltas">–</dd></div>
+        <div><dt data-t="laco">Intervalo do laço p50 / p99 / máx. (µs)</dt><dd id="laco">–</dd></div>
+        <div><dt data-t="heap">Menor heap livre</dt><dd id="heap">–</dd></div>
+        <div><dt data-t="pilhas">Menor pilha livre (laço / tela / Wi-Fi)</dt><dd id="pilhas">–</dd></div>
+        <div><dt data-t="rejeitados">Pulsos curtos rejeitados</dt><dd id="rejeitados">–</dd></div>
+        <div><dt data-t="reset">Último reinício</dt><dd id="reset">–</dd></div>
+      </dl>
+      <p class="nota" data-t="teleNota">A latência até a USB só é medida no modo USB HID, pelo configurador do computador.</p>
+      <details>
+        <summary data-t="contadores">Apertos e repiques por botão</summary>
+        <p class="nota" data-t="repiqueNota">Muitos repiques num botão indicam microswitch gasto ou terminal frouxo.</p>
+        <table class="tabela">
+          <thead><tr><th data-t="botao">Botão</th><th>GPIO</th><th data-t="apertos">Apertos</th><th data-t="repiques">Repiques</th></tr></thead>
+          <tbody id="contadores"></tbody>
+        </table>
+        <p><button id="zerar" type="button" class="botao secundario" data-t="zerar">Zerar contadores</button></p>
+      </details>
+    </section>
+
+    <form id="config" class="cartao" hidden>
+      <h2><span data-t="config">Configuração</span> <span id="nao-salvo" class="marca" hidden data-t="naoSalvo">não salvo</span></h2>
+      <div class="grade">
+        <label><span data-t="modo">Modo USB</span>
+          <select id="modo">
+            <option value="0">HID / DirectInput (PC)</option>
+            <option value="1">XInput (Xbox 360, PC)</option>
+            <option value="2">Nintendo Switch</option>
+            <option value="3" data-t="teclado">Teclado</option>
+          </select>
+        </label>
+        <label><span data-t="ativo">Perfil ativo</span>
+          <select id="ativo"></select>
+        </label>
+        <label><span data-t="orientacao">Orientação das direções</span>
+          <select id="orientacao">
+            <option value="0" data-t="o0">Normal</option>
+            <option value="1" data-t="o1">Girar 90° (horário)</option>
+            <option value="2" data-t="o2">Girar 180°</option>
+            <option value="3" data-t="o3">Girar 270°</option>
+            <option value="4" data-t="o4">Espelhar ← →</option>
+            <option value="5" data-t="o5">Espelhar ← → e girar 90°</option>
+            <option value="6" data-t="o6">Espelhar ← → e girar 180°</option>
+            <option value="7" data-t="o7">Espelhar ← → e girar 270°</option>
+          </select>
+        </label>
+        <label class="marcar"><input id="trava" type="checkbox"> <span data-t="trava">Trava (modo torneio)</span></label>
+      </div>
+      <p id="nota-trava" class="nota" hidden data-t="notaTrava">Trava ligada: o modo USB não muda e ela não desliga por aqui. No controle: segure S1 + S2 + A1 por 2 s.</p>
+
+      <details>
+        <summary data-t="avancado">Debounce, botões e tela</summary>
+        <div class="grade">
+          <label><span data-t="debounce">Debounce (µs, 0 a 10000)</span>
+            <input id="debounce_us" type="number" min="0" max="10000" step="250" inputmode="numeric">
+          </label>
+          <label class="marcar"><input id="debounce_confirma" type="checkbox"> <span data-t="confirma">Confirmar numa 2ª leitura (corta ruído)</span></label>
+          <label><span data-t="layoutHid">Ordem dos botões no HID</span>
+            <select id="layout_hid">
+              <option value="0">PS3 / DirectInput</option>
+              <option value="1">Android / Linux</option>
+            </select>
+          </label>
+          <label><span data-t="subtipo">Tipo no XInput</span>
+            <select id="xinput_subtipo">
+              <option value="0">Gamepad</option>
+              <option value="1">Arcade stick</option>
+            </select>
+          </label>
+          <label><span data-t="contraste">Contraste da tela</span>
+            <input id="oled_contraste" type="range" min="0" max="255">
+          </label>
+          <label><span data-t="apagar">Apagar a tela após (min, 0 = nunca)</span>
+            <input id="oled_apagar_min" type="number" min="0" max="120" inputmode="numeric">
+          </label>
+          <label><span data-t="layoutTela">Tela de jogo</span>
+            <select id="oled_layout">
+              <option value="0">Leverless</option>
+              <option value="1">Arcade stick</option>
+              <option value="2" data-t="historico">Histórico de entradas</option>
+            </select>
+          </label>
+        </div>
+        <p class="nota" data-t="debounceNota">Debounce 0 só para botões Hall ou ópticos.</p>
+      </details>
+
+      <h3><span data-t="perfil">Perfil</span> <select id="editar" aria-label="Perfil"></select></h3>
+      <div class="grade">
+        <label>SOCD
+          <select id="socd">
+            <option value="1" data-t="s1">Neutro (padrão; veja docs/torneio.md)</option>
+            <option value="0" data-t="s0">Cima prioritário (exigido no Tekken do EWC)</option>
+            <option value="2" data-t="s2">Última vence (proibido no 2XKO e no SNK)</option>
+            <option value="3" data-t="s3">Primeira vence (proibido no 2XKO e no SNK)</option>
+            <option value="4" data-t="s4">Bypass, sem limpeza (proibido na EVO)</option>
+          </select>
+        </label>
+        <label><span data-t="dpad">Direções saem como</span>
+          <select id="dpad">
+            <option value="0">D-pad</option>
+            <option value="1" data-t="d1">Analógico esquerdo</option>
+            <option value="2" data-t="d2">Analógico direito</option>
+          </select>
+        </label>
+        <label class="marcar"><input id="quatro_direcoes" type="checkbox"> <span data-t="quatro">4 direções (sem diagonais)</span></label>
+      </div>
+      <p class="nota" data-t="torneio">Modos por evento: docs/torneio.md no repositório. O organizador tem a palavra final.</p>
+      <ul id="avisos" class="alertas"></ul>
+
+      <details>
+        <summary data-t="remapT">Remapeamento de botões</summary>
+        <table class="tabela remap">
+          <thead><tr><th data-t="fisico">Botão físico</th><th data-t="envia">Envia</th></tr></thead>
+          <tbody id="remap"></tbody>
+        </table>
+        <p><button id="identidade" type="button" class="botao secundario" data-t="identidade">Voltar ao mapeamento original</button></p>
+      </details>
+
       <p class="acoes">
-        <button id="sair" type="button" class="botao">Sair e voltar a ser controle</button>
-        <button id="fabrica" type="button" class="botao perigo">Padrão de fábrica</button>
+        <button id="salvar" type="submit" class="botao" data-t="salvar">Salvar no controle</button>
+        <button id="descartar" type="button" class="botao secundario" data-t="descartar">Descartar alterações</button>
       </p>
+      <p id="msg-config" class="estado" role="status"></p>
+
+      <h3 data-t="backup">Backup</h3>
+      <p class="acoes">
+        <a class="botao secundario" href="/api/backup.json" download="leverless-backup.json" data-t="baixar">Baixar backup</a>
+        <button id="copiar" type="button" class="botao secundario" data-t="copiar">Copiar backup</button>
+      </p>
+      <label><span data-t="colar">Colar backup</span>
+        <textarea id="colado" rows="3" spellcheck="false"></textarea>
+      </label>
+      <p><button id="carregar" type="button" class="botao secundario" data-t="carregar">Carregar o backup colado</button></p>
+      <p id="msg-backup" class="estado" role="status"></p>
+    </form>
+
+    <section class="cartao">
+      <h2 data-t="sairT">Sair</h2>
+      <p class="nota" data-t="sairNota">O controle volta ao modo normal ao reiniciar, ao ser desconectado ou depois de 10 minutos sem esta página aberta.</p>
+      <p class="acoes">
+        <button id="sair" type="button" class="botao" data-t="sair">Sair e voltar a ser controle</button>
+        <button id="fabrica" type="button" class="botao perigo" data-t="fabrica">Padrão de fábrica</button>
+      </p>
+      <p id="msg-sair" class="estado" role="status"></p>
     </section>
   </main>
 </body>

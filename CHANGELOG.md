@@ -4,21 +4,88 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+Nada desta versão foi testado em hardware: tudo compila e a lógica tem testes no PC.
+
 ### Adicionado
-- **Mais combinações de variantes do case**: `--oled` passa a combinar com `--acrilico` e com `--duas-metades`, e `--alavanca` com `--acrilico` e `--usb-painel`. O `--variantes` gera também `acrilico_oled`, `duas_metades_oled`, `acrilico_alavanca_oled` e `usb_painel_alavanca_oled`.
+- **Trava = modo torneio.** Com a trava ligada, `S1`, `S2` e `A1` não chegam ao jogo, a camada de atalhos não faz nada e só os combos de boot de modo USB valem. O configurador e a página do Wi-Fi recusam desligar a trava, reiniciar, trocar o modo USB, entrar no gravador e voltar ao padrão de fábrica. Só desliga segurando `S1` + `S2` + `A1` por 2 s.
+- **Validador de conformidade do perfil**: avisa quando o remapeamento põe dois botões na mesma direção (`DIRECAO_DUPLICADA`) ou no mesmo ataque (`ATAQUE_DUPLICADO`). Aparece no configurador, na página do Wi-Fi e no OLED. Só avisa.
+- **Modo teclado** (6KRO, modo boot): segure `R2` ao conectar. Mapa fixo do GP2040-CE.
+- **Modo 4 direções**, por perfil: a cardeal mais recente vence, diagonal nunca sai.
+- **Orientação com espelho**: 8 opções (giro de 0/90/180/270°, com ou sem espelho), no lugar do giro de 4. Vale para todos os perfis.
+- **Opções novas**: tempo de debounce (0 a 10 ms) e confirmação da leitura (~30 µs depois) contra ruído; layout HID "Android/Linux"; subtipo XInput "arcade stick"; contraste, tempo para apagar e layout da tela do OLED (Leverless, Stick ou Histórico).
+- **Capture no Switch**: `S1` + `S2` + `R3`.
+- **Atualizar o firmware pela porta USB do controle**: botão *Atualizar firmware* no configurador. Só executa se o jogador segurar Start (`S2`) por 2 s em até 10 s. O padrão de fábrica pelo configurador e pela página do Wi-Fi pede a mesma confirmação.
+- **Modo seguro**: depois de 3 reinícios seguidos por pânico, watchdog ou queda de energia, o controle sobe com a configuração de fábrica só na memória, em HID, sem OLED nem Wi-Fi, e pisca vermelho/azul. Sai ao reconectar o cabo. O padrão de fábrica confirmado no controle funciona também nele, como saída de um laço de travamentos.
+- **Watchdog** de 2 s no laço de leitura. A tarefa do OLED fica fora dele, de propósito.
+- **Configuração protegida**: um bloco de versão mais nova não é sobrescrito (o controle fica em "somente leitura"); a gravação só acontece se algo mudou, e os erros da NVS vão para o log.
+- **Log de boot** com a versão do firmware, do núcleo Arduino, do ESP-IDF e o motivo do último reset.
+- **Medições no firmware**: histograma do intervalo do laço, tempo da leitura até a conclusão USB (aperto e soltura, no modo HID com a medição contínua ligada), pilha mínima das tarefas, heap mínimo e pulsos rejeitados. No configurador (relatório de feature 8, ~16 Hz) e no JSON do Wi-Fi.
+- **OLED**: protetor de tela (o aperto que acorda vai para o jogo), deslocamento de 0 a 3 px contra marcas, apaga com o USB suspenso, recuperação do I2C, layouts "Stick" e "Histórico", aviso ampliado ao aplicar um atalho, telemetria navegável por botão (nome e GPIO), histórico de entradas em notação numérica, tela "SEGURE START 2 S" e marcas "BYPASS" e "SEM USB".
+- **Wi-Fi**: com display, senha aleatória de 10 caracteres na primeira vez, mostrada na tela. Com a senha padrão, a página só deixa trocar a senha. Backup por `GET /api/backup.json`, campo "Colar backup" e botão "Copiar backup". Aviso para abrir http://192.168.4.1 no navegador quando a página está no portal cativo. Página em inglês quando o navegador não é pt.
+- **Configurador (WebHID)**: todos os campos novos; reconexão automática; aviso de alterações não salvas e "Descartar alterações"; leitura de volta comparada byte a byte; "Esquecer este controle"; estatísticas ao vivo; avisos de modo seguro, somente leitura e Bypass.
+- **Backup `leverless-backup.json`**, o mesmo no configurador e na página do Wi-Fi. O backup antigo das páginas 2.x continua aceito.
+- **`firmware/web/protocolo.js`**: um só módulo do protocolo para as duas páginas, testado com `node --test` contra vetores fixos compartilhados com os testes em C++.
+- **CI**: sanitizers (`native_asan`), cobertura (`native_cov` + gcovr), conferência dos gerados (página, sketch, versão) e dos descritores USB contra um snapshot, contrato do protocolo das páginas, compilação do sketch com o arduino-cli (core esp32 4.0.0), variantes do case quando `case/**` muda, `reuse lint`, zizmor, Dependabot e fuzz semanal (`firmware/tools/fuzz.sh`).
+- **Release**: ensaio pelo botão (`dry_run`), corpo tirado do CHANGELOG, partes do firmware com `flash_args`, `BUILDINFO` e atestação de proveniência.
+- `firmware/tools/subir_versao.sh` e `firmware/tools/conferir_versao.py`.
+- **Gravador web**: versão em inglês, seção "Atualizar pela porta USB" e lista de navegadores (Firefox 151+, Chrome Android com OTG; iPhone e Safari não).
+- **Guia de luz** no case (`guia_luz`): leva o LED de status da DevKit até o tampo. A posição do LED na YD-ESP32-S3 é estimativa.
+- **Case com alavanca**: alçapão no fundo para trocar o gate (tampa com 4 insertos e 4 M3 × 6), altura de montagem da bola no relatório (com aviso fora de 22–26 mm) e régua no `gabarito_alavanca`.
+- **Variantes do case**: `--terminal-bandeira` (terminais bandeira de 2,8 mm, case 8 mm mais baixo), `--protecao-aux` (arruela com anel em volta de Select, Start e Home) e `--layout hitbox|espelhado|compacto` (layouts em `case/layouts/*.json`).
+- **Massa e centro de gravidade** no relatório de cada variante (leverless padrão: ~730 g, ~874 g com lastro) e **gabarito de arte** em SVG 1:1, com sangria e zona segura de 3 mm.
+- **PCB carrier v2** (opcional; o padrão continua a placa de bornes pronta): DevKitC-1 e YD-ESP32-S3 na mesma placa, bornes de parafuso, ESD SRV05-4 e resistor série por canal, USB-C com USBLC6-2SC6, conector JST NH para a JLF, BOM da JLCPCB com códigos LCSC e `bom-manual.csv`. ERC e DRC zerados; nunca fabricada. Case: `gerar_case.py --carrier-v2` (248 × 249 mm).
+- **Mais combinações de variantes do case**: `--oled` passa a combinar com `--acrilico` e com `--duas-metades`, e `--alavanca` com `--acrilico` e `--usb-painel`. O `--variantes` gera também essas combinações, as flags novas e `carrier_v2` / `alavanca_carrier_v2`.
   - Com acrílico, o display fica sob o acrílico inteiro. O gabarito marca a área visível na camada `MARCACAO_DISPLAY`, para recortar a arte.
   - No arcade stick com acrílico, o acrílico tem o furo do botão (30,3 / 24,3 mm), a aba apoia nele e a trava pega 1 mm de tampo + 2 mm de acrílico. O acrílico cobre os parafusos do tampo e tem o furo da haste. A placa da JLF entra 1 mm no tampo, para que tampo + acrílico acima dela não passem de 5 mm (haste comum).
   - Os ímãs e a emenda das metades desviam da placa da alavanca e do módulo do display.
 - **Release mais completa**: além dos STL do case padrão (agora com os pés de TPU), um zip por variante com STL, 3MF, gabaritos (alavanca, display, DXF/SVG do acrílico), relatório e prévias. O workflow gera e verifica todas as variantes antes de publicar e grava `SHA256SUMS-case.txt`.
+- **Documentação nova**: manual de uso (`docs/uso.md`), regras de torneio por evento (`docs/torneio.md`, fontes abertas em 9/12/2026; CPT não verificado), matriz de compatibilidade com roteiro de teste (`docs/compatibilidade.md`), texto do pedido de PID (`docs/pedido-pid.md`), relatório da segunda pesquisa (`docs/pesquisa-melhorias-2026-12.md`) e `README.en.md`.
+- **Comunidade**: formulários de issue, modelo de pull request, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) e `SECURITY.md` (modelo de ameaças e decisão sobre secure boot).
+- `docs/index.html` virou uma página inicial, com Open Graph e a imagem `docs/social.png`.
 
 ### Alterado
-- Capturas do visualizador no README refeitas (detalhe, aberto e celular), com o seletor de versão e o display.
-- `--alavanca` não combina com `--duas-metades`: o arcade stick já cabe numa mesa de 256 mm, e a alavanca e o Vewlix não deixam linha livre para a emenda. Também não combina com `--espacamento-31` nem `--lados-inclinados` (o Vewlix é fixo). O gerador para com uma mensagem clara.
+- **Formato da configuração v3** e **protocolo WebHID 3**. A configuração das versões 1 e 2 é lida e convertida sozinha (o giro vira a orientação equivalente). O relatório de comando (ID 7) ganha o número mágico `'L','V'` e a versão do protocolo; perfis passam a 20 bytes. Páginas antigas são recusadas.
+- **Rótulos de SOCD**: as páginas não dizem mais "legal em torneio". O padrão aparece como "Neutro (padrão; veja docs/torneio.md)".
+- **Bypass no Switch** vale como Neutro (a configuração salva não muda). Com Bypass ativo, o LED pisca 3 vezes em magenta ao ligar e o OLED mostra "BYPASS".
+- **LED de status sem o par vermelho/verde**: azul = HID, ciano = XInput, amarelo = Switch, magenta = teclado. Pisca devagar enquanto o computador não reconhece o controle; branco piscando rápido = "Segure Start 2 s". Tabela em `docs/uso.md`.
+- **Menu do OLED só existe com o display**: sem display, segurar `S1` + `S2` não abre mais um menu invisível.
+- **Wi-Fi**: WPA2/WPA3, um aparelho por vez, `Host` conferido em todo pedido e `Origin` nos que mudam algo.
+- **IO47**: inverte o nível a cada relatório entregue à USB, em todo firmware, sem o pulso de 100 µs que atrasava o laço.
+- **USB**: VID/PID do modo HID num lugar só (`kVidHid`/`kPidHid`). O modo teclado usa o mesmo ID, com outro número de série.
+- **Gravador web**: grava 4 partes separadas (`docs/gravar/firmware/`), com offsets lidos do build.
+- **Build reproduzível**: `espressif32@9.0.0`, PlatformIO, esptool e gcovr com versão exata (`firmware/requirements-ci.txt`); actions fixadas por SHA, `persist-credentials: false` e permissões mínimas; a release não usa cache.
+- **Licenças por tipo de obra**: código continua MIT; hardware e case passam a CERN-OHL-P-2.0; documentação e imagens passam a CC BY 4.0. Textos em `LICENSES/`, licença de cada caminho no `REUSE.toml`. As versões até a 2.1.0 continuam valendo sob MIT.
+- Crédito do layout Vewlix ao FightStickLayoutProject (JasensCustoms, CC BY-SA 4.0) e ao slagcoin.com.
+- O manual saiu do README para `docs/uso.md`; o README ganhou a caixa **Status**.
+- `docs/bom.md` refeita por versão, com quantidades do gerador do case e preços em R$ (a maioria estimativa); seção da carrier v2.
+- `docs/latencia.md`: pior caso teórico (~2 ms a 1000 Hz, ~4 ms no Mac), medições do firmware e bancada aberta.
+- `docs/wiring.md` e `docs/montagem.md`: GND em 2 ou 3 ramos, fios longos trançados, teste de fantasma e a ligação da carrier v2.
+- Correções de premissas nos docs: o ADC contínuo do ESP32-S3 não lê 17 canais; PS4/PS5 e Xbox 360 com XSM3 continuam fora do escopo; navegadores do gravador e do configurador.
+- Capturas do visualizador no README refeitas (detalhe, aberto e celular), com o seletor de versão e o display. A captura do configurador foi refeita com um controle simulado.
+- `--alavanca` não combina com `--duas-metades`, `--espacamento-31`, `--lados-inclinados`, `--protecao-aux` nem `--terminal-bandeira`; `--carrier-v2` não combina com `--usb-painel`. O gerador para com uma mensagem clara.
 
 ### Corrigido
+- **O gravador web não apaga mais a configuração.** Ele gravava um binário único a partir de `0x0`, que cobria a NVS (`0x9000`–`0xDFFF`) com `0xFF` e apagava perfis, mapeamento, SOCD e a senha do Wi-Fi a cada atualização. Agora grava as partes separadas (bootloader em `0x0`, partições em `0x8000`, boot_app0 em `0xe000` e aplicação em `0x10000`) e não toca na NVS. O CI falha se alguma parte cair na NVS.
+  - **Atenção:** o `*-merged.bin` da release continua sendo o binário único. Gravado em `0x0`, pelo esptool ou por outra ferramenta, **ele apaga a configuração**. Para atualizar um controle já configurado, use o gravador web ou as partes da release (`esptool --chip esp32s3 write-flash @leverless-esp32s3-vX.Y.Z-flash_args.txt`, rodado na pasta dos arquivos). O `*-merged.bin` serve para a primeira gravação ou para voltar tudo ao padrão.
+- Com a trava ligada, `S1` + `S2` + `→` ainda trocava o SOCD, segurar `S1` + `S2` zerava a saída e os combos de boot ignoravam a trava.
+- Depois de uma reconexão USB, um botão segurado podia se perder: o próximo relatório sai a cada nova montagem. Com o USB suspenso, uma mudança pede o remote wakeup. O controle desconecta do USB (e espera 100 ms) antes de todo reinício.
+- A página do Wi-Fi podia esperar para sempre um cliente lento: agora há tempo limite de 3 s e, depois de 3 tentativas, 408.
+- Se o servidor da página do Wi-Fi não subir, o rádio é desligado.
+- Salvar com troca de modo USB espera 300 ms antes de reiniciar, para a resposta sair.
+- O que estava segurado quando a confirmação "Segure Start 2 s" expira não vaza mais para o jogo.
+- Mudar ajustes sem relação com o SOCD não solta mais as direções seguradas.
+- O configurador (GET do WebHID) recebe sempre a configuração em uso, não a edição pendente.
+- Importar um backup com a trava ligada mantém a trava e o modo USB do controle.
+- `-Wformat-truncation` no menu do OLED (linha de até 26 bytes num buffer de 22).
 - O rebaixo da arruela da alavanca ficava 2 mm abaixo do lugar quando o tampo tinha acrílico.
 - O `gabarito_alavanca` passa a ter o rebaixo da placa, quando há (arcade stick com acrílico).
 - Uma variante recusada não deixa mais uma pasta vazia em `case/saida/variantes/`.
+
+### Removido
+- Flag de compilação `-D MEDIR_LATENCIA` (o IO47 agora sempre inverte o nível).
+- O binário único `leverless-esp32s3.bin` do gravador web e a opção `--saida` de `firmware/tools/gerar_bin_web.sh`.
+- A action `softprops/action-gh-release` (a release usa `gh release create --verify-tag`).
+- Combos de boot de SOCD e de direções com a trava ligada.
 
 ## [2.1.0] - 2026-12-08
 

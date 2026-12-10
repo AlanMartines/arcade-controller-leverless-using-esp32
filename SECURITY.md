@@ -1,0 +1,73 @@
+# Segurança
+
+## Como reportar uma vulnerabilidade
+
+**Não abra uma issue pública.** Use o relato privado do GitHub:
+
+1. Abra a aba **Security** do repositório.
+2. Clique em **Report a vulnerability** ([link direto](https://github.com/AlanMartines/arcade-controller-leverless-using-esp32/security/advisories/new)).
+3. Descreva o problema, a versão do firmware (ou o commit) e como reproduzir.
+
+É um projeto de hobby, mantido por uma pessoa. A meta é responder em até 14 dias e combinar com você a data de publicação depois da correção. Relatos em português, inglês ou espanhol.
+
+## Versões cobertas
+
+| Versão | Recebe correção de segurança |
+|---|---|
+| A última release e o `main` | Sim |
+| Versões anteriores | Não: atualize pelo [gravador web](https://alanmartines.github.io/arcade-controller-leverless-using-esp32/gravar/) |
+
+## Modelo de ameaças
+
+O controle é um dispositivo USB sem segredos importantes. O que proteger:
+- a **integridade do firmware** (ninguém troca o firmware sem o dono saber);
+- a **configuração** (ninguém muda SOCD, mapeamento ou modo durante uma partida);
+- a **senha do Wi-Fi** do modo configuração;
+- o **computador** onde o controle está ligado (o controle não pode virar porta de ataque).
+
+### Pelo cabo USB (WebHID)
+
+- No modo HID, qualquer programa no computador pode ler e escrever os relatórios de configuração (feature reports), sem senha. Isso é igual em todo controle configurável por USB. No navegador, o WebHID só abre o controle depois que você escolhe o dispositivo e permite, site por site.
+- **Ações destrutivas pedem confirmação física.** "Entrar no gravador" (para regravar o firmware) e "padrão de fábrica" só acontecem se o jogador segurar Start por 2 s no controle, em até 10 s. Um programa sozinho não consegue regravar o controle. Enquanto o controle espera, nada vai para o jogo. O padrão de fábrica confirmado assim funciona também no modo seguro: é a saída de um laço de travamentos causado pela configuração gravada.
+- **Com a trava (modo torneio) ligada**, o controle recusa desligar a trava, reiniciar, trocar o modo USB, entrar no gravador e voltar ao padrão de fábrica. A trava só desliga no próprio controle (`S1` + `S2` + `A1` por 2 s). Os outros ajustes continuam aceitos.
+- Os comandos levam um número mágico (`'L','V'`) e a versão do protocolo; pedidos de outra versão são recusados.
+- No Linux, a regra udev sugerida dá acesso a todo dispositivo com o VID da Espressif (303A) para quem está logado na máquina. Quando o projeto tiver um PID próprio ([pedido-pid.md](docs/pedido-pid.md)), a regra vai ficar restrita ao controle.
+- Os modos XInput, Switch e teclado não têm canal de configuração.
+
+### Pelo Wi-Fi (modo configuração)
+
+O Wi-Fi só existe quando o jogador segura `S2` ao conectar o cabo. Jogando, o rádio fica desligado. O modo desliga sozinho depois de 10 minutos sem a página aberta. Se o servidor da página não subir, o rádio é desligado.
+
+Proteções:
+- WPA2/WPA3 (`WIFI_AUTH_WPA2_WPA3_PSK`) e **um aparelho por vez**.
+- **Senha padrão:** sem display, a senha é `leverless`, que está publicada. Enquanto ela não for trocada, a API só aceita ler o estado e trocar a senha. Com display, o controle cria uma senha aleatória de 10 caracteres na primeira vez e mostra na tela.
+- **Origem conferida:** todo pedido precisa de um `Host` igual a `192.168.4.1` (com ou sem `:80`), contra DNS rebinding; um GET com outro `Host` é redirecionado para a página. Os pedidos que mudam algo precisam também do cabeçalho `X-Leverless` e, se o navegador mandar `Origin`, que seja o da própria página.
+- **Com a trava ligada**, a página não consegue trocar o modo USB, desligar a trava nem voltar ao padrão de fábrica. *Sair* continua valendo (só sai do modo Wi-Fi). O padrão de fábrica pedido pela página também exige segurar Start 2 s no controle.
+- Política de segurança de conteúdo (CSP) restrita, sem scripts de fora.
+- Tempo limite de 3 s, com no máximo 3 tentativas, para receber e enviar dados, para que um cliente lento não trave o servidor.
+- **A página não atualiza o firmware, de propósito.** Não há OTA.
+
+Riscos que continuam:
+- Se o modo Wi-Fi estiver ligado com a senha padrão, alguém por perto pode entrar antes do dono e trocar a senha. O dono recupera com o padrão de fábrica (`S1` + `S2` + `A1` ao conectar, com a trava desligada). Por isso: troque a senha padrão, ou use o display.
+- A senha do Wi-Fi fica na flash sem criptografia (ver abaixo).
+
+### Firmware publicado
+
+- O binário do gravador web e das releases é compilado no GitHub Actions, com as actions fixadas por SHA e as ferramentas com versão exata.
+- As releases têm atestação de proveniência. Para conferir: `gh attestation verify <arquivo> --repo AlanMartines/arcade-controller-leverless-using-esp32`.
+- O gravador web e o configurador são servidos do próprio GitHub Pages, sem CDN.
+
+### Acesso físico
+
+Quem tem o controle na mão consegue regravar o firmware pela porta `UART` (botões BOOT e RST da DevKit) e ler a flash. Isso é esperado num projeto aberto.
+
+## Decisão: secure boot e flash encryption desligados
+
+O ESP32-S3 tem secure boot e criptografia da flash. **Por enquanto, o projeto não liga nenhum dos dois.** Motivos:
+
+- **São irreversíveis.** Os dois gravam eFuses. Um erro de chave ou de configuração pode deixar a placa sem conserto.
+- **Impedem o uso aberto.** Com secure boot, só firmware assinado com a chave do dono roda. Quem compila a própria versão, ou grava pelo gravador web, teria que lidar com chaves por placa.
+- **O controle não guarda segredo que justifique.** O único segredo é a senha do Wi-Fi do modo configuração, que não dá acesso a mais nada.
+- **A ameaça real é outra.** Num torneio, a preocupação é um controle com turbo ou macro. Isso se resolve com as regras do evento e com a inspeção do controle, não com criptografia.
+
+A decisão pode mudar se o projeto virar produto, ou se surgir um segredo que precise de proteção. Fica registrada aqui para não ser revista sem motivo.

@@ -1,0 +1,25 @@
+{
+  "nome": "compacto",
+  "descricao": "Mesmos 17 botões do hitbox num case menor: fileira dos auxiliares 8 mm mais perto dos botões de jogo e com 31 mm entre centros (com 30 os rebaixos das travas se tocariam), case 16,5 mm mais estreito (à direita) e 10 mm mais raso (atrás). Escolha de projeto: confira o alcance das mãos antes de imprimir.",
+  "contorno_mm": [-37.5, 194.0, -126.0, 64.0],
+  "botoes": {
+    "LEFT": [0.0, 0.0, 24],
+    "DOWN": [29.0, 0.0, 24],
+    "RIGHT": [55.5, -11.5, 24],
+    "B3": [90.5, 0.0, 24],
+    "B4": [117.0, 11.5, 24],
+    "R1": [146.0, 11.5, 24],
+    "L1": [175.0, 11.5, 24],
+    "B1": [85.0, -31.0, 24],
+    "B2": [111.5, -19.5, 24],
+    "R2": [140.5, -19.5, 24],
+    "L2": [169.5, -19.5, 24],
+    "UP": [73.0, -64.5, 30],
+    "S1": [44.0, 40.0, 24],
+    "S2": [75.0, 40.0, 24],
+    "A1": [106.0, 40.0, 24],
+    "L3": [137.0, 40.0, 24],
+    "R3": [168.0, 40.0, 24]
+  },
+  "oled": [-5.0, 44.0]
+}

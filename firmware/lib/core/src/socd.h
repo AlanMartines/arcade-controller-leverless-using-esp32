@@ -6,18 +6,28 @@
 #include <stdint.h>
 
 // Os valores numéricos ficam gravados na flash: não renumere.
+//
+// Regulamentos mudam por evento e por ano: nada de "legal em torneio"
+// genérico. A tabela por evento fica em docs/torneio.md. Resumo (2026):
+//   EVO .................. tudo menos Bypass
+//   Tekken (EWC 2026) .... Cima prioritário
+//   2XKO ................. Neutro ou Cima prioritário (Última e Primeira
+//                          vence proibidas)
+//   SNK (SWC 2026) ....... Neutro, Bypass ou Cima prioritário
+//   CPT .................. Neutro (texto de 2026 não conferido)
+// Na UI, o rótulo curto é "Neutro (padrão; veja docs/torneio.md)".
 enum class SocdMode : uint8_t {
   // Esq+Dir = neutro, Cima+Baixo = Cima (Hit Box clássico).
   UpPriority = 0,
-  // Esq+Dir = neutro, Cima+Baixo = neutro. PADRÃO: o mais seguro em torneio
-  // (EVO e Combo Breaker proíbem enviar direções opostas juntas).
+  // Esq+Dir = neutro, Cima+Baixo = neutro. PADRÃO de fábrica.
   Neutral = 1,
   // Nos dois eixos vale a última direção pressionada ("Second Input Priority").
   LastWin = 2,
   // Nos dois eixos vale a primeira direção pressionada ("First Input Priority").
   FirstWin = 3,
   // Sem limpeza: as direções opostas passam juntas. Só para jogos que fazem
-  // a própria limpeza; ILEGAL na maioria dos torneios.
+  // a própria limpeza. Proibido na EVO. No modo Switch vira Neutro na saída
+  // (effectiveSocd em config.h).
   Bypass = 4,
 };
 
