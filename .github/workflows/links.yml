@@ -9,6 +9,10 @@ name: Links e fontes
 # estão em docs/torneio.md, e o Wayback é conferido normalmente), o endereço
 # do modo Wi-Fi (192.168.4.1), o site publicado (só existe depois do deploy) e
 # a pasta licencas/ do gravador (montada pelo pages.yml).
+# Também: as lojas (Mercado Livre, Shopee e Amazon bloqueiam robôs; os links
+# de docs/compras.md são conferidos à mão), os marcadores NNNN e discussions/N
+# (preenchidos pelo dono) e os relatórios de pesquisa docs/pesquisa-*.md, que
+# são registro datado das fontes consultadas e não se corrigem depois.
 # A-P2.24: também no push no main que mexe em documentação (o projeto não usa
 # PR); como no PR, link quebrado reprova, e só o agendado abre a issue.
 on:
@@ -73,6 +77,10 @@ jobs:
             --exclude '^https?://192\.168\.4\.1'
             --exclude '^https://alanmartines\.github\.io/'
             --exclude 'gravar/licencas'
+            --exclude '^https?://([a-z]+\.)?(mercadolivre|shopee|amazon)\.com\.br'
+            --exclude '/NNNN'
+            --exclude '/discussions/N$'
+            --exclude-path 'docs/pesquisa-'
             --exclude-path 'docs/gravar/vendor'
             --exclude-path 'docs/visualizador/vendor'
             --exclude-path 'node_modules'
