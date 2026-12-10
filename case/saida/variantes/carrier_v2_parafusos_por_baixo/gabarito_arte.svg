@@ -37,6 +37,6 @@
 <text x="171.500" y="25.400" font-size="4" text-anchor="middle" fill="#999">L3</text>
 <circle cx="203.500" cy="24.000" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
 <text x="203.500" y="25.400" font-size="4" text-anchor="middle" fill="#999">R3</text>
-<circle cx="76.000" cy="212.550" r="3.800" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="70.200" cy="218.050" r="3.800" fill="none" stroke="#000" stroke-width="0.25"/>
 <text x="0" y="254.0" font-size="4" fill="#555">244.0 x 245.0 mm (linha de corte); sangria 3 mm; zona segura 3 mm; furos dos botoes 24.3 / 30.3 mm; LED = guia de luz. Imprima a 100 %.</text>
 </svg>

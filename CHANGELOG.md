@@ -173,6 +173,7 @@ Aplicação dos 130 itens da análise interna; o estado de cada um está no fim 
 - `docs/index.html` virou uma página inicial, com Open Graph e a imagem `docs/social.png`.
 
 ### Alterado
+- Modelo 3D do site: a DevKit YD-ESP32-S3 ganhou desenho detalhado (pads dos 44 pinos, módulo WROOM-1 com castelados e antena, AMS1117, capacitores, RST/BOOT, CH343P, transistores, diodos, LEDs e USB-C), igual na placa pronta e na carrier v2.
 - Regras de torneio: o modo 4 direções passa a contar como proibido nos jogos SNK (Fatal Fury e outros do SWC 2026), pelo item 7 do regulamento (`ruleset.h`, `docs/regras.json`, configurador e `docs/torneio.md`).
 - **Formato da configuração v4** e **protocolo WebHID 4** (a rodada 1 tinha chegado ao v3/protocolo 3, nunca lançados). A configuração das versões 1 a 3 é lida e convertida sozinha (o giro vira a orientação equivalente; nomes "Perfil 1" a "Perfil 4", perfis ativados, jogo-alvo Livre). O relatório de comando (ID 7) tem o número mágico `'L','V'` e a versão do protocolo; perfis passam a 38 bytes e a configuração inteira a 186. Páginas antigas são recusadas.
 - **LED**: o aviso de Bypass virou as 3 piscadas em magenta da sequência de estado (no lugar das piscadas do SOCD), sem aviso contínuo. Os combos de boot piscam a cor do modo novo enquanto esperam a soltura. Prioridade: modo seguro > "Segure Start" > Wi-Fi > atalho/menu > combo de boot > piscadas > sem USB > trava > cor do modo.
@@ -216,6 +217,7 @@ Aplicação dos 130 itens da análise interna; o estado de cada um está no fim 
   - `gerar_case.py` ignorava flag digitada errada e regenerava o padrão; `--carrier-v2 --apoio-palma` falhava com mensagem enganosa; a variante `carrier_v2` não tinha prévia;
   - carrier: a ordem do EXP era o inverso da do módulo OLED (um cabo reto invertia a alimentação); blindagem do USB-C ligada por 34 mm de trilha fina; TVS e conectores opcionais longe do conector e do SRV05-4 que os protege;
   - docs: lastro (espessura, quantidade e massa), parafusos e insertos por versão, temperatura do inserto, status do PID, report IDs do `pedido-pid.md`, menu do OLED fora de ordem, Flash Size e Partition Scheme da Arduino IDE e "4 direções proibido nos jogos SNK".
+- Guia de luz do LED de status: a posição do LED RGB do YD-ESP32-S3 era uma estimativa (25 mm da borda das USB-C, no meio da largura) e errava por ~7 mm. Pelo desenho cotado do anúncio, o WS2812 fica a ~19,5 mm da borda das USB-C e ~8,2 mm da lateral do 3V3 (`LED_DEVKIT`); o tubo do tampo mudou de lugar.
 - Revisão da análise interna, antes de lançar:
   - uma gravação que falhava (somente leitura, modo seguro, erro na NVS) deixava a configuração nova valendo na RAM; agora o controle recusa antes de aplicar ou volta à anterior, e reenumera comparando com o modo USB de fato enumerado;
   - a leitura tolerante desligava a trava quando o byte dela era inválido (agora falha fechada) e um bit de opção desconhecido zerava "Wi-Fi desligado" e "XInput completo";

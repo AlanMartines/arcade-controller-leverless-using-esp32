@@ -38,8 +38,8 @@ Flag desconhecida ou repetida, `--jacks` fora de 1 a 8 e as combinações sem se
 ### LED de status visível (guia de luz)
 
 - O LED RGB da DevKit (WS2812: GPIO48 no YD-ESP32-S3 e na DevKitC-1 v1.0, GPIO38 na v1.1) fica sobre a DevKit, uns 30 mm abaixo do tampo, com o case fechado. Sem nada, não dá para ver.
-- **Onde fica o LED:** na DevKitC-1 v1.1, o [DXF oficial da Espressif](https://dl.espressif.com/dl/schematics/esp_idf/DXF_ESP32-S3-DevKitC-1_V1.1_20220429.dxf) põe o texto "RGB@IO38" e um componente de ~5 × 3,6 mm a ~29 mm da borda das USB-C, logo abaixo do módulo. Para o clone YD-ESP32-S3 (o da placa de expansão) não há desenho com a posição ([repositório VCC-GND](https://github.com/vcc-gnd/YD-ESP32-S3)). O gerador usa **25 mm da borda das USB-C, no meio da largura (estimativa)**, a mesma do modelo 3D. **Meça a sua placa** e ajuste `LED_DEVKIT`.
-- O LED fica à esquerda, sobre a DevKit, numa área sem botão em cima (padrão: x = 4,2, y = −64,3 mm; arcade stick: x = 4,2, y = −88,2 mm). Com `--carrier-v2`, a DevKit vai para a faixa da frente e o LED também (x = 40,5, y = −140,6 mm). A posição sai de `posicao_led()`, a partir da DevKit sobre a placa.
+- **Onde fica o LED:** na DevKitC-1 v1.1, o [DXF oficial da Espressif](https://dl.espressif.com/dl/schematics/esp_idf/DXF_ESP32-S3-DevKitC-1_V1.1_20220429.dxf) põe o texto "RGB@IO38" e um componente de ~5 × 3,6 mm a ~29 mm da borda das USB-C, logo abaixo do módulo. Para o clone YD-ESP32-S3 (o da placa de expansão) não há desenho com a posição ([repositório VCC-GND](https://github.com/vcc-gnd/YD-ESP32-S3)). O desenho cotado do anúncio (fonte secundária, ±0,5 mm) põe o WS2812 na altura dos pinos 46/9 da fileira do 3V3: o gerador usa **19,5 mm da borda das USB-C e 8,2 mm da lateral do 3V3**, o mesmo ponto do modelo 3D. **Meça a sua placa** e ajuste `LED_DEVKIT`.
+- O LED fica à esquerda, sobre a DevKit, numa área sem botão em cima (padrão: x = −1,3, y = −58,6 mm; arcade stick: x = −1,3, y = −82,4 mm). Com `--carrier-v2`, a DevKit vai para a faixa da frente e o LED também (x = 34,7, y = −146,1 mm). A posição sai de `posicao_led()`, a partir da DevKit sobre a placa.
 - **Como é:** furo de 5,3 mm no tampo, rebaixo de 7,6 × 1 mm na face de cima e um tubo de parede de 1,6 mm por baixo, que para 3 mm acima da eletrônica (a parte mais baixa do tampo). O bastão ([guia_luz.stl](../case/saida/guia_luz.stl), Ø5 × 33,3 mm no padrão) desce até 1 mm acima do LED. Imprima em PETG natural ou transparente, de pé, com a cabeça na mesa e 100 % de preenchimento; um bastão de acrílico de 5 mm também serve (corte no comprimento do relatório). O bastão de 5 mm tolera uns 2 mm de erro na posição.
 - **Com acrílico:** o bastão fica rente à face de cima do tampo e o LED aparece através do acrílico. A arte por baixo do acrílico precisa do furo, que já sai no gabarito da arte.
 - Verificações: o bastão não toca a eletrônica, o tampo nem os botões; o tubo fica fora do espaço dos botões; a guia fica sobre a DevKit. O tubo também entra na lista do que os ímãs, as emendas das metades e o display evitam.
@@ -58,8 +58,8 @@ Todo `relatorio.json` tem o bloco `massa`, com cada item em gramas, o total com 
 | Padrão | 735 g | 1053 g | 88,8; −33,4; 20,9 mm (centro do contorno: 86,5; −26,0) |
 | `--terminal-bandeira` | 713 g | 1031 g | 88,9; −33,5; 17,3 mm (centro do contorno: 86,5; −26,0) |
 | `--alavanca` | 973 g | 1266 g | 83,9; −39,8; 23,6 mm (centro do contorno: 86,5; −32,0) |
-| `--carrier-v2` | 861 g | 1125 g | 89,6; −58,3; 22,8 mm (centro do contorno: 86,5; −50,5) |
-| `--alavanca --carrier-v2` | 985 g | 1096 g | 79,7; −36,2; 27,0 mm (centro do contorno: 86,5; −32,0) |
+| `--carrier-v2` | 860 g | 1125 g | 89,6; −58,3; 22,8 mm (centro do contorno: 86,5; −50,5) |
+| `--alavanca --carrier-v2` | 985 g | 1096 g | 79,7; −36,2; 27,1 mm (centro do contorno: 86,5; −32,0) |
 | `--tapete` | 801 g | 1119 g | 88,7; −33,0; 19,5 mm (centro do contorno: 86,5; −26,0) |
 | `--layout compacto` | 679 g | 945 g | 83,2; −35,4; 21,3 mm (centro do contorno: 78,2; −31,0) |
 <!-- fim da tabela gerada -->
@@ -86,16 +86,16 @@ Gerada dos `relatorio.json` de cada pasta por `python3 case/tabelas_docs.py` (o 
 | `--apoio-palma` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 736 / 1055 g |
 | `--bisel-frente` | 6 × M3 × 8 por cima | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 729 / 1047 g |
 | `--bisel-frente --apoio-palma` | 6 × M3 × 8 por cima | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 730 / 1049 g |
-| `--carrier-v2` | 7 × M3 × 8 por cima | 7 | 69 × 69 × 5 + 39,2 × 50,2 × 5 | 861 / 1125 g |
+| `--carrier-v2` | 7 × M3 × 8 por cima | 7 | 69 × 69 × 5 + 39,2 × 50,2 × 5 | 860 / 1125 g |
 | `--carrier-v2 --parafusos-por-baixo` | 7 × M3 × 12 por baixo | 7 | 69 × 69 × 5 + 39,2 × 50,2 × 5 | 864 / 1128 g |
 | `--chave-trava` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 735 / 1053 g |
 | `--duas-metades` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 735 / 1053 g |
 | `--duas-metades --chave-trava` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 735 / 1053 g |
 | `--duas-metades --oled` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 737 / 1056 g |
 | `--duas-metades --parafusos-por-baixo` | 6 × M3 × 12 por baixo | 6 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 736 / 1055 g |
-| `--espacamento-31` | 7 × M3 × 8 por cima | 7 | 89 × 64,1 × 5 + 40 × 50,2 × 5 | 735 / 1037 g |
+| `--espacamento-31` | 7 × M3 × 8 por cima | 7 | 89 × 64,1 × 5 + 40 × 50,2 × 5 | 734 / 1037 g |
 | `--jacks 4` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 734 / 1053 g |
-| `--carrier-v2 --chave-trava --jacks 8` | 7 × M3 × 8 por cima | 7 | 69 × 69 × 5 + 39,2 × 50,2 × 5 | 860 / 1125 g |
+| `--carrier-v2 --chave-trava --jacks 8` | 7 × M3 × 8 por cima | 7 | 69 × 69 × 5 + 39,2 × 50,2 × 5 | 860 / 1124 g |
 | `--chave-trava --jacks 8` | 7 × M3 × 8 por cima | 7 | 89 × 69 × 5 + 39,2 × 50,2 × 5 | 734 / 1053 g |
 | `--lados-inclinados` | 7 × M3 × 8 por cima | 7 | 77,3 × 69 × 5 + 39,2 × 40 × 5 | 734 / 1005 g |
 | `--layout compacto` | 7 × M3 × 8 por cima | 7 | 87 × 59,5 × 5 + 40 × 40,2 × 5 | 679 / 945 g |

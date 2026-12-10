@@ -22,27 +22,26 @@
   },
   "nervuras": {
     "horizontais": {
-      "passo_mm": 51.5,
+      "passo_mm": 60.0,
       "linhas_mm": [
-        -146.7,
-        -95.2,
-        -43.7,
-        7.8,
-        59.3
+        -156.2,
+        -96.2,
+        -36.2,
+        23.8
       ],
-      "comprimento_mm": 855.0,
-      "trechos": 9
+      "comprimento_mm": 848.5,
+      "trechos": 6
     },
     "verticais": {
-      "passo_mm": 53.0,
+      "passo_mm": 52.5,
       "linhas_mm": [
-        -18.2,
-        34.8,
+        -17.2,
+        35.3,
         87.8,
-        140.8,
-        193.8
+        140.3,
+        192.8
       ],
-      "comprimento_mm": 920.5,
+      "comprimento_mm": 914.2,
       "trechos": 9
     },
     "largura_mm": 2.0,
@@ -249,12 +248,12 @@
   },
   "guia_de_luz": {
     "led_na_devkit_mm": [
-      25.0,
-      14.0
+      19.5,
+      8.2
     ],
     "posicao_no_case_mm": [
-      40.5,
-      -140.6
+      34.7,
+      -146.1
     ],
     "bastao_mm": [
       5.0,
@@ -359,7 +358,7 @@
     },
     "itens_g": {
       "base": 336.5,
-      "tampo": 291.4,
+      "tampo": 291.1,
       "pes_tpu": 3.7,
       "guia_de_luz": 0.9,
       "botao_LEFT": 7.4,
@@ -388,7 +387,7 @@
       "lastro_aco_maximo_1": 186.9,
       "lastro_aco_maximo_2": 77.4
     },
-    "total_sem_lastro_g": 861,
+    "total_sem_lastro_g": 860,
     "total_com_lastro_g": 1125,
     "centro_de_gravidade_sem_lastro_mm": [
       83.2,
@@ -463,8 +462,8 @@
       "--carrier-v2"
     ],
     "sha256": {
-      "gerar_case.py": "d1b73eec22ee65016be99e4507ab7aa820c26a27e676d1597eaf6b54c7f3248d",
-      "detalhes_web.py": "17c218ab01c244f9083a2e323b8ebd742ca1b4d47d02118f2e3cee567558b577",
+      "gerar_case.py": "247a862d092d5511787f0c03ac84f02b6d981ac643d1b9b04c67e147b614c965",
+      "detalhes_web.py": "efb6769faf11c6795262319cdde7b8cb7efe50eba7c04a2c6861f86502d709ce",
       "glb_web.py": "ad5025e9aa92f72fd3012433fdbc8581ace9583a8dac744b0f4de005d93ba1a4",
       "origem.py": "a1176c0d949db69736d98601480c2991765dd1777e02fe6787711db96404b889",
       "carrier_v2.py": "6fb4411bd57dd47f79daf37d6a7c4ef39ef9a27cf6674bf877a44c8826040e06",

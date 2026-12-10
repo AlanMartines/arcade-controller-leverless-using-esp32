@@ -202,12 +202,12 @@
   },
   "guia_de_luz": {
     "led_na_devkit_mm": [
-      25.0,
-      13.97
+      19.5,
+      8.2
     ],
     "posicao_no_case_mm": [
-      4.2,
-      -88.2
+      -1.3,
+      -82.4
     ],
     "bastao_mm": [
       5.0,
@@ -506,8 +506,8 @@
       "--oled"
     ],
     "sha256": {
-      "gerar_case.py": "d1b73eec22ee65016be99e4507ab7aa820c26a27e676d1597eaf6b54c7f3248d",
-      "detalhes_web.py": "17c218ab01c244f9083a2e323b8ebd742ca1b4d47d02118f2e3cee567558b577",
+      "gerar_case.py": "247a862d092d5511787f0c03ac84f02b6d981ac643d1b9b04c67e147b614c965",
+      "detalhes_web.py": "efb6769faf11c6795262319cdde7b8cb7efe50eba7c04a2c6861f86502d709ce",
       "glb_web.py": "ad5025e9aa92f72fd3012433fdbc8581ace9583a8dac744b0f4de005d93ba1a4",
       "origem.py": "a1176c0d949db69736d98601480c2991765dd1777e02fe6787711db96404b889",
       "layouts": "d2ec59a8978a07e883f9ad3fbb7ad3faf10cc3c06e66ddf09dfdefc875c2d33a"

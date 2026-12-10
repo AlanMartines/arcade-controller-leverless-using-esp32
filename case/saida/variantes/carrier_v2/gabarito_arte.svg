@@ -37,7 +37,7 @@
 <text x="171.500" y="25.400" font-size="4" text-anchor="middle" fill="#999">L3</text>
 <circle cx="203.500" cy="24.000" r="12.150" fill="none" stroke="#000" stroke-width="0.25"/>
 <text x="203.500" y="25.400" font-size="4" text-anchor="middle" fill="#999">R3</text>
-<circle cx="76.000" cy="212.550" r="3.800" fill="none" stroke="#000" stroke-width="0.25"/>
+<circle cx="70.200" cy="218.050" r="3.800" fill="none" stroke="#000" stroke-width="0.25"/>
 <circle cx="3.000" cy="3.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
 <circle cx="241.000" cy="3.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>
 <circle cx="241.000" cy="242.000" r="3.100" fill="none" stroke="#000" stroke-width="0.25"/>

@@ -342,6 +342,174 @@ def fios_alavanca(g):
     return saida
 
 
+
+# ------------------------------------------------- DevKit YD-ESP32-S3 ----
+#
+# Desenho detalhado da DevKit (clone YD-ESP32-S3 N16R8, a do anúncio): cotas
+# do desenho do fabricante (placa 27,94 x 57,15, fileiras a 25,4, 22 pinos a
+# 2,54 com 53,34 entre o 1º e o último) e posições dos componentes lidas nas
+# fotos e no desenho cotado do anúncio (SECUNDÁRIO, ±0,5 mm). Coordenadas da
+# placa: a = distância da borda das USB-C (0) para o módulo (57,15); b =
+# distância da lateral da fileira do 3V3 (J1) para a do GND/TX/RX.
+# Só ilustra o modelo web; o LED RGB usa LED_DEVKIT, o mesmo da guia de luz.
+
+DK_PASSO, DK_MARGEM = 2.54, (57.15 - 21 * 2.54) / 2      # 1,905 da borda ao pino
+
+
+def dk_a_pino(n):
+    """a do pino n (1 = junto do módulo, 22 = junto das USB-C)."""
+    return 57.15 - DK_MARGEM - (n - 1) * DK_PASSO
+
+
+# Componentes (a0, a1, b0, b1, altura, grupo): ver a figura cotada do anúncio
+DK_SMD = [
+    # regulador AMS1117 (SOT-223): corpo, aba larga (lado do J3) e 3 terminais (lado do J1)
+    (27.3, 31.6, 6.6, 10.6, 1.6, "componentes"),
+    (27.9, 31.0, 10.6, 12.6, 0.15, "terminais"),
+    # capacitores grandes (1206) acima e abaixo do regulador
+    (33.9, 35.5, 7.0, 11.4, 1.4, "capacitores"),
+    (23.6, 25.2, 7.0, 11.4, 1.4, "capacitores"),
+    # ponte USB-serial CH343P (QFN)
+    (14.0, 17.2, 18.2, 21.4, 0.8, "componentes"),
+    # transistores do reset automático (SOT-23)
+    (23.5, 24.9, 16.6, 19.4, 1.0, "componentes"),
+    (23.5, 24.9, 20.8, 23.6, 1.0, "componentes"),
+    # 3 diodos de proteção do 5 V (SOD-123)
+    (12.2, 15.8, 6.3, 8.0, 1.1, "componentes"),
+    (12.2, 15.8, 9.3, 11.0, 1.1, "componentes"),
+    (12.2, 15.8, 12.3, 14.0, 1.1, "componentes"),
+    # jumper IN-OUT (ponte de solda)
+    (13.0, 14.6, 3.4, 4.6, 0.1, "pads"),
+]
+# LEDs pequenos de alimentação e TX/RX (0805), ao lado do RGB
+DK_LEDS_SINAL = [(18.4, 20.6, bb - 0.6, bb + 0.6) for bb in (16.6, 19.0, 21.8)]
+# Passivos 0603 (ilustrativos, perto de onde aparecem nas fotos)
+DK_PASSIVOS = [(36.2, 37.0, 8.0, 9.6), (32.0, 32.8, 15.4, 17.0), (28.0, 28.8, 15.4, 17.0),
+               (22.5, 23.3, 10.8, 12.4), (22.5, 23.3, 13.0, 14.6), (16.0, 16.8, 13.4, 15.0),
+               (16.0, 16.8, 15.2, 16.8), (12.0, 12.8, 18.4, 20.0), (12.0, 12.8, 20.6, 22.2),
+               (10.6, 11.4, 16.0, 17.6), (25.6, 26.4, 16.6, 18.2), (25.6, 26.4, 21.4, 23.0)]
+DK_BOTOES = {"RST": 34.1, "BOOT": 29.0}    # a do centro; b = 19,0 (lado do J3)
+DK_BOTAO_B = 19.0
+
+
+def _devkit_yd(g, p, para_caso, zt):
+    """Acrescenta a DevKit detalhada em p. para_caso(a, b) -> (x, y) no case;
+    zt = face de cima da placa da DevKit."""
+    def bx(a0, a1, b0, b1, z0, z1):
+        (x0, y0), (x1, y1) = para_caso(a0, b0), para_caso(a1, b1)
+        return caixa(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), z0, z1)
+
+    def ci(a, b, z0, z1, r, n=20, r_topo=None):
+        x, y = para_caso(a, b)
+        return cil(x, y, z0, z1, r, n, r_topo)
+
+    zd = zt - g.DEVKIT_T
+    L, W = g.DEVKIT_L, g.DEVKIT_W
+    p["devkit"].append(bx(0, L, 0, W, zd, zt))
+
+    # Pads dos 44 furos (anel dourado; o 1º de cada fileira é quadrado) e furo
+    for b in ((W - 25.4) / 2, (W + 25.4) / 2):
+        for n in range(1, 23):
+            a = dk_a_pino(n)
+            if n == 1:
+                p["pads"].append(bx(a - 0.85, a + 0.85, b - 0.85, b + 0.85, zt, zt + 0.04))
+            else:
+                p["pads"].append(ci(a, b, zt, zt + 0.04, 0.85, 20))
+            p["furos"].append(ci(a, b, zt + 0.04, zt + 0.05, 0.5, 12))
+
+    # Módulo ESP32-S3-WROOM-1 (18 x 25,5 x 3,1): placa, blindagem, antena e
+    # castelados (14 de cada lado e 12 embaixo, passo 1,27)
+    am1 = g.DEVKIT_COMPR_ANTENA
+    am0 = am1 - 25.5
+    bm0, bm1 = (W - 18) / 2, (W + 18) / 2
+    p["modulo_pcb"].append(bx(am0, am1, bm0, bm1, zt, zt + 0.8))
+    p["modulo_blindagem"].append(bx(am0 + 0.9, am0 + 18.2, bm0 + 0.7, bm1 - 0.7, zt + 0.8, zt + 3.1))
+    p["modulo_blindagem"].append(bx(am0 + 0.6, am0 + 18.5, bm0 + 0.4, bm1 - 0.4, zt + 0.8, zt + 1.0))
+    for k in range(6):  # antena de trilha em zigue-zague, além da blindagem
+        aa = am0 + 19.4 + k * 0.95
+        p["antena"].append(bx(aa, aa + 0.4, bm0 + 2.0, bm1 - 2.0, zt + 0.8, zt + 0.84))
+    p["antena"].append(bx(am0 + 19.4, am0 + 24.6, bm1 - 2.4, bm1 - 2.0, zt + 0.8, zt + 0.84))
+    for k in range(14):
+        aa = am0 + 1.0 + k * 1.27
+        for b0, b1 in ((bm0 - 0.05, bm0 + 0.5), (bm1 - 0.5, bm1 + 0.05)):
+            p["pads"].append(bx(aa - 0.45, aa + 0.45, b0, b1, zt, zt + 0.82))
+    for k in range(12):
+        bb = W / 2 + (k - 5.5) * 1.27
+        p["pads"].append(bx(am0 - 0.05, am0 + 0.5, bb - 0.45, bb + 0.45, zt, zt + 0.82))
+
+    # USB-C (8,94 x 7,3 x 3,2): carcaça arredondada, abertura escura e língua
+    r = 1.6
+    (xo, yo), (xu, yu) = para_caso(0, 0), para_caso(1, 0)
+    a_em_y = abs(yu - yo) > abs(xu - xo)      # o eixo a da placa corre em y no case?
+    for b in g.USB_Y_DEVKIT:
+        a0, a1 = -g.USB_ALEM_BORDA, 7.3
+        (x0, y0), (x1, y1) = para_caso(a0, b - 4.47), para_caso(a1, b + 4.47)
+        zc = zt + g.ALTURA_CENTRO_USB
+        if a_em_y:   # USB-C saindo ao longo de y (carrier v2): cilindros das bordas em y
+            ya, yb = min(y0, y1), max(y0, y1)
+            xa, xb = min(x0, x1), max(x0, x1)
+            p["portas_usb"].append(caixa(xa + r, xb - r, ya, yb, zc - r, zc + r))
+            for xc in (xa + r, xb - r):
+                m = trimesh.creation.cylinder(radius=r, height=yb - ya, sections=24)
+                m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0)))
+                m.apply_translation((xc, (ya + yb) / 2, zc))
+                p["portas_usb"].append(m)
+        else:
+            xa, xb = min(x0, x1), max(x0, x1)
+            ya, yb = min(y0, y1), max(y0, y1)
+            p["portas_usb"] += [caixa(xa, xb, ya + r, yb - r, zc - r, zc + r),
+                                cil_x(xa, xb, ya + r, zc, r), cil_x(xa, xb, yb - r, zc, r)]
+        p["furos"].append(bx(a0 - 0.02, a0 + 0.3, b - 3.6, b + 3.6, zc - 0.9, zc + 0.9))
+        p["componentes"].append(bx(a0 + 0.3, a0 + 4.0, b - 2.6, b + 2.6, zc - 0.3, zc + 0.3))
+        p["terminais"].append(bx(a1, a1 + 0.8, b - 3.2, b + 3.2, zt, zt + 0.1))   # terminais SMD
+
+    # Botões RST e BOOT (SMD 4 x 3 com 4 terminais) e atuador redondo
+    for a in DK_BOTOES.values():
+        b = DK_BOTAO_B
+        p["componentes"].append(bx(a - 1.6, a + 1.6, b - 2.0, b + 2.0, zt, zt + 1.4))
+        p["terminais"].append(bx(a - 1.0, a + 1.0, b - 2.0, b + 2.0, zt + 1.4, zt + 1.5))
+        for aa in (a - 1.1, a + 1.1):
+            for bb in (b - 2.6, b + 2.6):
+                p["terminais"].append(bx(aa - 0.4, aa + 0.4, bb - 0.6, bb + 0.6, zt, zt + 0.2))
+        p["botao_atuador"].append(ci(a, b, zt + 1.5, zt + 2.0, 0.85, 20))
+
+    # SMD: regulador, capacitores, CH343P, transistores, diodos, jumper
+    for a0, a1, b0, b1, h, grupo in DK_SMD:
+        p[grupo].append(bx(a0, a1, b0, b1, zt, zt + h))
+    for k in range(3):  # 3 terminais do AMS1117, do lado do J1
+        aa = 27.15 + 0.85 + k * 2.3
+        p["terminais"].append(bx(aa - 0.35, aa + 0.35, 4.9, 6.6, zt, zt + 0.15))
+    for a0, a1, b0, b1, h, grupo in DK_SMD:
+        if grupo == "capacitores":  # terminais metálicos nas pontas
+            p["terminais"] += [bx(a0, a1, b0, b0 + 0.5, zt, zt + h + 0.02), bx(a0, a1, b1 - 0.5, b1, zt, zt + h + 0.02)]
+        if grupo == "componentes" and h == 1.0:  # SOT-23: 3 terminais
+            for bb in (b0 + 0.45, b1 - 0.45):
+                p["terminais"].append(bx(a1, a1 + 0.5, bb - 0.2, bb + 0.2, zt, zt + 0.15))
+            p["terminais"].append(bx(a0 - 0.5, a0, (b0 + b1) / 2 - 0.2, (b0 + b1) / 2 + 0.2, zt, zt + 0.15))
+        if grupo == "componentes" and h == 1.1:  # SOD-123: faixa do catodo
+            p["pads"].append(bx(a1 - 0.6, a1 - 0.3, b0, b1, zt + h, zt + h + 0.01))
+    for a0, a1, b0, b1 in DK_LEDS_SINAL:
+        p["leds_sinal"].append(bx(a0, a1, b0, b1, zt, zt + 0.8))
+    for a0, a1, b0, b1 in DK_PASSIVOS:
+        p["passivos"].append(bx(a0, a1, b0, b1, zt, zt + 0.45))
+
+    # LED RGB WS2812 (5050): corpo branco e janela redonda
+    ar, br = g.LED_DEVKIT      # centro do WS2812: o mesmo ponto da guia de luz do tampo
+    p["led"].append(bx(ar - 2.5, ar + 2.5, br - 2.5, br + 2.5, zt, zt + 1.5))
+    p["led_janela"].append(ci(ar, br, zt + 1.5, zt + 1.55, 1.9, 24))
+
+
+CORES_DEVKIT = {
+    "devkit": ((0.08, 0.08, 0.10), 0.0, 0.5), "modulo_pcb": ((0.10, 0.10, 0.12), 0.0, 0.5),
+    "modulo_blindagem": ((0.78, 0.79, 0.81), 0.85, 0.35), "antena": OURO, "portas_usb": METAL,
+    "componentes": PLASTICO_PRETO, "led": ((0.96, 0.96, 0.94), 0.0, 0.3),
+    "led_janela": ((0.85, 0.85, 0.80), 0.0, 0.15), "leds_sinal": ((0.92, 0.92, 0.90), 0.0, 0.2),
+    "pads": OURO, "terminais": METAL, "botao_atuador": ((0.12, 0.12, 0.13), 0.0, 0.6),
+    "capacitores": ((0.55, 0.42, 0.28), 0.0, 0.5), "passivos": ((0.45, 0.36, 0.25), 0.0, 0.5),
+}
+GRUPOS_DEVKIT = tuple(CORES_DEVKIT)
+
+
 # -------------------------------------------------- placa de expansão ----
 
 def _local(g, x0, x1, y0, y1, z0, z1):
@@ -353,8 +521,7 @@ def eletronica(g):
     """{nome: (malha, cor, metálico, rugosidade)}."""
     zp = g.Z_PCB + g.ADAPT_T
     p = {k: [] for k in ("placa_expansao", "bornes", "bornes_parafusos", "furos", "barramentos",
-                         "devkit", "modulo_pcb", "modulo_blindagem", "antena", "portas_usb",
-                         "componentes", "led", "pinos", "parafusos_placa")}
+                         "pinos", "parafusos_placa", *GRUPOS_DEVKIT)}
     p["placa_expansao"].append(_local(g, 0, g.ADAPT_W, 0, g.ADAPT_H, g.Z_PCB, zp))
     for xl, yl in g.ADAPT_FUROS:  # parafusos M2 prendendo a placa
         x, y = g.adapt_para_caso(xl, yl)
@@ -390,36 +557,9 @@ def eletronica(g):
             p["pinos"].append(_local(g, xl - 0.32, xl + 0.32, yr - 0.32, yr + 0.32,
                                      g.Z_DEVKIT + g.DEVKIT_T, g.Z_DEVKIT + g.DEVKIT_T + 0.9))
 
-    # DevKit
-    zd, zt = g.Z_DEVKIT, g.Z_DEVKIT + g.DEVKIT_T
-    p["devkit"].append(_local(g, x0, x0 + g.DEVKIT_L, y0, y0 + g.DEVKIT_W, zd, zt))
-    xm1 = x0 + g.DEVKIT_COMPR_ANTENA
-    xm0 = xm1 - 25.5
-    ym0, ym1 = y0 + (g.DEVKIT_W - 18) / 2, y0 + (g.DEVKIT_W + 18) / 2
-    p["modulo_pcb"].append(_local(g, xm0, xm1, ym0, ym1, zt, zt + 0.8))
-    p["modulo_blindagem"].append(_local(g, xm0 + 0.6, xm0 + 17.6, ym0 + 0.6, ym1 - 0.6, zt + 0.8, zt + 3.1))
-    for k in range(6):  # antena de trilha em zigue-zague
-        xa = xm0 + 18.8 + k * 1.05
-        p["antena"].append(_local(g, xa, xa + 0.45, ym0 + 2, ym1 - 2, zt + 0.8, zt + 0.84))
-    p["antena"].append(_local(g, xm0 + 18.8, xm0 + 24.5, ym1 - 2.45, ym1 - 2, zt + 0.8, zt + 0.84))
-
-    for u in g.USB_Y_DEVKIT:  # USB-C: carcaça arredondada + abertura escura
-        xa, xb = g.adapt_para_caso(x0 - g.USB_ALEM_BORDA, 0)[0], g.adapt_para_caso(x0 + 7.3, 0)[0]
-        _, yc = g.adapt_para_caso(0, y0 + u)
-        zc, r = zt + g.ALTURA_CENTRO_USB, 1.6
-        p["portas_usb"] += [caixa(xa, xb, yc - 4.47 + r, yc + 4.47 - r, zc - r, zc + r),
-                            cil_x(xa, xb, yc - 4.47 + r, zc, r), cil_x(xa, xb, yc + 4.47 - r, zc, r)]
-        p["furos"].append(caixa(xa - 0.02, xa + 0.3, yc - 3.6, yc + 3.6, zc - 0.9, zc + 0.9))
-
-    for yl in (y0 + 3.0, y0 + g.DEVKIT_W - 3.0):  # BOOT e RST
-        p["componentes"].append(_local(g, x0 + 9, x0 + 12.5, yl - 1.6, yl + 1.6, zt, zt + 1.3))
-        cx, cy = g.adapt_para_caso(x0 + 10.75, yl)
-        p["parafusos_placa"].append(cil(cx, cy, zt + 1.3, zt + 1.8, 0.75, 16))
-    p["componentes"] += [_local(g, x0 + 14, x0 + 17.5, y0 + 8, y0 + 11.5, zt, zt + 0.9),     # ponte USB-serial
-                         _local(g, x0 + 14, x0 + 20.5, y0 + 17, y0 + 20.5, zt, zt + 1.6),    # regulador
-                         _local(g, x0 + 19, x0 + 22, y0 + 12, y0 + 14, zt, zt + 1.0)]       # diodo
-    lx, ly = x0 + g.LED_DEVKIT[0], y0 + g.LED_DEVKIT[1]   # mesma posição da guia de luz do tampo
-    p["led"].append(_local(g, lx - 1, lx + 1, ly - 1, ly + 1, zt, zt + 0.8))
+    # DevKit (desenho detalhado em _devkit_yd)
+    # fileira do 3V3 (bornes IO) do lado de y alto; a do TX/RX, do lado de y baixo
+    _devkit_yd(g, p, lambda a, b: g.adapt_para_caso(x0 + a, y0 + g.DEVKIT_W - b), g.Z_DEVKIT + g.DEVKIT_T)
 
     cores = {
         "placa_expansao": ((0.06, 0.06, 0.07), 0.0, 0.6), "bornes": ((0.10, 0.55, 0.25), 0.0, 0.45),
@@ -429,6 +569,7 @@ def eletronica(g):
         "componentes": PLASTICO_PRETO, "led": ((0.96, 0.96, 0.94), 0.0, 0.3), "pinos": OURO,
         "parafusos_placa": METAL,
     }
+    cores.update(CORES_DEVKIT)
     return {n: (juntar(ms), *cores[n]) for n, ms in p.items() if ms}
 
 
@@ -550,8 +691,7 @@ def eletronica_v2(g):
     """{nome: (malha, cor, metálico, rugosidade)}: carrier v2 e DevKit."""
     zp = g.Z_PCB + g.ADAPT_T
     p = {k: [] for k in ("placa_expansao", "bornes", "bornes_parafusos", "furos", "barramentos",
-                         "devkit", "modulo_pcb", "modulo_blindagem", "antena", "portas_usb",
-                         "componentes", "led", "pinos", "parafusos_placa", "conectores")}
+                         "pinos", "parafusos_placa", "conectores", *GRUPOS_DEVKIT)}
     p["placa_expansao"].append(_local(g, 0, g.ADAPT_W, 0, g.ADAPT_H, g.Z_PCB, zp))
     for u, v in g.ADAPT_FUROS:  # parafusos M3 prendendo a placa
         x, y = g.adapt_para_caso(u, v)
@@ -612,30 +752,9 @@ def eletronica_v2(g):
                                     g.Z_DEVKIT + g.DEVKIT_T, g.Z_DEVKIT + g.DEVKIT_T + 0.9))
 
     # DevKit (YD-ESP32-S3): USB-C dela para a frente, módulo para trás
-    zd, zt = g.Z_DEVKIT, g.Z_DEVKIT + g.DEVKIT_T
     ua, ub = g.DEVKIT_U
-    va, vb = g.DEVKIT_V
-    p["devkit"].append(_local(g, ua, ub, va, vb, zd, zt))
-    um = (ua + ub) / 2
-    vm0, vm1 = g.DEVKIT_V_ANTENA, g.DEVKIT_V_ANTENA + 25.5
-    p["modulo_pcb"].append(_local(g, um - 9, um + 9, vm0, vm1, zt, zt + 0.8))
-    p["modulo_blindagem"].append(_local(g, um - 8.4, um + 8.4, vm1 - 17.6, vm1 - 0.6, zt + 0.8, zt + 3.1))
-    for k in range(6):  # antena de trilha em zigue-zague
-        va_ = vm0 + 0.7 + k * 1.05
-        p["antena"].append(_local(g, um - 7, um + 7, va_, va_ + 0.45, zt + 0.8, zt + 0.84))
-    for u in g.USB_DEVKIT_U:
-        x0, x1 = g.adapt_para_caso(ua + u - 4.47, 0)[0], g.adapt_para_caso(ua + u + 4.47, 0)[0]
-        y0, y1 = g.adapt_para_caso(0, vb + g.USB_DEVKIT_ALEM)[1], g.adapt_para_caso(0, vb - 7.3)[1]
-        p["portas_usb"].append(caixa(x0, x1, y0, y1, zt, zt + 3.2))
-        p["furos"].append(caixa(x0 + 0.9, x1 - 0.9, y0 - 0.02, y0 + 0.3, zt + 0.8, zt + 2.4))
-    for u in (ua + 3.0, ub - 3.0):  # BOOT e RST
-        p["componentes"].append(_local(g, u - 1.6, u + 1.6, vb - 12.5, vb - 9, zt, zt + 1.3))
-        x, y = g.adapt_para_caso(u, vb - 10.75)
-        p["parafusos_placa"].append(cil(x, y, zt + 1.3, zt + 1.8, 0.75, 16))
-    p["componentes"] += [_local(g, ua + 8, ua + 11.5, vb - 17.5, vb - 14, zt, zt + 0.9),     # ponte USB-serial
-                         _local(g, ua + 17, ua + 20.5, vb - 20.5, vb - 14, zt, zt + 1.6)]    # regulador
-    lu, lv = ua + g.LED_DEVKIT[1], vb - g.LED_DEVKIT[0]   # mesma posição da guia de luz do tampo
-    p["led"].append(_local(g, lu - 1, lu + 1, lv - 1, lv + 1, zt, zt + 0.8))
+    vb = g.DEVKIT_V[1]
+    _devkit_yd(g, p, lambda a, b: g.adapt_para_caso(ua + b, vb - a), g.Z_DEVKIT + g.DEVKIT_T)
 
     cores = {
         "placa_expansao": ((0.06, 0.06, 0.07), 0.0, 0.6), "bornes": ((0.10, 0.45, 0.75), 0.0, 0.45),
@@ -645,6 +764,7 @@ def eletronica_v2(g):
         "componentes": PLASTICO_PRETO, "led": ((0.96, 0.96, 0.94), 0.0, 0.3), "pinos": OURO,
         "parafusos_placa": METAL, "conectores": ((0.92, 0.92, 0.88), 0.0, 0.5),
     }
+    cores.update(CORES_DEVKIT)
     return {n: (juntar(ms), *cores[n]) for n, ms in p.items() if ms}
 
 

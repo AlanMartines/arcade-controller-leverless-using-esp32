@@ -750,11 +750,10 @@ def aplicar_carrier_v2():
     suportes M3. O case fica CARRIER_PROFUNDIDADE_EXTRA mais fundo (o arcade
     stick não muda: aplicar_alavanca redefine o contorno). Chame depois de
     aplicar_layout e antes das outras variantes."""
-    global CARRIER_V2, ADAPT_W, ADAPT_H, ADAPT_FUROS, ADAPT_SV, LED_DEVKIT, LASTRO_CAVIDADE
+    global CARRIER_V2, ADAPT_W, ADAPT_H, ADAPT_FUROS, ADAPT_SV, LASTRO_CAVIDADE
     global Y0, YI0, RESSALTOS
     CARRIER_V2 = True
     ADAPT_W, ADAPT_H, ADAPT_FUROS, ADAPT_SV = CARRIER_W, CARRIER_H, list(CARRIER_FUROS), -1
-    LED_DEVKIT = (LED_DEVKIT[0], (DEVKIT_U[1] - DEVKIT_U[0]) / 2)
     LASTRO_CAVIDADE = LASTRO_CAVIDADE_CARRIER
     Y0 -= CARRIER_PROFUNDIDADE_EXTRA
     YI0 = Y0 + PAREDE
@@ -935,12 +934,14 @@ def verificar_protecao() -> tuple[dict, list]:
 
 # ---- guia de luz do LED de status (P2.10) ------------------------------------
 # LED RGB WS2812 da DevKit (GPIO48 no clone YD-ESP32-S3 e na DevKitC-1 v1.0;
-# GPIO38 na v1.1). Na DevKitC-1 v1.1 o DXF oficial da Espressif põe o LED
-# (texto "RGB@IO38") a ~29 mm da borda das USB-C, junto do módulo; no clone
-# YD não há desenho com a posição: o valor abaixo é ESTIMATIVA (é o mesmo do
-# modelo web) e o tubo é largo para tolerar uns 2 mm de erro. Meça a sua placa
-# e ajuste LED_DEVKIT (x a partir da borda das USB-C, y a partir da lateral).
-LED_DEVKIT = (25.0, DEVKIT_W / 2)
+# GPIO38 na v1.1). No clone YD-ESP32-S3 N16R8, o desenho cotado do anúncio
+# põe o WS2812 (5050) na altura dos pinos 46/9 da fileira do 3V3: centro a
+# ~19,5 mm da borda das USB-C e ~8,2 mm da lateral da fileira do 3V3 (J1)
+# (SECUNDÁRIO, ±0,5 mm; antes a ESTIMATIVA era 25 mm, no meio da largura).
+# O tubo é largo para tolerar uns 2 mm de erro. Meça a sua placa e ajuste
+# LED_DEVKIT = (x a partir da borda das USB-C, y a partir da lateral do 3V3).
+# Na placa pronta, a fileira do 3V3 (bornes IO) fica do lado de y local alto.
+LED_DEVKIT = (19.5, 8.2)
 LED_ALT = 1.0                           # WS2812 sobre a DevKit (ESTIMATIVA)
 GUIA_LUZ_D = 5.0                        # bastão impresso em PETG natural/transparente (ou acrílico de 5 mm)
 GUIA_LUZ_FOLGA = 0.3                    # no diâmetro
@@ -952,8 +953,8 @@ GUIA_TUBO_ACIMA_ELETRONICA = 3.0        # o tubo do tampo para acima da eletrôn
 
 def posicao_led():
     if CARRIER_V2:
-        return adapt_para_caso(DEVKIT_U[0] + LED_DEVKIT[1], DEVKIT_V[1] - LED_DEVKIT[0])
-    return adapt_para_caso(DEVKIT_X0_LOCAL + LED_DEVKIT[0], DEVKIT_Y0_LOCAL + LED_DEVKIT[1])
+        return adapt_para_caso(DEVKIT_U[0] + LED_DEVKIT[1], DEVKIT_V[1] - LED_DEVKIT[0])   # J1 (3V3) em u baixo
+    return adapt_para_caso(DEVKIT_X0_LOCAL + LED_DEVKIT[0], DEVKIT_Y0_LOCAL + DEVKIT_W - LED_DEVKIT[1])
 
 
 def ret_devkit():
