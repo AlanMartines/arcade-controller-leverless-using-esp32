@@ -2,9 +2,9 @@
   "name": "leverless-web",
   "private": true,
   "type": "module",
-  "description": "Páginas do configurador (Wi-Fi e WebHID). Testes: node --test (de dentro desta pasta).",
+  "description": "Páginas do configurador (Wi-Fi e WebHID). Testes: npm test (de dentro desta pasta); e2e: npm run test:e2e.",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\" \"test/e2e/*.test.mjs\"",
     "test:e2e": "playwright test --project=paginas",
     "videos": "playwright test --project=videos"
   },

@@ -84,11 +84,12 @@ jobs:
         with:
           node-version: "22"
       - name: Testes do protocolo (vetores compartilhados com o C++)
-        # "node --test firmware/web/test/": no Node 22 o argumento é um glob e
-        # uma pasta não vale; rodado de firmware/web, o padrão do Node pega
-        # tudo o que está em test/.
+        # "npm test" passa os padrões explícitos (test/*.test.js e
+        # test/e2e/*.test.mjs): no Node 22 recente, "node --test" sozinho também
+        # pega os .ts do Playwright (remoção de tipos ligada) e falha sem as
+        # dependências de e2e.
         working-directory: firmware/web
-        run: node --test
+        run: npm test
 
   web-e2e:
     name: Páginas no Chromium (Playwright + axe)

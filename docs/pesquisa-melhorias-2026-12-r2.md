@@ -823,7 +823,7 @@ Não implementar, porque a fita foi removida no 25b16af. Se voltar: RMT assíncr
 
 **Contas e configurações do GitHub**
 - Ligar Discussions; definir homepage, tópicos e descrição bilíngue (R2-P1.23).
-- Mudar a fonte do Pages para GitHub Actions (R2-P1.20, P1.24).
+- Mudar a fonte do Pages para GitHub Actions e criar a variável do repositório `PAGES_POR_ACTIONS = true`, que liga o `pages.yml` (R2-P1.20, P1.24).
 - Ligar a imutabilidade das releases (R2-P2.39) e criar os rulesets da main e das tags `v*` (R2-P2.40).
 - Responder ao questionário do bestpractices.dev (R2-P2.40).
 - Decidir sobre o token do Wokwi CI (R2-P2.24) e o Hosted Weblate (R2-P2.37).

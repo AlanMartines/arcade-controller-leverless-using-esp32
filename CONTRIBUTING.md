@@ -30,12 +30,12 @@ python3 firmware/tools/gerar_pagina.py --conferir
 python3 firmware/arduino/gerar_sketch.py --conferir
 python3 firmware/tools/conferir_descritores.py   # descritores USB contra o snapshot e os tamanhos dos relatórios
 python3 firmware/tools/conferir_versao.py        # VERSION, version.h, manifest do gravador e CHANGELOG
-(cd firmware/web && node --test)                 # contrato do protocolo das páginas (Node 22; rode de dentro da pasta)
+(cd firmware/web && npm test)                    # contrato do protocolo das páginas (Node 22; rode de dentro da pasta)
 reuse lint                                       # licença de cada arquivo (ver "Dependências Python" abaixo)
 PYTHONPATH=. mkdocs build --strict               # site de documentação, se mexeu em docs/*.md ou no mkdocs.yml
 ```
 
-- No Node 22, `node --test firmware/web/test/` não funciona (o argumento virou um padrão de arquivo). Rode `node --test` de dentro de `firmware/web`. Todo `.js` em `firmware/web/test/` roda como teste.
+- No Node 22, `node --test firmware/web/test/` não funciona (o argumento virou um padrão de arquivo). Rode `npm test` de dentro de `firmware/web`: ele passa os padrões `test/*.test.js` e `test/e2e/*.test.mjs`. Sem eles, o Node 22 recente também roda os `.ts` do Playwright e falha.
 - `firmware/tools/descritores.snapshot.txt` só muda de propósito: `conferir_descritores.py --atualizar`, e explique no PR.
 - Fuzz: `CXX=clang++ firmware/tools/fuzz.sh -t 60` (precisa de clang com libFuzzer; o CI roda toda semana).
 - Se mexeu no case, rode `cd case && ../.venv-cad/bin/python gerar_case.py` e confira que as verificações passam. O CI também gera as variantes quando `case/**` muda.

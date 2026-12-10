@@ -41,7 +41,11 @@ concurrency:
 jobs:
   montar:
     name: Montar o site com os binários atestados
-    if: github.event_name != 'release' || !github.event.release.prerelease
+    # Só roda depois que o dono trocar a fonte do Pages para "GitHub Actions" e
+    # criar a variável do repositório PAGES_POR_ACTIONS = true (Settings >
+    # Secrets and variables > Actions > Variables), com uma release feita pelo
+    # release.yml novo. Antes disso o job é pulado, sem falhar.
+    if: vars.PAGES_POR_ACTIONS == 'true' && (github.event_name != 'release' || !github.event.release.prerelease)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
