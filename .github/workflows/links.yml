@@ -13,6 +13,9 @@ name: Links e fontes
 # de docs/compras.md são conferidos à mão), os marcadores NNNN e discussions/N
 # (preenchidos pelo dono) e os relatórios de pesquisa docs/pesquisa-*.md, que
 # são registro datado das fontes consultadas e não se corrigem depois.
+# 403 é aceito: é a resposta dos sites com proteção contra robôs (Cloudflare,
+# Medium, fabricantes); link morto de verdade responde 404 ou 410 e reprova.
+# O modelo de entrada de docs/montagens.md (imagem usuario-1.jpg) também sai.
 # A-P2.24: também no push no main que mexe em documentação (o projeto não usa
 # PR); como no PR, link quebrado reprova, e só o agendado abre a issue.
 on:
@@ -70,7 +73,7 @@ jobs:
           args: >-
             --no-progress --cache --max-cache-age 1d --include-fragments
             --max-concurrency 8 --retry-wait-time 5 --max-retries 2
-            --accept 200..=299,429
+            --accept 200..=299,403,429
             --root-dir ${{ github.workspace }}
             --exclude '^https?://(www\.)?sf\.esports\.capcom\.com'
             --exclude '^https?://(www\.)?combobreaker\.org'
@@ -80,6 +83,7 @@ jobs:
             --exclude '^https?://([a-z]+\.)?(mercadolivre|shopee|amazon)\.com\.br'
             --exclude '/NNNN'
             --exclude '/discussions/N$'
+            --exclude 'imagens/montagens/usuario-'
             --exclude-path 'docs/pesquisa-'
             --exclude-path 'docs/gravar/vendor'
             --exclude-path 'docs/visualizador/vendor'
