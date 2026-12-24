@@ -12,4 +12,4 @@ zizmor==1.33.1
 pytest==9.2.0
 # site de documentação (pages.yml; versões do mkdocs.yml)
 mkdocs==1.6.1
-mkdocs-material==9.8.2
+mkdocs-material==9.8.3
